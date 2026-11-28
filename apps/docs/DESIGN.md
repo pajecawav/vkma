@@ -68,11 +68,12 @@ is to get out of the way of the answer.
   package: the package name in Inter 600 as the group's head, a chevron at the
   row end, the pages inside indented under the name in Inter 400 and a muted
   ink. An open group hangs its pages on a hairline rail that lines up with the
-  package name's text — the rule the contents rail uses — and the current
-  page's 2px accent bar lies over it. What a reader opens or folds follows them
-  across the pages of the tab. The current page's group is open on arrival;
-  groups a reader opened stay open for the tab, in the island and in the drawer
-  alike.
+  package name's text — the rule the contents rail uses — and the rail stays a
+  hairline. The current page is named in accent on a translucent accent field,
+  the way Nitro marks it, on the start page and inside a group alike. What a
+  reader opens or folds follows them across the pages of the tab. The current
+  page's group is open on arrival; groups a reader opened stay open for the
+  tab, in the island and in the drawer alike.
 - **Contents** — `На этой странице` as a quiet rail: every entry hangs on a
   shared 1px vertical rule; the entry in view turns to ink and its segment to
   accent. The edit link sits under the list. Under 1340px it folds into a

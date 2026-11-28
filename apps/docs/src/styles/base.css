@@ -214,49 +214,41 @@ svg {
 	color: var(--ink);
 	background: var(--hover);
 }
+/* the current page is named in accent on a translucent accent field — the way
+   Nitro marks it (4.6:1 on the field in light, 5.7:1 in dark). Equal
+   specificity to :hover and written after it, so the mark holds while the row
+   is hovered */
 .nl[aria-current="page"] {
-	color: var(--ink);
+	color: var(--accent-text);
 	font-weight: 500;
-}
-.nl[aria-current="page"]::before {
-	content: "";
-	position: absolute;
-	z-index: 2;
-	left: 0;
-	top: 7px;
-	bottom: 7px;
-	width: 2px;
-	border-radius: 2px;
-	background: var(--accent);
+	background: var(--accent-soft);
 }
 .n-top {
 	font-weight: 500;
 	color: var(--ink);
 }
 /* a page sits under its package name, indented from the rail its list hangs
-   on. The list is inset to the rail, which lines up with the package name's
-   text (the rows' 10px padding); the page pays 10px less on the left, so its
-   text keeps its place — 16px from the rail */
+   on. The list starts at the rail, which lines up with the package name's
+   text (the rows' 10px padding), and keeps a short gap before its rows; the
+   page pays the difference on the left, so its text keeps its place — 16px
+   from the rail */
 .grp .nl {
-	padding-left: 16px;
+	padding-left: 12px;
 }
-/* an open group hangs its pages on a hairline rail in the row's gutter — the
-   rule the contents rail uses. One element for the whole list: it is not cut
-   by the rows' rounded clip, it sits over the hover field, and the current
-   page's bar lies over it */
+/* an open group hangs its pages on a hairline rail — the rule the contents
+   rail uses — and it stays a hairline: the current page is marked on its own
+   row. One element for the whole list, so no row's rounded clip can cut it */
 .grp > ul {
 	position: relative;
 }
 .grp > ul::before {
 	content: "";
 	position: absolute;
-	z-index: 1;
 	left: 0;
 	top: 0;
 	bottom: 0;
 	width: 1px;
 	background: var(--line);
-	pointer-events: none;
 }
 .grp {
 	margin-top: 4px;
@@ -297,6 +289,7 @@ svg {
 }
 .grp ul {
 	margin: 2px 0 8px 10px;
+	padding-left: 4px;
 }
 
 /* ------------------------------------------------------------ controls */
