@@ -74,6 +74,15 @@ describe("head", () => {
 	});
 });
 
+describe("theme toggle", () => {
+	it("renders both icons with the class the stylesheet picks by", () => {
+		// the button shows the sun in the dark theme and the moon in the light one
+		const html = page("index.html");
+		expect(html).toMatch(/<svg class="i sun"/);
+		expect(html).toMatch(/<svg class="i moon"/);
+	});
+});
+
 describe("search", () => {
 	it("is indexed per language next to the pages", () => {
 		const files = readdirSync(join(dist, "pagefind"));

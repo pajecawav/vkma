@@ -7,6 +7,8 @@ interface Icon {
 	inner: string;
 	fill?: boolean;
 	viewBox?: string;
+	/** A CSS hook besides `i` — the theme toggle shows one of its two icons by class. */
+	className?: string;
 }
 
 // The Diamond-V mark from public/favicon.svg (64-box).
@@ -16,9 +18,13 @@ const MARK =
 export const icons = {
 	search: { inner: '<circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/>' },
 	sun: {
+		className: "sun",
 		inner: '<circle cx="12" cy="12" r="3.6"/><path d="M12 2.8v2.1M12 19.1v2.1M4.4 4.4l1.5 1.5M18.1 18.1l1.5 1.5M2.8 12h2.1M19.1 12h2.1M4.4 19.6l1.5-1.5M18.1 5.9l1.5-1.5"/>',
 	},
-	moon: { inner: '<path d="M20 14.5A8.25 8.25 0 0 1 9.5 4a8.25 8.25 0 1 0 10.5 10.5Z"/>' },
+	moon: {
+		className: "moon",
+		inner: '<path d="M20 14.5A8.25 8.25 0 0 1 9.5 4a8.25 8.25 0 1 0 10.5 10.5Z"/>',
+	},
 	chevron: { inner: '<path d="m6.5 9.5 5.5 5.5 5.5-5.5"/>' },
 	copy: {
 		inner: '<rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/>',
@@ -43,8 +49,10 @@ export const icons = {
 
 export type IconName = keyof typeof icons;
 
+const classes = (icon: Icon): string => ["i", icon.className].filter(Boolean).join(" ");
+
 const open = (icon: Icon) =>
-	`<svg class="i" viewBox="${icon.viewBox ?? "0 0 24 24"}" width="16" height="16" fill="${icon.fill ? "currentColor" : "none"}"${icon.fill ? "" : ' stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"'} aria-hidden="true">`;
+	`<svg class="${classes(icon)}" viewBox="${icon.viewBox ?? "0 0 24 24"}" width="16" height="16" fill="${icon.fill ? "currentColor" : "none"}"${icon.fill ? "" : ' stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"'} aria-hidden="true">`;
 
 /** The icon as an HTML string (for `set:html` in Astro templates). */
 export const icon = (name: IconName): string => `${open(icons[name])}${icons[name].inner}</svg>`;
@@ -60,7 +68,7 @@ const pair = (icon: Icon): Element => {
 	return h(
 		"svg",
 		{
-			class: "i",
+			class: classes(icon),
 			viewBox: icon.viewBox ?? "0 0 24 24",
 			width: "16",
 			height: "16",
