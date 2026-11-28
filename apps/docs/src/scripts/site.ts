@@ -36,6 +36,19 @@ const $$ = <T extends Element>(selector: string, scope: ParentNode = document): 
 	...scope.querySelectorAll<T>(selector),
 ];
 
+/** Freezes the page under an open modal dialog and keeps the layout from
+ *  jumping when the scrollbar goes away; released when the dialog closes. */
+function showModal(dialog: HTMLDialogElement): void {
+	const scrollbar = window.innerWidth - root.clientWidth;
+	dialog.showModal();
+	root.style.overflow = "hidden";
+	root.style.paddingRight = scrollbar > 0 ? `${scrollbar}px` : "";
+	dialog.addEventListener("close", () => root.style.removeProperty("overflow"), { once: true });
+	dialog.addEventListener("close", () => root.style.removeProperty("padding-right"), {
+		once: true,
+	});
+}
+
 function store(key: string, value?: string): string | null {
 	try {
 		if (value === undefined) {
@@ -180,19 +193,28 @@ $$(".code-group").forEach(group => {
 
 /* ------------------------------------------------------ navigation memory */
 
-// The groups a reader opened stay open on the next page (for this tab). The
-// island and the drawer carry the same tree, so they are kept in step.
+// What a reader does to the groups follows them across pages (for this tab):
+// a group they opened stays open, one they folded stays folded — the current
+// page's group included. Groups they never touched keep the default: the
+// current page's group is open, the rest are folded. The island and the
+// drawer carry the same tree, so they are kept in step.
 const groups = $$<HTMLDetailsElement>("details.grp");
 if (groups.length > 0) {
 	const nameOf = (group: HTMLDetailsElement): string => $(".grp-name", group)?.textContent ?? "";
-	const remembered = store("vkma-nav");
-	if (remembered !== null) {
-		const open = new Set(remembered.split("\n"));
-		for (const group of groups) {
-			// the current page's group is always open on arrival; the reader
-			// may still fold it away afterwards
-			group.open =
-				group.querySelector('[aria-current="page"]') !== null || open.has(nameOf(group));
+	const read = (key: string): Set<string> =>
+		new Set((store(key) ?? "").split("\n").filter(Boolean));
+	const opened = read("vkma-nav-open");
+	const folded = read("vkma-nav-folded");
+	const save = (): void => {
+		store("vkma-nav-open", [...opened].join("\n"));
+		store("vkma-nav-folded", [...folded].join("\n"));
+	};
+	for (const group of groups) {
+		const name = nameOf(group);
+		if (group.querySelector('[aria-current="page"]') !== null) {
+			group.open = !folded.has(name);
+		} else {
+			group.open = opened.has(name);
 		}
 	}
 	document.addEventListener(
@@ -202,15 +224,15 @@ if (groups.length > 0) {
 			if (!(group instanceof HTMLDetailsElement) || !group.classList.contains("grp")) {
 				return;
 			}
+			const name = nameOf(group);
+			(group.open ? opened : folded).add(name);
+			(group.open ? folded : opened).delete(name);
 			for (const other of groups) {
-				if (other !== group && nameOf(other) === nameOf(group)) {
+				if (other !== group && nameOf(other) === name) {
 					other.open = group.open;
 				}
 			}
-			store(
-				"vkma-nav",
-				[...new Set(groups.filter(item => item.open).map(nameOf))].join("\n"),
-			);
+			save();
 		},
 		true,
 	);
@@ -271,7 +293,7 @@ if (drawer) {
 			if (drawer.open) {
 				return;
 			}
-			drawer.showModal();
+			showModal(drawer);
 			// start where the reader is: the current page, else the close button
 			const start =
 				$<HTMLElement>(".nl[aria-current='page']", drawer) ??
@@ -407,7 +429,7 @@ if (dialog) {
 
 		const open = (): void => {
 			if (!dialog.open) {
-				dialog.showModal();
+				showModal(dialog);
 			}
 			input.value = "";
 			render(quick);

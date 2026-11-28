@@ -12,7 +12,7 @@ colors:
     code: "#f7f7f8 / dark: #1c1d23"
 typography:
     text: "Inter Variable (wght + opsz, Fontsource) — UI 14, secondary 13, meta 12, body 16/1.7 at 62ch, lede 18, h1 36/600/−0.028em, h2 21/600"
-    data: "Geist Mono Variable — code 13.5/1.7, inline code .875em, package ids 13"
+    data: "Geist Mono Variable — code 13.5/1.7, inline code .875em"
 rounded:
     control: "6–8px"
     code: "8px"
@@ -42,8 +42,8 @@ is to get out of the way of the answer.
 - Hairlines over boxes: the header, the article head, tables, the package index
   and the contents rail are all 1px rules.
 - Measure: prose at 62 characters; code and tables take the full 720px column.
-- Monospace is for data — code, package identifiers in the navigation, keyboard
-  keys. Page names are set in Inter.
+- Monospace is for data — code and keyboard keys. Everything a reader navigates
+  by is set in Inter.
 - Light and dark are both composed. The theme follows the system by default, is
   set before the first paint and is remembered per browser.
 - No entrance animation. Motion answers actions only: the drawer slides, a
@@ -58,8 +58,10 @@ is to get out of the way of the answer.
   the island: the wordmark sits over the navigation text, the controls end over
   the contents.
 - **Navigation** — one link to the start page, then one collapsible group per
-  package: the package id in Geist Mono, a chevron at the row end, the pages
-  inside in Inter. The current page gets a 2px accent bar in the row's gutter.
+  package: the package name in Inter 600 as the group's head, a chevron at the
+  row end, the pages inside indented under the name in Inter 400 and a muted
+  ink. The current page gets a 2px accent bar in the row's gutter. What a
+  reader opens or folds follows them across the pages of the tab.
   The current page's group is open on arrival; groups a reader opened stay open
   for the tab, in the island and in the drawer alike.
 - **Contents** — `На этой странице` as a quiet rail: every entry hangs on a

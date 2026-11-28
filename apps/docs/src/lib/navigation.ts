@@ -50,7 +50,8 @@ export function neighbours(nav: NavItem[], entry: Doc): { prev: Doc | null; next
 	if (!group || group.type !== "group") {
 		return { prev: null, next: null };
 	}
-	const index = group.entries.indexOf(entry);
+	// by id: getCollection hands out fresh objects, so identity never holds
+	const index = group.entries.findIndex(page => page.id === entry.id);
 	return { prev: group.entries[index - 1] ?? null, next: group.entries[index + 1] ?? null };
 }
 
@@ -86,4 +87,4 @@ export function quickLinks(nav: NavItem[]): QuickLink[] {
 
 /** The same page in the other locale, if it exists. */
 export const translation = (entries: Doc[], entry: Doc): Doc | null =>
-	entries.find(other => other !== entry && bareId(other.id) === bareId(entry.id)) ?? null;
+	entries.find(other => other.id !== entry.id && bareId(other.id) === bareId(entry.id)) ?? null;

@@ -74,6 +74,26 @@ describe("head", () => {
 	});
 });
 
+describe("navigation between pages", () => {
+	it("the language switch leads to the same page in the other locale", () => {
+		expect(page("bridge/index.html")).toMatch(/class="iconbtn lang" href="\/en\/bridge\/"/);
+		expect(page("en/bridge/index.html")).toMatch(/class="iconbtn lang" href="\/bridge\/"/);
+		expect(page("index.html")).toMatch(/class="iconbtn lang" href="\/en\/"/);
+		expect(page("en/index.html")).toMatch(/class="iconbtn lang" href="\/" /);
+	});
+
+	it("previous and next are the neighbours inside the package, never the page itself", () => {
+		const next = (html: string) => html.match(/class="pl next" href="([^"]+)"/)?.[1];
+		const prev = (html: string) => html.match(/class="pl prev" href="([^"]+)"/)?.[1];
+		expect(prev(page("bridge/index.html"))).toBeUndefined();
+		expect(next(page("bridge/index.html"))).toBe("/bridge/events/");
+		expect(prev(page("bridge/tap/index.html"))).toBe("/bridge/instances/");
+		expect(next(page("bridge/tap/index.html"))).toBe("/bridge/transports/");
+		// the last page of a package has no next
+		expect(next(page("bridge/transports/index.html"))).toBeUndefined();
+	});
+});
+
 describe("theme toggle", () => {
 	it("renders both icons with the class the stylesheet picks by", () => {
 		// the button shows the sun in the dark theme and the moon in the light one

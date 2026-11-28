@@ -230,6 +230,11 @@ svg {
 	font-weight: 500;
 	color: var(--ink);
 }
+/* a page sits under its package name: indented, the hover field and the
+   current-page bar still start at the row's left edge */
+.grp .nl {
+	padding-left: 26px;
+}
 .grp {
 	margin-top: 4px;
 }
@@ -251,8 +256,12 @@ svg {
 .grp summary:hover {
 	background: var(--hover);
 }
+/* the package names head their groups: same family as the pages, heavier and
+   in ink — the hierarchy is weight and colour, not a second typeface */
 .grp-name {
-	font: 500 13px/1 var(--mono);
+	font-size: 14px;
+	font-weight: 600;
+	line-height: 1;
 	letter-spacing: -0.01em;
 	color: var(--ink);
 }
@@ -797,7 +806,7 @@ html[data-theme="dark"] .shiki span {
 
 .toc-m {
 	display: none;
-	margin-top: 22px;
+	margin-top: 24px;
 	padding: 1px 14px;
 	border: 1px solid var(--line);
 	border-radius: 8px;
