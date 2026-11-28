@@ -637,6 +637,7 @@ a .ic {
 }
 
 .copy {
+	position: relative;
 	display: inline-grid;
 	place-items: center;
 	width: 26px;
@@ -671,6 +672,33 @@ a .ic {
 }
 .copy.is-done .i:last-child {
 	display: block;
+}
+/* the result is said in words too: the icon alone is easy to miss */
+.copy::after {
+	content: attr(data-note);
+	position: absolute;
+	right: calc(100% + 8px);
+	top: 50%;
+	translate: 0 -50%;
+	font: 500 12px/1 var(--sans);
+	color: var(--ink-2);
+	white-space: nowrap;
+	pointer-events: none;
+	opacity: 0;
+	transition: opacity 0.12s;
+}
+.copy.is-done::after,
+.copy.is-failed::after {
+	opacity: 1;
+}
+.copy.is-failed {
+	color: var(--ink-2);
+}
+.clipboard-field {
+	position: fixed;
+	top: 0;
+	left: 0;
+	opacity: 0;
 }
 .code-body > .copy {
 	position: absolute;

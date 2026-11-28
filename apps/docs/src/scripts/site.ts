@@ -102,16 +102,51 @@ $$("[data-kbd]").forEach(kbd => {
 
 /* ----------------------------------------------------------------- copy */
 
-function flash(button: HTMLElement): void {
+/** Puts text on the clipboard; true when it got there. The async API needs a
+ *  secure context and the document's focus — otherwise the selection copy. */
+async function copyText(text: string): Promise<boolean> {
+	if (navigator.clipboard) {
+		try {
+			await navigator.clipboard.writeText(text);
+			return true;
+		} catch {
+			// fall through to the selection copy
+		}
+	}
+	const field = document.createElement("textarea");
+	field.value = text;
+	field.setAttribute("readonly", "");
+	field.className = "clipboard-field";
+	document.body.append(field);
+	field.select();
+	let copied = false;
+	try {
+		copied = document.execCommand("copy");
+	} catch {
+		copied = false;
+	}
+	field.remove();
+	return copied;
+}
+
+/** Says the result for a moment: a check and "copied", or why not. */
+function flash(button: HTMLElement, copied: boolean): void {
 	if (!button.dataset.label) {
 		button.dataset.label = button.getAttribute("aria-label") ?? "";
 	}
-	button.classList.add("is-done");
-	button.setAttribute("aria-label", ui.copied);
-	window.setTimeout(() => {
-		button.classList.remove("is-done");
-		button.setAttribute("aria-label", button.dataset.label ?? "");
-	}, 1600);
+	const state = copied ? "is-done" : "is-failed";
+	const note = copied ? ui.copied : ui.copyFailed;
+	button.classList.add(state);
+	button.dataset.note = note;
+	button.setAttribute("aria-label", note);
+	window.setTimeout(
+		() => {
+			button.classList.remove(state);
+			delete button.dataset.note;
+			button.setAttribute("aria-label", button.dataset.label ?? "");
+		},
+		copied ? 1600 : 2400,
+	);
 }
 
 $$<HTMLElement>("[data-copy]").forEach(button =>
@@ -122,11 +157,8 @@ $$<HTMLElement>("[data-copy]").forEach(button =>
 			? $('[role="tabpanel"]:not([hidden])', group)
 			: button.closest(".code-body");
 		const source = scope?.querySelector("pre");
-		if (source && navigator.clipboard) {
-			navigator.clipboard.writeText(source.textContent ?? "").then(
-				() => flash(button),
-				() => flash(button),
-			);
+		if (source) {
+			void copyText(source.textContent ?? "").then(copied => flash(button, copied));
 		}
 	}),
 );
