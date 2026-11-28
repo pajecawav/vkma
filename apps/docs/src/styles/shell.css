@@ -62,6 +62,11 @@
 	grid-column: 1;
 	position: sticky;
 	top: 88px;
+	/* its natural place is where it sticks. A sticky box may only move inside
+	   its row: while the article is still streaming in, or on a page shorter
+	   than the tree, the row gives it no room, and the tree would be drawn
+	   31px higher than where it ends up */
+	margin-top: 31px;
 	min-width: 0;
 	padding: 48px 0 24px;
 }
@@ -80,10 +85,12 @@
 	padding-top: 48px;
 }
 
-/* sticks below the header (56px) with the same air the navigation keeps */
+/* sticks below the header (56px) with the same air the navigation keeps; like
+   the navigation, its natural place is where it sticks (see .island-nav) */
 .toc {
 	grid-column: 5;
 	top: 80px;
+	margin-top: 23px;
 	padding-top: 51px;
 }
 

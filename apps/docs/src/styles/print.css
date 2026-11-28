@@ -2,6 +2,12 @@
    page script switches to light for the duration of the print). */
 
 @media print {
+	/* paper has no scrollbar; the room must not be kept */
+	html {
+		overflow-y: visible;
+		scrollbar-gutter: auto;
+	}
+
 	.skip,
 	.top,
 	.island-nav,

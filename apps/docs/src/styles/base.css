@@ -76,6 +76,13 @@ html {
 	text-size-adjust: 100%;
 	/* anchored headings land below the sticky header */
 	scroll-padding-top: 76px;
+	/* the scrollbar's room is kept before there is a scrollbar: the centred
+	   island must not slide sideways when the page grows past the viewport
+	   while it streams in. The track is always there (its colour is
+	   transparent, so nothing shows until it has a thumb), and the room
+	   survives the scroll lock of a modal dialog */
+	overflow-y: scroll;
+	scrollbar-gutter: stable;
 }
 @media (prefers-reduced-motion: reduce) {
 	html {

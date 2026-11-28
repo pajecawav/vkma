@@ -40,12 +40,15 @@ const $$ = <T extends Element>(selector: string, scope: ParentNode = document): 
 ];
 
 /** Freezes the page under an open modal dialog and keeps the layout from
- *  jumping when the scrollbar goes away; released when the dialog closes. */
+ *  jumping when the scrollbar goes away; released when the dialog closes.
+ *  `scrollbar-gutter: stable` keeps the room where it is supported — padding
+ *  it there would move the page a second time. */
 function showModal(dialog: HTMLDialogElement): void {
 	const scrollbar = window.innerWidth - root.clientWidth;
+	const keepsGutter = CSS.supports("scrollbar-gutter", "stable");
 	dialog.showModal();
 	root.style.overflow = "hidden";
-	root.style.paddingRight = scrollbar > 0 ? `${scrollbar}px` : "";
+	root.style.paddingRight = !keepsGutter && scrollbar > 0 ? `${scrollbar}px` : "";
 	dialog.addEventListener("close", () => root.style.removeProperty("overflow"), { once: true });
 	dialog.addEventListener("close", () => root.style.removeProperty("padding-right"), {
 		once: true,

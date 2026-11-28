@@ -50,6 +50,16 @@ code-blocks plugin). Both scripts are the functions of `src/lib/state.ts`
 stringified, so they must stay self-contained: globals only, no imports.
 `tests/parity.test.ts` pins the scripts in place.
 
+The frame follows the same rule. `.island-nav` and `.toc` stick below the
+header; their natural place is where they stick (`margin-top` in `shell.css` is
+`top` minus the header's 57px). A sticky box can only move inside its row, and
+the row is short while the article streams in — without the margin the tree is
+drawn 31px higher than where it ends up. `html { overflow-y: scroll;
+scrollbar-gutter: stable }` keeps the scrollbar's room from the first frame, so
+the centred island does not slide when the page grows past the viewport, and
+the modal scroll lock must not pad it a second time where the gutter is
+supported.
+
 ## Code blocks
 
 The Markdown stays plain — the chrome is derived at build time from the content's

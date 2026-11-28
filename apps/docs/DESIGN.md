@@ -53,6 +53,11 @@ is to get out of the way of the answer.
   the package-manager tab take their remembered state from a blocking script
   right behind their markup, never from the page script — a deferred module is
   a frame late, and the page would be drawn twice.
+- Nothing moves once the page is on screen. The sticky columns start where
+  they stick (a sticky box may only move inside its row, and the article is
+  short while the page streams in), the scrollbar's room is kept before there
+  is a scrollbar, and the first contents entry is marked before the script
+  runs.
 - No entrance animation. Motion answers actions only: the drawer slides, a
   copied button turns into a check, the contents marker follows the scroll.
 - Without JS the document is complete: every code variant is visible, the

@@ -111,6 +111,31 @@ describe("first paint", () => {
 			expect(match[1]).not.toContain("type=");
 		}
 	});
+
+	it("the first contents entry is marked before the script runs", () => {
+		const html = page("bridge/index.html");
+		const toc = html.slice(html.indexOf('<aside class="toc"'), html.indexOf("</aside>"));
+		// the scroll-spy would light it up a frame late otherwise
+		expect(toc.match(/aria-current="true"/g)?.length).toBe(1);
+		expect(toc.indexOf('aria-current="true"')).toBeLessThan(toc.indexOf("</li>"));
+	});
+
+	it("the sticky columns start where they stick", () => {
+		// a sticky box may only move inside its row, and the row is short
+		// while the article streams in: without the margin the tree is drawn
+		// higher than where it ends up
+		const css = readFileSync(new URL("../src/styles/shell.css", import.meta.url), "utf8");
+		const header = 57; // .top-in's 56px and the header's hairline
+		for (const [selector, top] of [
+			[".island-nav", 88],
+			[".toc", 80],
+		] as const) {
+			const block = css.slice(css.indexOf(`${selector} {`));
+			const declarations = block.slice(0, block.indexOf("}"));
+			expect(declarations, selector).toContain(`top: ${top}px;`);
+			expect(declarations, selector).toContain(`margin-top: ${top - header}px;`);
+		}
+	});
 });
 
 describe("fonts", () => {
