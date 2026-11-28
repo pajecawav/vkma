@@ -56,6 +56,10 @@ files).
 - Unchanged by any redesign and pinned by `tests/`: byte-exact `.md` copies,
   `llms.txt` / `llms-full.txt` per locale, the sitemap, `robots.txt`, `_headers`,
   the OG card, the Cloudflare static deploy.
+- The frame is stable from the first paint: nothing is drawn in one state and
+  redrawn in another. The fonts never swap, the text never jumps, and what the
+  reader chose — the theme, the open navigation groups, the package manager —
+  is already applied when the page first appears.
 - Search covers both locales; Russian must stay searchable.
 - Code blocks are the most-read content: shell commands get a package-manager
   switch, source blocks get a file-name header. The chrome is derived at build

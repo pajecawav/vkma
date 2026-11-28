@@ -23,18 +23,32 @@ the tokens, the frame and the code block.
 - `src/layouts/Base.astro` — `<head>` (SEO, hreflang, the theme set before the first
   paint, the fonts with their preloads and metric-matched fallbacks) and the page
   script.
-- `src/components/` — Header, Nav, Toc, Paginator, Search, MobileMenu. Thin on
-  purpose: `.astro` files are not type-checked in this repo, the logic lives in `src/lib`.
-- `src/lib/` — navigation, UI strings, URL helpers, icons, hast helpers.
+- `src/components/` — Header, Nav, Toc, Paginator, the search button and dialog,
+  the mobile menu. Thin on purpose: `.astro` files are not type-checked in this
+  repo, the logic lives in `src/lib`.
+- `src/lib/` — navigation, UI strings, URL helpers, icons, hast helpers, and
+  `state.ts`: the state that has to hold at the first paint.
 - `src/plugins/` — `remarkCodeBlocks` renders each fenced block as a whole figure,
-  Shiki included (`markdown.syntaxHighlight` is off for that reason);
+  Shiki included (`markdown.syntaxHighlight` is off for that reason), and closes
+  a tab group with the inline script that shows the remembered package manager;
   `rehypeProse` adds the inline-code class, heading anchors, scrollable tables
   and turns the home page's package table into an index.
 - `src/styles/` — `base.css` (tokens, prose, code chrome, shared chrome) and
   `shell.css` (the frame: a hairline header over one centred island of
   navigation · column · contents).
-- `src/scripts/site.ts` — theme, copy, package-manager tabs, contents scroll-spy,
-  the drawer and the search dialog (Pagefind JS API).
+- `src/scripts/site.ts` — theme, copy, package-manager tabs, the overflow fades of
+  wide code, contents scroll-spy, the drawer and the search dialog (Pagefind JS
+  API).
+
+## First paint
+
+The page script is a deferred module, so nothing the reader sees at the first
+paint may wait for it. The theme is set in `<head>`; the two remembered states —
+the open navigation groups and the package manager — are applied by blocking
+classic scripts inlined right after the markup they touch (`Nav.astro`, the
+code-blocks plugin). Both scripts are the functions of `src/lib/state.ts`
+stringified, so they must stay self-contained: globals only, no imports.
+`tests/parity.test.ts` pins the scripts in place.
 
 ## Code blocks
 

@@ -2,6 +2,7 @@
 import Icon from "./Icon.astro";
 import { t, type Locale } from "../lib/i18n";
 import { entryPath, navLabel, type Doc, type NavItem } from "../lib/navigation";
+import { applyNavState } from "../lib/state";
 
 interface Props {
 	nav: NavItem[];
@@ -13,6 +14,11 @@ interface Props {
 const { nav, current, locale, class: className } = Astro.props;
 const s = t(locale);
 const isCurrent = (entry: Doc) => entry.id === current.id;
+
+// A blocking classic script right behind the tree: it folds and opens the
+// groups to the state the reader left them in before the tree can be painted.
+// The page script (a deferred module) would be a frame too late.
+const restore = `try{(${applyNavState.toString()})(document.currentScript.previousElementSibling,(localStorage.getItem("vkma-nav-open")||"").split("\\n"),(localStorage.getItem("vkma-nav-folded")||"").split("\\n"))}catch(e){}`;
 ---
 
 <nav class:list={["nav", className]} aria-label={s.docs}>
@@ -48,3 +54,4 @@ const isCurrent = (entry: Doc) => entry.id === current.id;
 		}
 	</ul>
 </nav>
+<script is:inline set:html={restore} />

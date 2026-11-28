@@ -1,6 +1,7 @@
 // Behaviour shared by every page: theme, code copy, package-manager tabs,
 // contents scroll-spy, the navigation drawer and the search dialog (Pagefind).
 import { t, type Locale } from "../lib/i18n";
+import { applyNavState, applyPmState } from "../lib/state";
 
 /** One hit; its fields load lazily through `data()`. */
 interface PagefindResult {
@@ -167,7 +168,8 @@ $$<HTMLElement>("[data-copy]").forEach(button =>
 /* -------------------------------------------------- package-manager tabs */
 
 // WAI-ARIA tabs: roving tabindex, arrow keys, automatic activation.
-// Without JS every panel stays visible — the script only hides.
+// Without JS every panel stays visible. An inline script right behind each
+// group has already shown the remembered choice; this keeps the interactions.
 const savedPm = store("vkma-pm");
 
 $$(".code-group").forEach(group => {
@@ -188,10 +190,7 @@ $$(".code-group").forEach(group => {
 		}
 	};
 
-	const first = tabs.find(tab => tab.dataset.pm === savedPm) ?? tabs[0];
-	if (first) {
-		activate(first, false);
-	}
+	applyPmState(group, savedPm);
 
 	for (const tab of tabs) {
 		const pick = (): void => {
@@ -242,13 +241,10 @@ if (groups.length > 0) {
 		store("vkma-nav-open", [...opened].join("\n"));
 		store("vkma-nav-folded", [...folded].join("\n"));
 	};
-	for (const group of groups) {
-		const name = nameOf(group);
-		if (group.querySelector('[aria-current="page"]') !== null) {
-			group.open = !folded.has(name);
-		} else {
-			group.open = opened.has(name);
-		}
+	// the island was already put in this state by the inline script behind its
+	// markup; this is for the drawer, which is not rendered until opened
+	for (const nav of $$<HTMLElement>(".nav")) {
+		applyNavState(nav, [...opened], [...folded]);
 	}
 	document.addEventListener(
 		"toggle",

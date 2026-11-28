@@ -49,6 +49,10 @@ is to get out of the way of the answer.
 - The fonts are preloaded and never swapped in after the first paint
   (`font-display: optional`); a metric-matched fallback stands in on a cold,
   slow load, so the text never jumps.
+- What the reader chose is there at the first paint: the navigation groups and
+  the package-manager tab take their remembered state from a blocking script
+  right behind their markup, never from the page script — a deferred module is
+  a frame late, and the page would be drawn twice.
 - No entrance animation. Motion answers actions only: the drawer slides, a
   copied button turns into a check, the contents marker follows the scroll.
 - Without JS the document is complete: every code variant is visible, the

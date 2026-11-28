@@ -10,11 +10,12 @@ import type { Element, Root as HastRoot, RootContent } from "hast";
 //
 // A remark plugin: every `code` node is replaced by a ready-made hast figure,
 // so the result does not depend on where the highlighter runs.
-import type { Root as MdastRoot } from "mdast";
+import type { Paragraph, Root as MdastRoot } from "mdast";
 import { createHighlighter, type Highlighter, type ThemeRegistrationRaw } from "shiki";
 import { h, text, toText } from "../lib/hast";
 import { t, type Locale, type Strings } from "../lib/i18n";
 import { copyButtonHast } from "../lib/icons";
+import { applyPmState } from "../lib/state";
 import { walkMdast } from "../lib/unist";
 
 /* ------------------------------------------------------------ palette */
@@ -348,10 +349,11 @@ export async function codeFigure(
 				),
 			),
 		);
-		return h("figure", { class: "code has-head code-group", dataLang: block.lang }, [
-			head,
-			h("div", { class: "code-body" }, panels),
-		]);
+		return h(
+			"figure",
+			{ class: "code has-head code-group", dataLang: block.lang, id: `code-${uid}` },
+			[head, h("div", { class: "code-body" }, panels)],
+		);
 	}
 	const pre = await highlighted(block.code ?? "", block.lang);
 	if (block.file) {
@@ -375,6 +377,18 @@ export async function codeFigure(
 	]);
 }
 
+/** The inline script that applies the remembered package manager to one group. */
+function inlinePmState(id: string): string {
+	const call = `(${applyPmState.toString()})(document.getElementById(${JSON.stringify(id)}),localStorage.getItem("vkma-pm"))`;
+	return `try{${call}}catch(e){}`;
+}
+
+const toMarkup = (figure: Element): Paragraph => ({
+	type: "paragraph",
+	children: [],
+	data: { hName: figure.tagName, hProperties: figure.properties, hChildren: figure.children },
+});
+
 /* ------------------------------------------------------------- plugin */
 
 interface MarkdownFile {
@@ -396,15 +410,25 @@ export function remarkCodeBlocks() {
 			}
 			jobs.push(
 				codeFigure(parseBlock(node.lang ?? "", node.value), s).then(figure => {
-					parent.children[index] = {
-						type: "paragraph",
-						children: [],
-						data: {
-							hName: figure.tagName,
-							hProperties: figure.properties,
-							hChildren: figure.children,
-						},
-					};
+					// the figure, and right behind a tab group a blocking script that
+					// shows the remembered package manager — before either can be painted
+					const script: Paragraph[] = String(figure.properties.class).includes(
+						"code-group",
+					)
+						? [
+								{
+									type: "paragraph",
+									children: [],
+									data: {
+										hName: "script",
+										hChildren: [
+											text(inlinePmState(String(figure.properties.id))),
+										],
+									},
+								},
+							]
+						: [];
+					parent.children.splice(index, 1, toMarkup(figure), ...script);
 				}),
 			);
 		});

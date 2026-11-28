@@ -94,6 +94,25 @@ describe("navigation between pages", () => {
 	});
 });
 
+describe("first paint", () => {
+	it("the navigation and the tab groups get their remembered state from a blocking script behind them", () => {
+		const html = page("bridge/index.html");
+		// a deferred module would be a frame late: the page would be drawn in
+		// one state and redrawn in another
+		const navEnd = html.indexOf("</nav>");
+		const afterNav = html.slice(navEnd, html.indexOf("</script>", navEnd));
+		expect(afterNav.startsWith("</nav><script>try{")).toBe(true);
+		expect(afterNav).toContain('localStorage.getItem("vkma-nav-open")');
+		const groups = html.match(/role="tablist"/g)?.length ?? 0;
+		expect(groups).toBeGreaterThan(0);
+		expect(html.match(/localStorage\.getItem\("vkma-pm"\)/g)?.length).toBe(groups);
+		// and it is a classic script: a module never blocks the parser
+		for (const match of html.matchAll(/<script([^>]*)>try\{/g)) {
+			expect(match[1]).not.toContain("type=");
+		}
+	});
+});
+
 describe("fonts", () => {
 	it("are preloaded and never swapped in after the first paint", () => {
 		const h = head(page("index.html"));
