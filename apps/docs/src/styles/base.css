@@ -1,13 +1,15 @@
 /* vkma.dev docs — base. Tokens, reset, prose, code chrome, shared chrome.
    The page frame (header, the navigation/content/contents island) lives in
-   shell.css. Fonts come from Fontsource (imported in the layout). */
+   shell.css. The fonts are declared in astro.config.mjs (`fonts`) and emitted
+   by the layout's <Font /> together with preloads and metric-matched fallbacks;
+   --font-inter and --font-geist-mono are their family stacks. */
 
 /* ---------------------------------------------------------------- tokens */
 
 :root {
 	color-scheme: light;
-	--sans: "Inter Variable", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-	--mono: "Geist Mono Variable", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+	--sans: var(--font-inter, system-ui, sans-serif);
+	--mono: var(--font-geist-mono, ui-monospace, monospace);
 
 	--bg: #ffffff;
 	--bg-2: #fafafa;

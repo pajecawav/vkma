@@ -94,6 +94,17 @@ describe("navigation between pages", () => {
 	});
 });
 
+describe("fonts", () => {
+	it("are preloaded and never swapped in after the first paint", () => {
+		const h = head(page("index.html"));
+		// two families, two subsets each
+		expect(h.match(/<link rel="preload" href="[^"]+\.woff2" as="font"/g)?.length).toBe(4);
+		expect(h.match(/font-display:optional/g)?.length).toBe(4);
+		// the fallback stands in with the real font's line metrics
+		expect(h).toContain("size-adjust:");
+	});
+});
+
 describe("theme toggle", () => {
 	it("renders both icons with the class the stylesheet picks by", () => {
 		// the button shows the sun in the dark theme and the moon in the light one

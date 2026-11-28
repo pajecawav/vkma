@@ -1,6 +1,5 @@
 ---
-import "@fontsource-variable/inter/opsz.css";
-import "@fontsource-variable/geist-mono";
+import { Font } from "astro:assets";
 import "../styles/base.css";
 import "../styles/shell.css";
 import "../styles/print.css";
@@ -30,6 +29,8 @@ const themeInit = `(function(){try{var k="vkma-theme",t=localStorage.getItem(k);
 	<head>
 		<meta charset="utf-8" />
 		<meta name="viewport" content="width=device-width, initial-scale=1" />
+		<Font cssVariable="--font-inter" preload />
+		<Font cssVariable="--font-geist-mono" preload />
 		<script is:inline set:html={themeInit} />
 		<title>{title} | {SITE_NAME}</title>
 		<meta name="generator" content={Astro.generator} />

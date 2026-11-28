@@ -46,6 +46,9 @@ is to get out of the way of the answer.
   by is set in Inter.
 - Light and dark are both composed. The theme follows the system by default, is
   set before the first paint and is remembered per browser.
+- The fonts are preloaded and never swapped in after the first paint
+  (`font-display: optional`); a metric-matched fallback stands in on a cold,
+  slow load, so the text never jumps.
 - No entrance animation. Motion answers actions only: the drawer slides, a
   copied button turns into a check, the contents marker follows the scroll.
 - Without JS the document is complete: every code variant is visible, the

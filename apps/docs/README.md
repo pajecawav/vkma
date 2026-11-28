@@ -16,12 +16,13 @@ the tokens, the frame and the code block.
 ## Layout
 
 - `astro.config.mjs` — the Markdown pipeline (`unified()` plus the two in-house
-  plugins below), the sitemap, the `nested404` integration.
+  plugins below), the fonts, the sitemap, the `nested404` integration.
 - `sections.mjs` — the package order; the sidebar and llms.txt both read it.
 - `src/content.config.ts` — the `docs` collection: glob loader, frontmatter schema.
 - `src/pages/[...slug].astro` — every page; `404.astro` and `en/404.astro` — the 404s.
 - `src/layouts/Base.astro` — `<head>` (SEO, hreflang, the theme set before the first
-  paint) and the page script.
+  paint, the fonts with their preloads and metric-matched fallbacks) and the page
+  script.
 - `src/components/` — Header, Nav, Toc, Paginator, Search, MobileMenu. Thin on
   purpose: `.astro` files are not type-checked in this repo, the logic lives in `src/lib`.
 - `src/lib/` — navigation, UI strings, URL helpers, icons, hast helpers.
