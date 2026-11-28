@@ -67,10 +67,11 @@ is to get out of the way of the answer.
 - **Navigation** — one link to the start page, then one collapsible group per
   package: the package name in Inter 600 as the group's head, a chevron at the
   row end, the pages inside indented under the name in Inter 400 and a muted
-  ink. The current page gets a 2px accent bar in the row's gutter. What a
-  reader opens or folds follows them across the pages of the tab.
-  The current page's group is open on arrival; groups a reader opened stay open
-  for the tab, in the island and in the drawer alike.
+  ink. An open group hangs its pages on a hairline rail in the row's gutter —
+  the rule the contents rail uses — and the current page's 2px accent bar lies
+  over it. What a reader opens or folds follows them across the pages of the
+  tab. The current page's group is open on arrival; groups a reader opened
+  stay open for the tab, in the island and in the drawer alike.
 - **Contents** — `На этой странице` as a quiet rail: every entry hangs on a
   shared 1px vertical rule; the entry in view turns to ink and its segment to
   accent. The edit link sits under the list. Under 1340px it folds into a
