@@ -1,10 +1,76 @@
 # @vkma.dev/docs
 
-The [vkma.dev](https://vkma.dev) documentation site: Starlight on Astro, ru (root
-locale) + en (`/en`), deployed to Cloudflare Workers static assets via Workers
-Builds. `pnpm build` also runs `scripts/ai-endpoints.mjs`, which adds byte-exact
-`.md` copies of every page plus `llms.txt` / `llms-full.txt` (see
-`tests/ai-endpoints.test.ts`).
+The [vkma.dev](https://vkma.dev) documentation site: a hand-built Astro 7 site (no
+Starlight), ru (root locale) + en (`/en`), deployed to Cloudflare Workers static
+assets via Workers Builds.
+
+`pnpm build` is `astro build --force` → `pagefind --site dist` → `scripts/ai-endpoints.mjs`,
+which adds (`--force` clears the content cache, which does not watch the Markdown
+plugins), byte-exact `.md` copies of every page plus `llms.txt` / `llms-full.txt`.
+`tests/` pins that contract, the SEO head and the code chrome; run a build before
+`pnpm test`.
+
+`PRODUCT.md` says who the site is for and what must not change; `DESIGN.md` records
+the tokens, the frame and the code block.
+
+## Layout
+
+- `astro.config.mjs` — the Markdown pipeline (`unified()` plus the two in-house
+  plugins below), the fonts, the sitemap, the `nested404` integration.
+- `sections.mjs` — the package order; the sidebar and llms.txt both read it.
+- `src/content.config.ts` — the `docs` collection: glob loader, frontmatter schema.
+- `src/pages/[...slug].astro` — every page; `404.astro` and `en/404.astro` — the 404s.
+- `src/layouts/Base.astro` — `<head>` (SEO, hreflang, the theme set before the first
+  paint, the fonts with their preloads and metric-matched fallbacks) and the page
+  script.
+- `src/components/` — Header, Nav, Toc, Paginator, the search button and dialog,
+  the mobile menu. Thin on purpose: `.astro` files are not type-checked in this
+  repo, the logic lives in `src/lib`.
+- `src/lib/` — navigation, UI strings, URL helpers, icons, hast helpers, and
+  `state.ts`: the state that has to hold at the first paint.
+- `src/plugins/` — `remarkCodeBlocks` renders each fenced block as a whole figure,
+  Shiki included (`markdown.syntaxHighlight` is off for that reason), and closes
+  a tab group with the inline script that shows the remembered package manager;
+  `rehypeProse` adds the inline-code class, heading anchors, scrollable tables
+  and turns the home page's package table into an index.
+- `src/styles/` — `base.css` (tokens, prose, code chrome, shared chrome) and
+  `shell.css` (the frame: a hairline header over one centred island of
+  navigation · column · contents).
+- `src/scripts/site.ts` — theme, copy, package-manager tabs, the overflow fades of
+  wide code, contents scroll-spy, the drawer and the search dialog (Pagefind JS
+  API).
+
+## First paint
+
+The page script is a deferred module, so nothing the reader sees at the first
+paint may wait for it. The theme is set in `<head>`; the two remembered states —
+the open navigation groups and the package manager — are applied by blocking
+classic scripts inlined right after the markup they touch (`Nav.astro`, the
+code-blocks plugin). Both scripts are the functions of `src/lib/state.ts`
+stringified, so they must stay self-contained: globals only, no imports.
+`tests/parity.test.ts` pins the scripts in place.
+
+The frame follows the same rule. `.island-nav` and `.toc` stick below the
+header; their natural place is where they stick (`margin-top` in `shell.css` is
+`top` minus the header's 57px). A sticky box can only move inside its row, and
+the row is short while the article streams in — without the margin the tree is
+drawn 31px higher than where it ends up. `html { overflow-y: scroll;
+scrollbar-gutter: stable }` keeps the scrollbar's room from the first frame, so
+the centred island does not slide when the page grows past the viewport, and
+the modal scroll lock must not pad it a second time where the gutter is
+supported.
+
+## Code blocks
+
+The Markdown stays plain — the chrome is derived at build time from the content's
+own conventions, so the `.md` endpoints and `llms-full.txt` read as before:
+
+- a first comment line naming a file (`// vite.config.ts`, optionally `— note`)
+  becomes the block header and leaves the code;
+- `npm …` followed by `# или: pnpm add / yarn add / bun add` (`# or: …` in English)
+  becomes a package-manager tab group: the choice is remembered across pages and
+  the copy button copies the active tab;
+- anything else stays a plain block.
 
 `public/og.png` is rendered from `scripts/og.html` with takumi-js. `pnpm og` rewrites it, and
 `tests/og.test.ts` fails when the committed image is not what the template renders.

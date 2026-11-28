@@ -3,7 +3,7 @@ title: "@vkma.dev/vkui-bridge — тема и адаптивность VKUI из
 description: "React-клей между мостом и VKUI: тема, insets и адаптивность хоста в одном провайдере."
 sidebar:
     order: 0
-    label: "Описание"
+    label: "Установка"
 ---
 
 `@vkma.dev/vkui-bridge` — React-клей между [`@vkma.dev/bridge`](/bridge/) и [`@vkontakte/vkui`](https://github.com/VKCOM/VKUI). Провайдер стримит тему хоста, safe-area insets и адаптивность из событий моста в готовую оболочку `ConfigProvider`.

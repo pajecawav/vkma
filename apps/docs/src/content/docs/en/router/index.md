@@ -3,7 +3,7 @@ title: "@vkma.dev/router — VK Mini Apps router on TanStack"
 description: "A VK Mini Apps router on TanStack Router: views, panels, modals and popouts as URLs."
 sidebar:
     order: 0
-    label: "Overview"
+    label: "Installation"
 ---
 
 `@vkma.dev/router` is a VK Mini Apps router on top of [TanStack Router](https://tanstack.com/router). Views, panels, modals and popouts are URL-driven and rendered by VKUI hosts: typed handles instead of string ids, VK history and host sync (`VKWebAppSetLocation`, `VKWebAppChangeFragment`), and native swipe-back management.

@@ -1,105 +1,124 @@
-import starlight from "@astrojs/starlight";
-import { defineConfig } from "astro/config";
-import { PACKAGES, START } from "./sections.mjs";
+import { existsSync, readdirSync, rmdirSync } from "node:fs";
+import { renameSync } from "node:fs";
+import { dirname } from "node:path";
+import { fileURLToPath } from "node:url";
+import { unified, rehypeHeadingIds } from "@astrojs/markdown-remark";
+import sitemap from "@astrojs/sitemap";
+import { defineConfig, fontProviders } from "astro/config";
+import { PACKAGES } from "./sections.mjs";
+import { rehypeProse } from "./src/plugins/rehype-prose";
+import { remarkCodeBlocks } from "./src/plugins/remark-code-blocks";
 
-// packages are top-level collapsed groups in PACKAGES order; the package
-// index page sorts first inside its group via sidebar.order 0. The start
-// page is a plain top-level link — its group wrapper would hold one item.
-const sidebar = [
-	{ slug: "index", label: START.label, translations: START.translations },
-	...PACKAGES.map(directory => ({
-		label: directory,
-		collapsed: true,
-		items: [{ autogenerate: { directory } }],
-	})),
+// The English 404 has to be a literal `en/404.html`: the hoster answers a
+// missing `/en/…` path with the nearest 404.html, and the directory format
+// would give it the Russian one at the root. Starlight only ever built the
+// Russian page as a file.
+function nested404() {
+	return {
+		name: "vkma:nested-404",
+		hooks: {
+			"astro:build:done": ({ dir }) => {
+				const from = new URL("en/404/index.html", dir);
+				if (!existsSync(from)) {
+					return;
+				}
+				renameSync(from, new URL("en/404.html", dir));
+				rmdirSync(dirname(fileURLToPath(from)));
+			},
+		},
+	};
+}
+
+const docsDir = fileURLToPath(new URL("./src/content/docs/", import.meta.url));
+const mdFiles = dir =>
+	readdirSync(dir, { withFileTypes: true }).filter(
+		entry => entry.isFile() && entry.name.endsWith(".md"),
+	).length;
+
+// The fonts are the Fontsource files the lockfile pins, pointed at directly:
+// the fontsource provider would fetch "@latest" from a CDN at build time. Two
+// subsets per family — every page mixes Latin and Cyrillic. `optional` keeps
+// the text still: a font that is not there for the first paint (it is
+// preloaded, so on anything but a cold, slow load it is) is not swapped in
+// later; Astro derives a metric-matched fallback that stands in for it.
+const LATIN =
+	"U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD";
+const CYRILLIC = "U+0301,U+0400-045F,U+0490-0491,U+04B0-04B1,U+2116";
+const subsets = files => [
+	{
+		src: [files[0]],
+		weight: "100 900",
+		style: "normal",
+		unicodeRange: [LATIN],
+		display: "optional",
+	},
+	{
+		src: [files[1]],
+		weight: "100 900",
+		style: "normal",
+		unicodeRange: [CYRILLIC],
+		display: "optional",
+	},
 ];
 
 export default defineConfig({
 	site: "https://vkma.dev",
+	fonts: [
+		{
+			name: "Inter Variable",
+			cssVariable: "--font-inter",
+			provider: fontProviders.local(),
+			fallbacks: ["sans-serif"],
+			options: {
+				variants: subsets([
+					"./node_modules/@fontsource-variable/inter/files/inter-latin-opsz-normal.woff2",
+					"./node_modules/@fontsource-variable/inter/files/inter-cyrillic-opsz-normal.woff2",
+				]),
+			},
+		},
+		{
+			name: "Geist Mono Variable",
+			cssVariable: "--font-geist-mono",
+			provider: fontProviders.local(),
+			fallbacks: ["monospace"],
+			options: {
+				variants: subsets([
+					"./node_modules/@fontsource-variable/geist-mono/files/geist-mono-latin-wght-normal.woff2",
+					"./node_modules/@fontsource-variable/geist-mono/files/geist-mono-cyrillic-wght-normal.woff2",
+				]),
+			},
+		},
+	],
 	// hover-prefetch every link: navigations serve from the memory cache
 	// instead of re-fetching, which shrinks the blank frame between loads
 	prefetch: { prefetchAll: true, defaultStrategy: "hover" },
+	// ru is the root locale (no prefix), en lives under /en/
+	i18n: {
+		defaultLocale: "ru",
+		locales: ["ru", "en"],
+		routing: { prefixDefaultLocale: false },
+	},
 	integrations: [
-		starlight({
-			title: "vkma.dev",
-			description: "Инструменты для VK Mini Apps: мост, роутер, devtools, деплой и схемы",
-			defaultLocale: "root",
-			locales: {
-				root: { label: "Русский", lang: "ru" },
-				en: { label: "English" },
-			},
-			sidebar,
-			customCss: [
-				"@fontsource-variable/inter",
-				"@fontsource-variable/geist-mono",
-				"./src/styles/theme.css",
-			],
-			head: [
-				// paint the pre-CSS blank canvas in the user's scheme instead
-				// of the browser-default white — kills the white flash on
-				// navigation for dark-theme readers
-				{
-					tag: "meta",
-					attrs: { name: "color-scheme", content: "dark light" },
-				},
-				{
-					tag: "meta",
-					attrs: {
-						name: "theme-color",
-						media: "(prefers-color-scheme: dark)",
-						content: "#17181c",
+		sitemap({ i18n: { defaultLocale: "ru", locales: { ru: "ru", en: "en" } } }),
+		nested404(),
+	],
+	markdown: {
+		// code is highlighted inside remarkCodeBlocks (it owns the whole figure)
+		syntaxHighlight: false,
+		processor: unified({
+			remarkPlugins: [remarkCodeBlocks],
+			// heading ids come first so the prose plugin can anchor to them
+			rehypePlugins: [
+				rehypeHeadingIds,
+				[
+					rehypeProse,
+					{
+						pkgCounts: Object.fromEntries(
+							PACKAGES.map(dir => [dir, mdFiles(docsDir + dir)]),
+						),
 					},
-				},
-				{
-					tag: "meta",
-					attrs: {
-						name: "theme-color",
-						media: "(prefers-color-scheme: light)",
-						content: "#ffffff",
-					},
-				},
-				// Starlight emits twitter:card but no image of any kind; link
-				// previews (Telegram, Slack, X) render bare text without these
-				{
-					tag: "meta",
-					attrs: { property: "og:image", content: "https://vkma.dev/og.png" },
-				},
-				{
-					tag: "meta",
-					attrs: { property: "og:image:width", content: "1200" },
-				},
-				{
-					tag: "meta",
-					attrs: { property: "og:image:height", content: "630" },
-				},
-				{
-					tag: "meta",
-					attrs: { name: "twitter:image", content: "https://vkma.dev/og.png" },
-				},
-				{
-					tag: "link",
-					attrs: {
-						rel: "icon",
-						href: "/favicon-96.png",
-						sizes: "96x96",
-						type: "image/png",
-					},
-				},
-				{
-					tag: "link",
-					attrs: { rel: "apple-touch-icon", href: "/apple-touch-icon.png" },
-				},
-			],
-			editLink: {
-				baseUrl: "https://github.com/pajecawav/vkma/edit/master/apps/docs/src/content/docs",
-			},
-			social: [
-				{
-					icon: "github",
-					label: "GitHub",
-					href: "https://github.com/pajecawav/vkma",
-				},
+				],
 			],
 		}),
-	],
+	},
 });

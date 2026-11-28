@@ -3,7 +3,7 @@ title: "@vkma.dev/bridge — независимый VK Bridge"
 description: "Независимый VK Bridge: классический API, таймауты на каждый send и встроенный tap."
 sidebar:
     order: 0
-    label: "Описание"
+    label: "Установка"
 ---
 
 `@vkma.dev/bridge` — независимый VK Bridge для VK Mini Apps. Классический API (`send` / `subscribe` / `supportsAsync` / …), встроенный observability-tap, таймаут и abort на каждый send и настраиваемая политика `request_id`.
