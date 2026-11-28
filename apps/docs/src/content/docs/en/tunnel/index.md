@@ -3,7 +3,7 @@ title: "@vkma.dev/tunnel — public HTTPS tunnels to a local server"
 description: "A public HTTPS address for a local dev server, to open a build on a phone without deploying."
 sidebar:
     order: 0
-    label: "Overview"
+    label: "Installation"
 ---
 
 `@vkma.dev/tunnel` gives a local dev server a public HTTPS address. You can open your build on a phone or hand the link to a colleague, and nothing gets deployed. The package has three entry points: a Vite plugin, the `vkma-tunnel` CLI and a Node API. It has two providers:

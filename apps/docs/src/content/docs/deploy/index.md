@@ -3,7 +3,7 @@ title: "@vkma.dev/deploy — деплой VK Mini Apps в хостинг VK"
 description: "Деплой VK Mini Apps в хостинг VK из CLI: init создаёт конфиг, login авторизует, deploy публикует сборку."
 sidebar:
     order: 0
-    label: "Описание"
+    label: "Установка"
 ---
 
 `@vkma.dev/deploy` — CLI и библиотека деплоя для хостинга [VK Mini Apps](https://vk.ru/mini-apps).

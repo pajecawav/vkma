@@ -3,7 +3,7 @@ title: "@vkma.dev/devtools — a VK Bridge panel on your dev server"
 description: "The /__vkma/ panel on your dev server: live bridge traffic, clients and execute."
 sidebar:
     order: 0
-    label: "Overview"
+    label: "Installation"
 ---
 
 `@vkma.dev/devtools` is devtools for VK Mini Apps: a `/__vkma/` panel on your own dev server with live VK Bridge traffic (outgoing sends, paired responses, incoming events), a connected-clients registry and execute.

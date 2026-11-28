@@ -65,4 +65,4 @@ Without that rule Vite answers `403 Blocked request`. With it the page and HMR o
 
 ## Next
 
-- [Overview](/en/tunnel/), the plugin, the CLI, the profile and the stable URL.
+- [Installation](/en/tunnel/), the plugin, the CLI, the profile and the stable URL.

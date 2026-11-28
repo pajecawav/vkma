@@ -9,8 +9,8 @@
 export const SITE = "https://vkma.dev";
 
 export const START = {
-	label: "Основы",
-	translations: { en: "Start Here" },
+	label: "Быстрый старт",
+	translations: { en: "Quick start" },
 };
 
 export const PACKAGES = [

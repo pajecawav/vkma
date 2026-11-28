@@ -3,7 +3,7 @@ title: "@vkma.dev/deploy — deploy VK Mini Apps to VK hosting"
 description: "Deploy VK Mini Apps to VK hosting from a CLI: init writes the config, login authorizes, deploy publishes the build."
 sidebar:
     order: 0
-    label: "Overview"
+    label: "Installation"
 ---
 
 `@vkma.dev/deploy` is a deploy CLI and library for [VK Mini Apps](https://vk.ru/mini-apps) hosting.

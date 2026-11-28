@@ -3,7 +3,7 @@ title: "@vkma.dev/vkui-bridge — host theme and adaptivity for VKUI"
 description: "React glue between the bridge and VKUI: host theme, insets and adaptivity in one provider."
 sidebar:
     order: 0
-    label: "Overview"
+    label: "Installation"
 ---
 
 `@vkma.dev/vkui-bridge` is React glue between [`@vkma.dev/bridge`](/en/bridge/) and [`@vkontakte/vkui`](https://github.com/VKCOM/VKUI). The provider streams the host's theme, safe-area insets and adaptivity from bridge events into a ready `ConfigProvider` shell.
