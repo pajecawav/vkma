@@ -1,5 +1,6 @@
 // Behaviour shared by every page: theme, code copy, package-manager tabs,
 // contents scroll-spy, the navigation drawer and the search dialog (Pagefind).
+import { copySource } from "../lib/copy-source";
 import { t, type Locale } from "../lib/i18n";
 import { applyNavState, applyPmState } from "../lib/state";
 
@@ -153,12 +154,7 @@ function flash(button: HTMLElement, copied: boolean): void {
 
 $$<HTMLElement>("[data-copy]").forEach(button =>
 	button.addEventListener("click", () => {
-		// in a tab group the active panel is copied, never the whole group
-		const group = button.closest(".code-group");
-		const scope = group
-			? $('[role="tabpanel"]:not([hidden])', group)
-			: button.closest(".code-body");
-		const source = scope?.querySelector("pre");
+		const source = copySource(button);
 		if (source) {
 			void copyText(source.textContent ?? "").then(copied => flash(button, copied));
 		}

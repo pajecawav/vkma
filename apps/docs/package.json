@@ -28,6 +28,7 @@
 		"@types/hast": "catalog:",
 		"@types/mdast": "catalog:",
 		"astro": "catalog:",
+		"happy-dom": "catalog:",
 		"npm-run-all2": "catalog:",
 		"pagefind": "catalog:",
 		"shiki": "catalog:",
