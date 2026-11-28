@@ -229,11 +229,11 @@ svg {
 }
 /* a page sits under its package name, indented from the rail its list hangs
    on. The list starts at the rail, which lines up with the package name's
-   text (the rows' 10px padding), and keeps a short gap before its rows; the
-   page pays the difference on the left, so its text keeps its place — 16px
-   from the rail */
+   text (the rows' 10px padding), and keeps a gap before its rows; the page
+   pays the difference on the left, so its text keeps its place — 16px from
+   the rail */
 .grp .nl {
-	padding-left: 12px;
+	padding-left: 8px;
 }
 /* an open group hangs its pages on a hairline rail — the rule the contents
    rail uses — and it stays a hairline: the current page is marked on its own
@@ -289,7 +289,7 @@ svg {
 }
 .grp ul {
 	margin: 2px 0 8px 10px;
-	padding-left: 4px;
+	padding-left: 8px;
 }
 
 /* ------------------------------------------------------------ controls */
