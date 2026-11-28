@@ -3,7 +3,7 @@ title: "@vkma.dev/vkui-bridge — host theme and adaptivity for VKUI"
 description: "React glue between the bridge and VKUI: host theme, insets and adaptivity in one provider."
 sidebar:
     order: 0
-    label: "Installation"
+    label: "Overview"
 ---
 
 `@vkma.dev/vkui-bridge` is React glue between [`@vkma.dev/bridge`](/en/bridge/) and [`@vkontakte/vkui`](https://github.com/VKCOM/VKUI). The provider streams the host's theme, safe-area insets and adaptivity from bridge events into a ready `ConfigProvider` shell.
@@ -52,11 +52,11 @@ Every hook reads the default bridge instance.
 
 The provider and the hooks copy the semantics of [`@vkontakte/vk-bridge-react`](https://www.npmjs.com/package/@vkontakte/vk-bridge-react) one to one.
 
+## Next
+
+- [Hooks](/en/vkui-bridge/hooks/) — the three hooks' signatures and limitations.
+- [Provider](/en/vkui-bridge/provider/) — `VKBridgeConfigProvider` and overrides.
+
 ## Links
 
 - [npm: @vkma.dev/vkui-bridge](https://www.npmjs.com/package/@vkma.dev/vkui-bridge)
-
-## Sections
-
-- [Hooks](/en/vkui-bridge/hooks/) — the three hooks' signatures and boundaries.
-- [Provider](/en/vkui-bridge/provider/) — `VKBridgeConfigProvider` and overrides.

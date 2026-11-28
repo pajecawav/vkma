@@ -3,7 +3,7 @@ title: "Быстрый старт VK Mini Apps"
 description: Что такое vkma.dev, быстрый старт через create-app и карта пакетов.
 ---
 
-vkma.dev — инструментарий для VK Mini Apps: собственный мост к платформе, роутер, devtools-панель, деплой и типизированные схемы событий и VK API. Пакеты публикуются под скоупом `@vkma.dev` и работают по отдельности: можно взять только мост, а можно собрать весь стек.
+vkma.dev — инструментарий для VK Mini Apps: собственный мост к платформе, роутер, devtools-панель, деплой и типизированные схемы событий и VK API. Пакеты публикуются под префиксом `@vkma.dev` и работают по отдельности: можно взять только мост, а можно собрать весь стек.
 
 ## Быстрый старт
 
@@ -17,11 +17,11 @@ CLI сгенерирует проект, установит зависимост
 npm create @vkma.dev/app my-app -- --preset router --pm pnpm
 ```
 
-| Пресет                  | Стек                                                                            |
-| ----------------------- | ------------------------------------------------------------------------------- |
-| `base`                  | React + Vite + `@vkma.dev/bridge`, devtools-панель, деплой, без UI-кита         |
-| `vkui`                  | `base` + VKUI 8, навигация Epic/Tabbar на локальном состоянии                   |
-| `router` (по умолчанию) | `base` + `@vkma.dev/router` + VKUI, URL-driven вьюхи, панели, модалки, popout'ы |
+| Пресет                  | Стек                                                                                       |
+| ----------------------- | ------------------------------------------------------------------------------------------ |
+| `base`                  | React + Vite + `@vkma.dev/bridge`, devtools-панель, деплой, без библиотеки интерфейса      |
+| `vkui`                  | `base` + VKUI 8, навигация Epic/Tabbar на локальном состоянии                              |
+| `router` (по умолчанию) | `base` + `@vkma.dev/router` + VKUI, View, панели, модальные окна и popout, управляемые URL |
 
 Дальше:
 
@@ -30,25 +30,25 @@ cd my-app
 npm run dev
 ```
 
-Devtools-панель уже вшита в dev-сервер: открой `/__vkma/` и увидишь весь диалог с мостом в реальном времени.
+Панель devtools уже встроена в dev-сервер: открой `/__vkma/` и увидишь весь диалог с мостом в реальном времени.
 
 ## Пакеты
 
-| Пакет                              | Что делает                                                                                   |
-| ---------------------------------- | -------------------------------------------------------------------------------------------- |
-| [`create-app`](/create-app/)       | скаффолдер: приложение на Vite за одну команду                                               |
-| [`bridge`](/bridge/)               | независимый VK Bridge: `send`/`subscribe`, таймауты, tap для observability                   |
-| [`router`](/router/)               | роутер на TanStack Router: вьюхи, панели, модалки и popout'ы как URL                         |
-| [`vkui-bridge`](/vkui-bridge/)     | React-провайдер: тема, insets и адаптивность хоста в VKUI                                    |
-| [`devtools`](/devtools/)           | панель `/__vkma/` на твоём dev-сервере: timeline, execute, клиенты                           |
-| [`deploy`](/deploy/)               | деплой статики в хостинг VK Mini Apps                                                        |
-| [`tunnel`](/tunnel/)               | публичные HTTPS-туннели к dev-серверу, стабильный URL через opentunnel или Cloudflare Tunnel |
-| [`bridge-schema`](/bridge-schema/) | каталог событий VK Bridge как данные + TypeScript-типы                                       |
-| [`api-schema`](/api-schema/)       | типы и zod/valibot-схемы всего VK API                                                        |
+| Пакет                              | Что делает                                                                                                |
+| ---------------------------------- | --------------------------------------------------------------------------------------------------------- |
+| [`create-app`](/create-app/)       | генератор проекта: приложение на Vite за одну команду                                                     |
+| [`bridge`](/bridge/)               | независимый VK Bridge: `send`/`subscribe`, таймауты, журнал событий для диагностики                       |
+| [`router`](/router/)               | роутер на TanStack Router: View, панели, модальные окна и popout как URL                                  |
+| [`vkui-bridge`](/vkui-bridge/)     | React-провайдер: тема, отступы и адаптивность хоста в VKUI                                                |
+| [`devtools`](/devtools/)           | панель `/__vkma/` на твоём dev-сервере, расширение браузера и инспектор: журнал событий, execute, клиенты |
+| [`deploy`](/deploy/)               | деплой статики в хостинг VK Mini Apps                                                                     |
+| [`tunnel`](/tunnel/)               | публичные HTTPS-туннели к dev-серверу, стабильный URL через opentunnel или Cloudflare Tunnel              |
+| [`bridge-schema`](/bridge-schema/) | каталог событий VK Bridge как данные + типы TypeScript                                                    |
+| [`api-schema`](/api-schema/)       | типы и zod/valibot-схемы всего VK API                                                                     |
 
 ## Ручная установка
 
-Скаффолдер не обязателен. Мост в существующий проект:
+Генератор проекта не обязателен. Мост в существующий проект:
 
 ```sh
 npm install @vkma.dev/bridge
@@ -90,7 +90,12 @@ npx vkma-deploy
 
 ## Что дальше
 
-- [bridge](/bridge/) — отправка событий и подписки, таймауты, tap
-- [router](/router/) — навигация мини-аппа на URL
-- [devtools](/devtools/) — панель разработчика на твоём dev-сервере
+- [create-app](/create-app/) — генератор проекта: приложение на Vite за одну команду
+- [bridge](/bridge/) — отправка событий и подписки, таймауты, журнал событий
+- [router](/router/) — навигация мини-приложения на URL
+- [vkui-bridge](/vkui-bridge/) — React-провайдер: тема, отступы и адаптивность хоста в VKUI
+- [devtools](/devtools/) — панель разработчика, расширение браузера и инспектор
 - [deploy](/deploy/) — сборка и публикация в хостинг VK
+- [tunnel](/tunnel/) — публичные HTTPS-туннели к dev-серверу, стабильный URL через opentunnel или Cloudflare Tunnel
+- [bridge-schema](/bridge-schema/) — каталог событий VK Bridge как данные + типы TypeScript
+- [api-schema](/api-schema/) — типы и zod/valibot-схемы всего VK API

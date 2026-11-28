@@ -1,9 +1,9 @@
 ---
-title: "The VK Bridge tap: onSend, onEvent, replay buffer"
-description: "onSend and onEvent, the 500-event replay buffer and the globalThis.__vkmaDevtoolsBridge contract."
+title: "The bridge event log: onSend, onEvent and the replay buffer"
+description: "onSend and onEvent, the 500-event replay buffer and your own log via createTap."
 sidebar:
     order: 4
-    label: "The tap and devtools"
+    label: "Event log"
 ---
 
 Every bridge instance writes everything passing through it into a tap, an always-on stream of outgoing `send` calls, paired responses and host events.
@@ -26,9 +26,9 @@ const offEvents = bridge.onEvent(event => {
 
 Both return an unsubscribe function. For the default instance the same subscriptions are available as module-level `onSend` / `onEvent` exports from the package root.
 
-## Tap events
+## Log entries
 
-Each event is a `BridgeTapEvent`:
+Each entry is a `BridgeTapEvent`:
 
 | Field       | Meaning                                                                 |
 | ----------- | ----------------------------------------------------------------------- |
@@ -47,13 +47,15 @@ Payloads are never mutated after emit. A listener always sees a snapshot taken a
 
 ## The replay buffer
 
-Until the first subscriber attaches, the tap buffers events (500 by default, dropping the head when full). The first subscriber receives the whole buffer oldest-first, then events stream live. This is what makes a late subscriber harmless: the devtools collector may load after the app has been sending for a while.
+Until the first subscriber attaches, the tap buffers events (500 by default, dropping the head when full). The first subscriber receives the whole buffer oldest-first, then events stream live. A late subscriber loses nothing.
 
 ```ts
 const buffered = bridge.tap.drain(); // what accumulated before any subscription, oldest first
 ```
 
-The buffer is one-shot: after the first subscribe the tap lives on live delivery only, and `drain()` returns nothing.
+The buffer is one-shot: after the first subscribe the tap lives on live delivery only, and `drain()` returns an empty array.
+
+The default instance is visible to [devtools](/en/devtools/) with no setup: the panel connects to the log on its own.
 
 ## createTap
 
@@ -67,12 +69,3 @@ const bridge = createVKBridge("1.0.0", { tap: ownTap });
 // or feed a new instance's traffic into the shared tap:
 const visible = createVKBridge("1.0.0", { tap: bridgeTap });
 ```
-
-## The devtools contract
-
-Importing the package publishes a `{ tap, send }` handle on `globalThis.__vkmaDevtoolsBridge`:
-
-- `tap` — the default instance's shared tap;
-- `send(name, params)` — execute a call inside the app: this is what the devtools "execute" runs on.
-
-The first copy of the module on the page creates the handle; every other copy reuses its tap. Duplicate package copies in a bundle do not multiply buffers. Instances from `createVKBridge` publish no global handle.

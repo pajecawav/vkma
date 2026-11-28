@@ -27,10 +27,10 @@ eventsSchema.$defs.UserInfo; // the payload's JSON Schema node
 
 `eventsSchema` is a JSON Schema draft 2020-12 document:
 
-- `$defs` — 270 payload definitions (plain objects, enums, `anyOf` branches);
-- `x-vkma-catalogue` — three wiring tables: `props` (96 sendable methods), `receive` (115 receivable names), `events` (94 methods with `Result`/`Failed` wiring).
+- `$defs` — payload definitions (plain objects, enums, `anyOf` branches);
+- `x-vkma-catalogue` — three wiring tables: `props` (sendable methods), `receive` (receivable names), `events` (methods with `Result`/`Failed` wiring).
 
-Table entries reference `$defs` by name. The TypeScript types in the root entrypoint are generated from this same document. Data and types cannot drift apart.
+Table entries reference `$defs` by name.
 
 ```ts
 import type { EventsCatalogue, EventsSchemaDocument } from "@vkma.dev/bridge-schema/schema";
@@ -57,7 +57,7 @@ if (validateUserInfo(data)) {
 
 ## Payload stubs
 
-`stubs` from `/catalogue` maps a method to a minimal object of its required props, precomputed from `$defs` at generation time (required keys only, depth-capped, first branch of any `anyOf`; anything underivable is simply absent):
+`stubs` from `/catalogue` maps a method to a minimal object of its required props. Only the required parts make it into the stub: the first `anyOf` branch is taken, and anything underivable is absent:
 
 ```ts
 import { stubs } from "@vkma.dev/bridge-schema/catalogue";
@@ -66,6 +66,6 @@ stubs.VKWebAppStorageGet; // { keys: [] }
 stubs.VKWebAppShowWallPostBox; // { attachments: "" }
 ```
 
-The use case is a "pick a method, get a props skeleton" form: the devtools execute panel and the inspector prefill fields this way, without shipping the whole `$defs` document.
+The use case is a "pick a method, get a props skeleton" form. This is how the devtools panel fills in the Execute form, and the inspector its fields; the whole `$defs` document does not need to load for that.
 
 `declare module` augmentation does not affect the data. [`Extending the catalogue`](/en/bridge-schema/extending/) extends types only.

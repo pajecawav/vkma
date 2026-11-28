@@ -3,10 +3,12 @@ title: "@vkma.dev/router — VK Mini Apps router on TanStack"
 description: "A VK Mini Apps router on TanStack Router: views, panels, modals and popouts as URLs."
 sidebar:
     order: 0
-    label: "Installation"
+    label: "Overview"
 ---
 
 `@vkma.dev/router` is a VK Mini Apps router on top of [TanStack Router](https://tanstack.com/router). Views, panels, modals and popouts are URL-driven and rendered by VKUI hosts: typed handles instead of string ids, VK history and host sync (`VKWebAppSetLocation`, `VKWebAppChangeFragment`), and native swipe-back management.
+
+`View` here means what it means in VKUI: a group of panels sharing one "back" history. In the router, a `View` is declared with `defineView`.
 
 ```sh
 npm install @vkma.dev/router @tanstack/react-router
@@ -27,7 +29,7 @@ export const profilePanel = profileView.panel("index", {}, () => import("./profi
 export const profileSettingsPanel = profileView.panel(
     "settings",
     {
-        // loaders run before the panel mounts; read them with usePanelLoaderData(profilePanel)
+        // the loader runs before the panel is shown; read its result with usePanelLoaderData(profilePanel)
         loader: async () => ({ user: await bridge.send("VKWebAppGetUserInfo") }),
     },
     () => import("./profile.ui"),
@@ -65,14 +67,14 @@ declare module "@tanstack/react-router" {
 
 Two modes (default `"hash"`): the hash is the location (`#/item/7`), or `"hash-param"` (`#?path=…`, foreign hash params preserved, `location.search` untouched). Deep links written by the other mode resolve too. The `"browser"` mode is TanStack's default history.
 
-## Links
-
-- [npm: @vkma.dev/router](https://www.npmjs.com/package/@vkma.dev/router)
-
-## Sections
+## Next
 
 - [Concepts](/en/router/concepts/) — the URL-driven model, layers, hook freeze semantics.
 - [Views and panels](/en/router/views-and-panels/) — `defineView`, animation order, loaders.
 - [Modals and popouts](/en/router/modals-and-popouts/) — overlays as routes.
 - [History and the host](/en/router/history/) — URL modes, `VKWebAppSetLocation`, swipe-back.
 - [Migrating from vk-mini-apps-router](/en/router/migration/) — the API mapping.
+
+## Links
+
+- [npm: @vkma.dev/router](https://www.npmjs.com/package/@vkma.dev/router)

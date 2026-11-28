@@ -3,7 +3,7 @@ title: "@vkma.dev/bridge — an independent VK Bridge"
 description: "An independent VK Bridge: the classic API, per-send timeouts and a built-in tap."
 sidebar:
     order: 0
-    label: "Installation"
+    label: "Overview"
 ---
 
 `@vkma.dev/bridge` is an independent VK Bridge for VK Mini Apps. The classic API (`send` / `subscribe` / `supportsAsync` / …) plus a built-in observability tap, per-send timeout/abort and a configurable `request_id` policy.
@@ -57,42 +57,23 @@ await bridge.send("VKWebAppShowWallPostBox", props, { signal: controller.signal 
 createVKBridge("1.0.0", { requestId: { inject: false } });
 ```
 
-Importing the package is enough for [devtools](/en/devtools/) to see the bridge traffic: the default instance publishes a handle on `globalThis.__vkmaDevtoolsBridge` (details in [the tap](/en/bridge/tap/)).
+Importing the package is enough for [devtools](/en/devtools/) to see the bridge traffic: no setup is needed; details on the [event log](/en/bridge/tap/) page.
 
 ## Types and custom events
 
-All payload types and the three catalogue maps are re-exported here. To teach the bridge your own (or your proxy backend's) events, extend the schema package, and `send`, `subscribe` and every consumer of the types pick it up:
-
-```ts
-declare module "@vkma.dev/bridge-schema" {
-    interface RequestPropsMap {
-        VKWebAppMyCustomMethod: { foo: string };
-    }
-    interface ReceiveDataMap {
-        VKWebAppMyCustomMethodResult: { bar: number };
-    }
-    interface ReceiveEventMap {
-        VKWebAppMyCustomMethod: {
-            result: "VKWebAppMyCustomMethodResult";
-            failed: "VKWebAppMyCustomMethodFailed";
-        };
-    }
-}
-```
-
-The rules live in [`@vkma.dev/bridge-schema`](/en/bridge-schema/). Augment that package's root, extending it rather than overriding it.
+All payload types and the three catalogue maps are re-exported here. To teach the bridge your own (or your proxy backend's) events, extend the catalogue with `declare module`: `send`, `subscribe` and every consumer of the types pick it up. How to do it, and which rules apply, is described in [Extending the catalogue](/en/bridge-schema/extending/).
 
 ## Transports
 
-Web (iframe `postMessage` with the `vk-connect` envelope), Android WebView, iOS WebView and React Native WebView, with receive-side `message` / `VKWebAppEvent` listeners to match.
+The bridge runs on the web (an iframe inside the host), in Android WebView, iOS WebView and React Native; the transport is picked automatically. Details on the [Method support and environment](/en/bridge/transports/) page.
 
-## Learn more
+## Next
 
 - [Events and subscriptions](/en/bridge/events/) — response pairing, errors, subscribe
 - [Timeouts and cancellation](/en/bridge/send-options/) — timeout, AbortSignal, retries
 - [Instances and request_id](/en/bridge/instances/) — createVKBridge and isolation
-- [The tap and devtools](/en/bridge/tap/) — onSend/onEvent and the replay buffer
-- [Transports](/en/bridge/transports/) — the vk-connect envelope, WebViews, supportsAsync
+- [Event log](/en/bridge/tap/) — onSend/onEvent and the replay buffer
+- [Method support and environment](/en/bridge/transports/) — supportsAsync, isWebView, isIframe
 
 ## Links
 

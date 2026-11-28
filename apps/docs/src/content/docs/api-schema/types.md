@@ -6,7 +6,7 @@ sidebar:
     label: "Типы"
 ---
 
-Типы и константы живут в корневом входе `@vkma.dev/api-schema`. Zod и valibot для них не нужны, пира-валидатора в зависимостях не появится.
+Типы и константы живут в корневом модуле `@vkma.dev/api-schema`. Zod и valibot для них не нужны, необязательной зависимости-валидатора не появится.
 
 ```ts
 import { API_VERSION, AppsApp, AppsGetCatalogParams, MessagesMessage } from "@vkma.dev/api-schema";
@@ -29,7 +29,7 @@ const params: AppsGetCatalogParams = { count: 10 };
 
 ## EnumNames
 
-Определения с `enum` + `enumNames` получают рантайм-константу с суффиксом `EnumNames`, соответствие человекочитаемого имени значению enum:
+Определения с `enum` + `enumNames` получают константу, доступную во время выполнения, с суффиксом `EnumNames`, соответствие человекочитаемого имени значению `enum`:
 
 ```ts
 import { AdsAdApprovedEnumNames } from "@vkma.dev/api-schema";
@@ -44,11 +44,11 @@ AdsAdApprovedEnumNames.APPROVED; // 2
 import { API_VERSION } from "@vkma.dev/api-schema"; // "5.199"
 ```
 
-Версию VK API, из которой собран пакет, генерируют из схемы и закрепляют тестом. Как она связана с версией пакета, см. в [версиях](/api-schema/versioning/).
+Константа `API_VERSION` содержит версию VK API, из которой собран пакет. Как эта версия связана с версией пакета, см. в [версиях](/api-schema/versioning/).
 
 ## MethodMap
 
-`MethodMap` типизирует каждый задокументированный метод по точечному имени: слот `params` есть всегда, `response` — только там, где VK документирует ответ (например, у `account.ban` ответа в схеме нет). Методы с несколькими вариантами ответа (extended и др.) получают union:
+`MethodMap` типизирует каждый задокументированный метод по точечному имени: поле `params` есть всегда, `response` — только там, где VK документирует ответ (например, у `account.ban` ответа в схеме нет). Методы с несколькими вариантами ответа (расширенные и другие) получают объединение типов (union):
 
 ```ts
 import type { MethodMap } from "@vkma.dev/api-schema";
@@ -64,4 +64,4 @@ type Call = <M extends keyof MethodMap>(
 
 Такая карта — основа типизированного API-клиента без кодогенерации у тебя в проекте. Ответы, задокументированные для методов, которых схема не объявляет, в карту не попадают.
 
-Рантайм-коллега для проверок — `MethodSchemas` в [валидаторах](/api-schema/validators/).
+Версия для проверки во время выполнения — `MethodSchemas` в [валидаторах](/api-schema/validators/).

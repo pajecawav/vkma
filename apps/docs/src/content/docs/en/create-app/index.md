@@ -1,9 +1,9 @@
 ---
-title: "@vkma.dev/create-app — VK Mini App scaffolder"
-description: "A VK Mini App scaffolder: Vite, bridge, devtools and deploy in one command."
+title: "@vkma.dev/create-app — VK Mini App project generator"
+description: "A VK Mini App project generator: Vite, bridge, devtools and deploy in one command."
 sidebar:
     order: 0
-    label: "Installation"
+    label: "Overview"
 ---
 
 `@vkma.dev/create-app` scaffolds a VK Mini App in one command: Vite plus the vkma.dev stack, TypeScript strict by default.
@@ -52,7 +52,7 @@ Interactive when attached to a TTY; fully flag-driven otherwise (CI-friendly).
 
 Template dependency versions are updated automatically, so every scaffold hands out current ones; your `package.json` gets them as caret ranges.
 
-## Learn more
+## Next
 
 - [Presets](/en/create-app/presets/) — what each one scaffolds and who it is for
 - [CLI](/en/create-app/cli/) — flags, interactive and CI modes

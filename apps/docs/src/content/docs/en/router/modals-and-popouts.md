@@ -44,7 +44,7 @@ export const router = createRouter({
 
 ## The modal component
 
-The host owns navigation and choreography; the component renders its own surface:
+The host owns navigation and the order of opening and closing; the component renders its own surface:
 
 ```tsx
 import { ModalCardSurface, useModalProps, useNavigator } from "@vkma.dev/router/preset";
@@ -84,7 +84,7 @@ void navigator.showGlobalModal("create", { props: { prefill: "…" } });
 
 Declare it in `createApp({ modals: { create: CreateMeetingModal } })`. The URL is masked back to the panel path, so a `?modal=create` deep link works too. `hideModal()` on the first history entry (a deep-linked modal) replaces the entry with the panel.
 
-## Choreography
+## Order of opening and closing
 
 Two rules the host guarantees:
 

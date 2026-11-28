@@ -1,9 +1,9 @@
 ---
-title: "@vkma.dev/create-app — скаффолдер VK Mini App"
-description: "Скаффолдер VK Mini App: Vite, мост, devtools и деплой за одну команду."
+title: "@vkma.dev/create-app — генератор проектов VK Mini App"
+description: "Генератор проектов VK Mini App: Vite, мост, devtools и деплой за одну команду."
 sidebar:
     order: 0
-    label: "Установка"
+    label: "Обзор"
 ---
 
 `@vkma.dev/create-app` генерирует VK Mini App за одну команду: Vite плюс стек vkma.dev, TypeScript strict по умолчанию.
@@ -16,21 +16,21 @@ npm create @vkma.dev/app my-app
 
 ## Пресеты
 
-| Пресет                  | Стек                                                                            |
-| ----------------------- | ------------------------------------------------------------------------------- |
-| `base`                  | React + Vite + `@vkma.dev/bridge`, devtools-панель, деплой, без UI-кита         |
-| `vkui`                  | `base` + VKUI 8, навигация Epic/Tabbar на локальном состоянии                   |
-| `router` (по умолчанию) | `base` + `@vkma.dev/router` + VKUI, URL-driven вьюхи, панели, модалки, popout'ы |
+| Пресет                  | Стек                                                                                         |
+| ----------------------- | -------------------------------------------------------------------------------------------- |
+| `base`                  | React + Vite + `@vkma.dev/bridge`, devtools-панель, деплой, без библиотеки интерфейса        |
+| `vkui`                  | `base` + VKUI 8, навигация Epic/Tabbar на локальном состоянии                                |
+| `router` (по умолчанию) | `base` + `@vkma.dev/router` + VKUI, `View`, панели, модальные окна и popout, управляемые URL |
 
 Каждое сгенерированное приложение уже содержит:
 
-- `@vkma.dev/bridge` — мост со встроенным tap для devtools
-- devtools vite-плагин и панель `/__vkma/` (timeline моста, клиенты, execute)
+- `@vkma.dev/bridge` — мост со встроенным журналом событий для devtools
+- Vite-плагин devtools и панель `/__vkma/` (журнал событий моста, клиенты, execute)
 - `@vkma.dev/deploy`: `vkma-deploy.config.ts`, `npm run deploy`, `npx vkma-deploy login`
 - `@vkma.dev/tunnel`: плагин в `vite.config.ts`, выключен по умолчанию — включается явно через `enabled: true` или `npm run tunnel` во втором терминале
 - TypeScript strict, `engines`, README, `.gitignore`
 
-В пресеты `vkui` и `router` входит `@vkma.dev/vkui-bridge`, собранный `<VKBridgeConfigProvider>` (тема хоста, safe-area insets, адаптивность, платформа `vkcom`), подключённый в `main.tsx`.
+В пресеты `vkui` и `router` входит `@vkma.dev/vkui-bridge`: `<VKBridgeConfigProvider>` уже подключён в `main.tsx` и передаёт в VKUI тему хоста, отступы безопасной области, адаптивность и платформу `vkcom`.
 
 ## CLI
 
@@ -50,11 +50,11 @@ Flags:
 
 ## Свежесть шаблонов
 
-Версии зависимостей в шаблонах обновляются автоматически, и каждый скаффолд выдаёт актуальные версии; в твой `package.json` они записываются caret-диапазонами.
+Версии зависимостей в шаблонах обновляются автоматически, и при каждом создании проекта ставятся актуальные версии; в твой `package.json` они записываются диапазонами с `^`.
 
-## Подробнее
+## Дальше
 
-- [Пресеты](/create-app/presets/) — что генерит каждый и кому он подходит
+- [Пресеты](/create-app/presets/) — что генерирует каждый и кому он подходит
 - [CLI](/create-app/cli/) — флаги, интерактивный и CI-режим
 - [Структура приложения](/create-app/structure/) — дерево файлов, скрипты, конфиги
 

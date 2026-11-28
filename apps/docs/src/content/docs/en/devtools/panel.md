@@ -51,7 +51,7 @@ Every connected page script — a desktop tab, a phone on LAN, an iframe, a stan
 
 Offline clients are removable one by one or via the Remove offline button. The server never removes live ones; they re-register on their own.
 
-## Embedded scope (FAB)
+## The FAB panel
 
 The panel opened from the FAB shows only its own page's traffic: a colored client badge in the header, the Clients tab hidden, execute pinned to that client. Other clients' traffic never reaches such a panel at all, and an execute aimed at a foreign client returns forbidden. The standalone `/__vkma/` tab sees everything and switches between clients with the filter.
 
@@ -62,4 +62,4 @@ The button's own placement changes right from the panel (the DevTools position c
 ## Next
 
 - [Vite plugin](/en/devtools/vite/) and [Rsbuild adapter](/en/devtools/rsbuild/) — setup.
-- [MCP](/en/devtools/mcp/) — the same data and execute for coding agents.
+- [MCP](/en/devtools/mcp/) — the same data and execute for AI agents.

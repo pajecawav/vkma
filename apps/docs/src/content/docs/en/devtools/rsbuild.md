@@ -27,9 +27,9 @@ export default defineConfig({
 
 A `vkma devtools → …` line prints at dev-server startup next to the app URLs.
 
-## Differences from the Vite version
+## Differences from the Vite plugin
 
-The URL and the auth are the same as the Vite version's: the panel at `/__vkma/`, the OTP gate on first connect. The connection survives dev-server restarts, history is kept.
+The URL and the auth are the same as the Vite plugin's: the panel at `/__vkma/`, the OTP gate on first connect. The connection survives dev-server restarts, history is kept.
 
 Everything else matches the [Vite plugin](/en/devtools/vite/):
 
@@ -58,9 +58,9 @@ vkmaDevtoolsRsbuild({
 | `mcp`            | `boolean` or an `McpRouteOptions` object          | `false`         | MCP tools at `<base>__mcp`                                                                       |
 | `allowedOrigins` | `false` or a list of origins                      | `false`         | WebSocket `Origin` check                                                                         |
 
-Differences from the Vite version: no `hub` (the Vite DevTools dock) and no `bridge` (fine-grained RPC tuning). The bridge interception applies to the rspack bundler chain only.
+Differences from the Vite plugin: no `hub` (the Vite DevTools dock) and no `bridge` (extra connection settings).
 
 ## Next
 
 - [The panel](/en/devtools/panel/) — timeline, execute, clients.
-- [MCP](/en/devtools/mcp/) — bridge traffic and execute for coding agents.
+- [MCP](/en/devtools/mcp/) — bridge traffic and execute for AI agents.

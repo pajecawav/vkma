@@ -44,7 +44,7 @@ The binary is `vkma-deploy`; without installing run `npx @vkma.dev/deploy` (or `
 
 ## Interactivity
 
-By default the CLI never prompts. That default is CI-safe. `--interactive` (TTY only) asks only for values nothing else provides; precedence is flag > env > config > prompt, and prompted values are never written back into your config. `--interactive` cannot rescue a config missing `appId`/`staticPath`. Resolution fails before any prompt.
+By default the CLI never prompts for missing values. That default is CI-safe. `--interactive` (TTY only) asks only for values nothing else provides; precedence is flag > env > config > prompt, and prompted values are never written back into your config. `--interactive` cannot rescue a config missing `appId`/`staticPath`. Resolution fails before any prompt.
 
 Prompted unconditionally, TTY only (skipped with the `CI` env var, non-TTY stdin, and `--json`/`--quiet`):
 

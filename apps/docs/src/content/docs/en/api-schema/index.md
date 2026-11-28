@@ -3,7 +3,7 @@ title: "@vkma.dev/api-schema — VK API types and schemas"
 description: Types and zod/valibot schemas for the whole VK API, generated from the official schema.
 sidebar:
     order: 0
-    label: "Installation"
+    label: "Overview"
 ---
 
 `@vkma.dev/api-schema` is generated TypeScript types plus [zod](https://zod.dev) and [valibot](https://valibot.dev) schemas for the [VK API](https://dev.vk.com/), built from [VKCOM/vk-api-schema](https://github.com/VKCOM/vk-api-schema).
@@ -42,38 +42,11 @@ import { BaseObjectSchema } from "@vkma.dev/api-schema/valibot";
 BaseObjectSchema.parse({ id: 1, title: "app" });
 ```
 
-## Granular imports
+## How the package is organized
 
-The barrels export everything, and in plain Node (no tree-shaking) importing one evaluates the whole package. When cold-start time matters, import a single section module instead; the specifiers are extensionless:
+The zod and valibot schemas, granular imports and `MethodSchemas` are covered in [Validators](/en/api-schema/validators/). What `MethodMap` is and how type names are read is in [Types](/en/api-schema/types/). The package minor encodes the VK API version (`0.5199.x` ↔ API `5.199`), see [Versioning](/en/api-schema/versioning/).
 
-```ts
-import { BaseObjectSchema } from "@vkma.dev/api-schema/valibot/base/objects";
-import { MessagesSendParamsSchema } from "@vkma.dev/api-schema/zod/messages/methods";
-```
-
-## Method map
-
-`MethodMap` (root) types every documented method by its dotted name; `MethodSchemas` (zod/valibot) is the runtime counterpart. `params` is always present, `response` only where the VK schema documents one; methods with several response variants (extended etc.) get a union of them.
-
-```ts
-import type { MethodMap } from "@vkma.dev/api-schema";
-import { MethodSchemas } from "@vkma.dev/api-schema/zod";
-
-type Call = <M extends keyof MethodMap>(
-    method: M,
-    params: MethodMap[M]["params"],
-) => Promise<MethodMap[M]["response"]>;
-
-MethodSchemas["ads.getAccounts"].params.parse({});
-```
-
-The runtime `response` slot holds the base variant (`<method>_response`); extended variants (`…_extended_response` and friends) stay available as their own exports.
-
-## Versioning
-
-The package minor encodes the API version (`0.5199.x` ↔ API `5.199`); `API_VERSION` comes from the schema and a test asserts it.
-
-## Learn more
+## Next
 
 - [Types](/en/api-schema/types/) — naming, EnumNames, API_VERSION, MethodMap
 - [Validators](/en/api-schema/validators/) — zod and valibot, granular imports

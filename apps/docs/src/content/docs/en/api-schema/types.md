@@ -44,7 +44,7 @@ AdsAdApprovedEnumNames.APPROVED; // 2
 import { API_VERSION } from "@vkma.dev/api-schema"; // "5.199"
 ```
 
-The constant carries the VK API version the package was generated from. It is produced from the schema and pinned by a test. How it relates to the package version is in [versioning](/en/api-schema/versioning/).
+The constant carries the VK API version the package was generated from. How this version relates to the package version is in [versioning](/en/api-schema/versioning/).
 
 ## MethodMap
 

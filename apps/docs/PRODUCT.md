@@ -51,7 +51,7 @@ files).
 
 - Content is plain `.md` only — no MDX, no components, no raw HTML. Frontmatter:
   `title`, `description`, `sidebar.order`, `sidebar.label`.
-- 38 pages per locale plus a 404 page. Packages are top-level sidebar groups in
+- 44 pages per locale plus a 404 page. Packages are top-level sidebar groups in
   the order `sections.mjs` defines once; llms.txt reads the same file.
 - Unchanged by any redesign and pinned by `tests/`: byte-exact `.md` copies,
   `llms.txt` / `llms-full.txt` per locale, the sitemap, `robots.txt`, `_headers`,
@@ -79,7 +79,7 @@ files).
 
 ## Evidence on Hand
 
-- 76 real documentation pages (ru + en) in `src/content/docs/`.
+- 88 real documentation pages (ru + en) in `src/content/docs/`.
 - `public/og.png` rendered from `scripts/og.html`; `public/favicon.svg`.
 - No screenshots of the devtools panel inside the docs today. The site invents
   no claims: the package index on the home page restates that page's own table.

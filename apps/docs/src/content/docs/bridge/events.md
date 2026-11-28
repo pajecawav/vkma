@@ -1,6 +1,6 @@
 ---
-title: "События VK Bridge: send, subscribe и связывание ответов"
-description: "Как send парит ответы по request_id и как подписываться на события хоста."
+title: "События VK Bridge: send, subscribe и сопоставление ответов"
+description: "Как send сопоставляет ответы по request_id и как подписываться на события хоста."
 sidebar:
     order: 1
     label: "События и подписки"
@@ -18,16 +18,16 @@ const user = await bridge.send("VKWebAppGetUserInfo");
 // user: UserInfo — id, first_name, photo_100, …
 ```
 
-Типы приходят из каталога [`@vkma.dev/bridge-schema`](/bridge-schema/): props берутся из `RequestPropsMap`, ответ — из `ReceiveDataMap`. Метод без ответной стороны в каталоге (например, `VKWebAppLibverifyCheck`) резолвится как `Promise<void>`.
+Типы приходят из каталога [`@vkma.dev/bridge-schema`](/bridge-schema/): параметры берутся из `RequestPropsMap`, ответ из `ReceiveDataMap`. Метод без ответной стороны в каталоге (например, `VKWebAppLibverifyCheck`) возвращает `Promise<void>`.
 
-## Как парится ответ
+## Как сопоставляется ответ
 
-Каждый `send` получает `request_id`. По умолчанию инстанс инъектирует его сам: `__vkma_1`, `__vkma_2`, … Когда хост присылает событие с `request_id`, для которого есть ожидание:
+Каждый `send` получает `request_id`. По умолчанию экземпляр добавляет его сам: `__vkma_1`, `__vkma_2`, … Когда хост присылает событие с `request_id`, для которого есть ожидание:
 
-- `request_id` вырезается из полезной нагрузки, и промис резолвится телом без него;
-- событие с `error_type` реджектит промис этим же телом (тоже без `request_id`).
+- `request_id` вырезается из полезной нагрузки, и промис возвращает тело без него;
+- событие с `error_type` отклоняет промис этим же телом (тоже без `request_id`).
 
-Передай свой `request_id` в props, если он нужен для логики на стороне хоста. Политика инстанса явный идентификатор не трогает:
+Передай свой `request_id` в параметрах, если он нужен для логики на стороне хоста. Политика экземпляра явный идентификатор не трогает:
 
 ```ts
 await bridge.send("VKWebAppGetUserInfo", { request_id: "sync-1" });
@@ -37,7 +37,7 @@ await bridge.send("VKWebAppGetUserInfo", { request_id: "sync-1" });
 
 ## Ошибки
 
-Реджект — не `Error`, а тело `Failed`-события. Дискриминируй по `error_type`:
+Отклонение — не `Error`, а тело `Failed`-события. Различай случаи по `error_type`:
 
 ```ts
 import type { ErrorData } from "@vkma.dev/bridge";
@@ -57,7 +57,7 @@ try {
 }
 ```
 
-Если ответ не пришёл вообще, промис висит вечно. Навеси [`timeout` или `signal`](/bridge/send-options/).
+Если ответ не пришёл вообще, промис висит вечно. Добавь [`timeout` или `signal`](/bridge/send-options/).
 
 ## subscribe
 
@@ -78,13 +78,13 @@ const off = bridge.subscribe(event => {
 off(); // отписка
 ```
 
-`subscribe` возвращает функцию отписки; есть и классический `bridge.unsubscribe(listener)`. Хендлер может отписываться прямо внутри вызова.
+`subscribe` возвращает функцию отписки; есть и классический `bridge.unsubscribe(listener)`. Обработчик может отписаться прямо внутри вызова.
 
 ## Что чем обрабатывать
 
-- Нужен ответ — `send`: `VKWebAppGetUserInfo`, `VKWebAppStorageGet`, `VKWebAppShowWallPostBox` (промис резолвится, когда пользователь закрыл бокс).
+- Нужен ответ — `send`: `VKWebAppGetUserInfo`, `VKWebAppStorageGet`, `VKWebAppShowWallPostBox` (промис выполняется, когда пользователь закрыл окно).
 - Хост сообщает сам — `subscribe`: `VKWebAppUpdateConfig`, `VKWebAppLocationChanged`, `VKWebAppAudioPaused`, `VKWebAppUpdateInsets`.
 
-Ответы приедут и в `subscribe`, независимо от паринга. Если пишешь общий обработчик, отфильтруй полезные нагрузки с `request_id`.
+Ответы приходят и в `subscribe`, независимо от сопоставления. Если пишешь общий обработчик, отфильтруй полезные нагрузки с `request_id`.
 
-Что происходит с каждым событием по пути, видно в [tap](/bridge/tap/). Он пишет и запросы, и ответы, и события.
+Что происходит с каждым событием по пути, видно в [журнале событий](/bridge/tap/). Он записывает и запросы, и ответы, и события.

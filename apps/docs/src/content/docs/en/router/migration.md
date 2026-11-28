@@ -8,7 +8,7 @@ sidebar:
 
 The new router is feature-compatible with `@vkontakte/vk-mini-apps-router`, but the API differs: TanStack code-based routes, typed navigation through the registered tree, and VKUI rendered by the package's hosts. Below is the mapping, piece by piece.
 
-## Setup
+## Install and set up
 
 ```ts
 // old
@@ -45,18 +45,18 @@ createVkHistory({ mode: "hash-param" }); // = old createHashParamRouter (#?path=
 // old createBrowserRouter = TanStack's default history (omit `history`)
 ```
 
-Both hash modes resolve deep links written by the other (legacy tolerance).
+Both hash modes resolve deep links written by the other, so old links keep working.
 
 The inline `views: Record<string, ViewOptions>` form above is for small apps: it yields the typed `app.panels` map. Real apps should prefer `defineView` hubs, see [views and panels](/en/router/views-and-panels/).
 
-## Route config → builders
+## Route config and builder functions
 
 ```ts
 // old: flat objects with view/panel metadata
 const routes = [{ path: "/", panel: "home", view: "main" }, /* … */];
 
 // new: the tree IS the config; panel order = the navigation flow
-// (the inflate chain + the VKUI animation direction)
+// (the panel order sets the VKUI animation direction)
 createApp({
     views: {
         main: {
@@ -128,7 +128,7 @@ The popout component receives `onClose` from the host. Wire it to your VKUI comp
 | `useMetaParams`                                | `location.state` (`useRouterState`)                                                                                                          |
 | `useActiveVkuiLocation` / `useGetPanelForView` | not needed — `VkView` drives VKUI directly; position via VKUI `useNavId`                                                                     |
 | `useFirstPageCheck`                            | `!router.history.canGoBack()`                                                                                                                |
-| `useHistoryManager`                            | internal (the panels mirror); we can expose it on request                                                                                    |
+| `useHistoryManager`                            | an internal function; tell us if you need it                                                                                                 |
 | `useBlocker` / `routeNavigator.block`          | `navigator.block(onLeave)` — the callback gets `{ currentLocation, nextLocation, action }` (back/forward/go = POP); or TanStack `useBlocker` |
 | `useEnableSwipeBack`                           | `useEnableSwipeBack(enabled, panelRef)` — per-panel override; hard opt-out `createSwipeBackManager({ enabled: false })`                      |
 | `RouterLink`                                   | TanStack `Link` (import from `@tanstack/react-router`)                                                                                       |

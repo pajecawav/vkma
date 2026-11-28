@@ -8,7 +8,7 @@ sidebar:
 
 ## File discovery
 
-Discovery walks up from the current directory; at each level the first file found wins, and the closest file beats file type. One file is the whole truth; there is no merging between config files.
+Discovery walks up from the current directory; at each level the first file found wins (the closest file matters more than the file type). Config files are not merged: a single file is used.
 
 1. `vkma-deploy.config.{ts,mts,js,mjs,json}` (preferred)
 2. `vk-hosting-config.json` (legacy format, [below](#legacy-vk-hosting-configjson))
@@ -63,7 +63,7 @@ An `endpoints` block with no platform is a config error: VK never processes a ta
 
 ## Validation
 
-The new format is strict: an unknown or misspelled field fails validation naming the key instead of silently deploying defaults (the classic being `static_path` inside a `vkma-deploy.config.*`). `$schema` is whitelisted in JSON files for autocomplete; TS configs get their types from `defineDeployConfig` and never carry `$schema`.
+The new format is strict: an unknown or misspelled field fails validation naming the key instead of publishing the build with default values (a frequent typo being `static_path` inside a `vkma-deploy.config.*`). `$schema` is whitelisted in JSON files for autocomplete; TS configs get their types from `defineDeployConfig` and never carry `$schema`.
 
 ## Legacy vk-hosting-config.json
 

@@ -1,14 +1,14 @@
 ---
 title: "Миграция с vk-mini-apps-router на @vkma.dev/router"
-description: "Перенос приложения с @vkontakte/vk-mini-apps-router: маппинг API и правила."
+description: "Перенос приложения с @vkontakte/vk-mini-apps-router: соответствие API и правила."
 sidebar:
     order: 5
     label: "Миграция"
 ---
 
-Новый роутер даёт feature parity со старым `@vkontakte/vk-mini-apps-router`, но API другой: кодовые маршруты TanStack, типизированная навигация по зарегистрированному дереву, VKUI рендерится хостами пакета. Ниже — маппинг по кускам.
+Новый роутер умеет всё то же самое, что и старый `@vkontakte/vk-mini-apps-router`, но API другой: маршруты TanStack, описанные в коде, типизированная навигация по зарегистрированному дереву, VKUI рендерится хостами пакета. Дальше — соответствие по частям.
 
-## Установка и сетап
+## Установка и настройка
 
 ```ts
 // старый
@@ -40,23 +40,23 @@ const router = createRouter({
 `createVkHistory()` заменяет все три старые фабрики:
 
 ```ts
-createVkHistory(); // = старый createHashRouter (#/path, дефолт)
+createVkHistory(); // = старый createHashRouter (#/path, по умолчанию)
 createVkHistory({ mode: "hash-param" }); // = старый createHashParamRouter (#?path=…)
-// старый createBrowserRouter = дефолтная история TanStack (опусти history)
+// старый createBrowserRouter = история TanStack по умолчанию (опусти history)
 ```
 
-Оба hash-режима разрешают глубокие ссылки, записанные в другом режиме (легаси-толерантность).
+Оба режима hash разрешают глубокие ссылки, записанные в другом режиме: старые ссылки продолжают работать.
 
-Инлайн-форма `views: Record<string, ViewOptions>` выше — для маленьких приложений: она даёт типизированную карту `app.panels`. Для реальных приложений рекомендованы хабы `defineView`, см. [вьюхи и панели](/router/views-and-panels/).
+Запись `views: Record<string, ViewOptions>` объектом выше — для маленьких приложений: она даёт типизированную карту `app.panels`. Для настоящих приложений рекомендуется объявлять панели через `defineView`, см. [View и панели](/router/views-and-panels/).
 
-## Конфиг маршрутов → билдеры
+## Конфиг маршрутов и функции описания
 
 ```ts
 // старый: плоские объекты с метаданными view/panel
 const routes = [{ path: "/", panel: "home", view: "main" }, /* … */];
 
 // новый: дерево и есть конфиг; порядок панелей = поток навигации
-// (цепочка inflate + направление анимации VKUI)
+// (порядок панелей задаёт направление анимации VKUI)
 createApp({
     views: {
         main: {
@@ -86,25 +86,25 @@ navigator.push({ to: "/item/$id", params: { id } });
 navigator.back(); // также backToFirst(), replace()
 ```
 
-## Модалки
+## Модальные окна
 
 ```ts
-// старый: id модалок в конфиге, showModal пишет history.state
+// старый: id модальных окон в конфиге, showModal пишет history.state
 createModal("persik_modal", "/persik_modal");
 routeNavigator.showModal("persik_modal");
 routeNavigator.hideModal();
 
-// новый: модалки — дочерние маршруты панели; цепочки — сиблинги.
-// Переход к модалке при открытой другой заменяет запись;
-// хост закрывает старый лист до открытия нового.
+// новый: модальные окна — дочерние маршруты панели; окна одной цепочки — соседние маршруты.
+// Переход к модальному окну при открытом другом заменяет запись;
+// хост закрывает предыдущее окно до открытия нового.
 createPanel("/item/$id", { component: Item, modals: { details: DetailsModal } });
 navigator.showModal({ to: "/item/$id/details", params: { id } });
 navigator.hideModal();
 ```
 
-Глубокие ссылки в пути модалок работают; глобальные модалки `?modal=<id>` открываются с любой панели через `navigator.showGlobalModal(id)` (URL маскируется обратно к пути панели). Подробности в [модалках и popout'ах](/router/modals-and-popouts/).
+Глубокие ссылки в пути модальных окон работают; глобальные модальные окна `?modal=<id>` открываются с любой панели через `navigator.showGlobalModal(id)` (URL маскируется обратно к пути панели). Подробности в [модальных окнах и popout](/router/modals-and-popouts/).
 
-## Popout'ы
+## Popout
 
 ```ts
 // старый: React-элементы через навигатор
@@ -117,29 +117,29 @@ navigator.showPopout("confirm", { itemId: 42 });
 navigator.hidePopout();
 ```
 
-Компонент popout'а получает `onClose` от хоста. Прокинь его в `onClosed` своего VKUI-компонента.
+Компонент popout получает `onClose` от хоста. Передай его в `onClosed` своего VKUI-компонента.
 
 ## Хуки
 
 | Старый                                         | Новый                                                                                                                                       |
 | ---------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
-| `useParams({ panel: id })`                     | `usePanelParams(panelHandle.routeId)` (freeze-safe во время back-анимации)                                                                  |
+| `useParams({ panel: id })`                     | `usePanelParams(panelHandle.routeId)` (не бросает ошибку во время анимации «назад»)                                                         |
 | `useSearchParams`                              | `usePanelSearch` / TanStack `useSearch` + `validateSearch`                                                                                  |
 | `useMetaParams`                                | `location.state` (`useRouterState`)                                                                                                         |
 | `useActiveVkuiLocation` / `useGetPanelForView` | не нужны — `VkView` ведёт VKUI напрямую; позиция через VKUI `useNavId`                                                                      |
 | `useFirstPageCheck`                            | `!router.history.canGoBack()`                                                                                                               |
-| `useHistoryManager`                            | внутренний (зеркало панелей); выведем наружу по запросу                                                                                     |
+| `useHistoryManager`                            | внутренняя функция; напишите нам, если она вам нужна                                                                                        |
 | `useBlocker` / `routeNavigator.block`          | `navigator.block(onLeave)` — колбэк получает `{ currentLocation, nextLocation, action }` (back/forward/go = POP); или TanStack `useBlocker` |
-| `useEnableSwipeBack`                           | `useEnableSwipeBack(enabled, panelRef)` — override панели; полный отказ `createSwipeBackManager({ enabled: false })`                        |
+| `useEnableSwipeBack`                           | `useEnableSwipeBack(enabled, panelRef)` — настройка для одной панели; полный отказ `createSwipeBackManager({ enabled: false })`             |
 | `RouterLink`                                   | TanStack `Link` (импорт из `@tanstack/react-router`)                                                                                        |
 
 ## Глубокие ссылки и inflate
 
-Глубокая ссылка восстанавливает точный экран, включая модалки. При старте не на первой панели поток панелей до неё проигрывается автоматически (замена старого `hierarchy` + search-параметра `inflate`). Отключай через `createApp({ inflate: false })`.
+Глубокая ссылка восстанавливает точный экран, включая модальные окна. При старте не на первой панели поток панелей до неё проигрывается автоматически (заменяет старый параметр `hierarchy` и параметр запроса `inflate`). Отключай через `createApp({ inflate: false })`.
 
 ## Что не перенесено
 
-- Маршрутизация `Root`/`Epic` с мульти-сториями: рендер `VkView` на каждую историю внутри собственного `Epic` (билдеры и так работают на уровне вьюх).
+- Маршрутизация `Root`/`Epic` с мульти-сториями: рендер `VkView` на каждую историю внутри собственного `Epic` (объявления через `defineView` и так работают на уровне `View`).
 - Пропсы `interval`/`throttled` у RouterProvider: не нужны, панели остаются смонтированными во время переходов в модели статических детей.
 
-История и swipe-back описаны в [истории и хосте](/router/history/).
+История и жест «назад» (swipe-back) описаны в [истории и хосте](/router/history/).

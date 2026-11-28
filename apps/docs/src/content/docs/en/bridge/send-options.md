@@ -50,7 +50,7 @@ const user = bridge.send("VKWebAppGetUserInfo", undefined, { signal: controller.
 controller.abort(); // the promise rejects immediately
 ```
 
-The rejection is an `Error` named `AbortError`. An already-aborted signal rejects the call before dispatch: no transport write, no [tap](/en/bridge/tap/) entry. It is as if the call never happened.
+The rejection is an `Error` named `AbortError`. An already-aborted signal rejects the call before dispatch: no transport write, no [event log](/en/bridge/tap/) entry. It is as if the call never happened.
 
 ## The late response
 

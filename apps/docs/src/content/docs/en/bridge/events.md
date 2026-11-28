@@ -87,4 +87,4 @@ off(); // unsubscribe
 
 Responses also land in `subscribe`, whether they paired or not. If you write a global handler, filter out payloads carrying `request_id`.
 
-What happens to every event along the way is visible in the [tap](/en/bridge/tap/). It records sends, responses and events alike.
+What happens to every event along the way is visible in the [event log](/en/bridge/tap/). It records sends, responses and events alike.

@@ -6,14 +6,14 @@ sidebar:
     label: "Rsbuild-адаптер"
 ---
 
-Rsbuild-приложению Vite не нужен. Адаптер живёт в субпате `@vkma.dev/devtools/rsbuild`:
+Rsbuild-приложению Vite не нужен. Адаптер живёт в точке входа `@vkma.dev/devtools/rsbuild`:
 
 ```sh
 npm install -D @vkma.dev/devtools @vkma.dev/bridge devframe
 # или: pnpm add -D / yarn add -D / bun add -D
 ```
 
-Peer-зависимость — `@rsbuild/core` >= 1.0. Подключи плагин в `rsbuild.config.ts`:
+Необязательная зависимость — `@rsbuild/core` >= 1.0. Подключи плагин в `rsbuild.config.ts`:
 
 ```ts
 import { defineConfig } from "@rsbuild/core";
@@ -27,16 +27,16 @@ export default defineConfig({
 
 Строка `vkma devtools → …` печатается при старте dev-сервера рядом с адресами приложения.
 
-## Отличия от Vite-версии
+## Отличия от плагина для Vite
 
-Адрес и авторизация те же, что у Vite-версии: панель на `/__vkma/`, OTP-гейт при первом подключении. Соединение переживает рестарты dev-сервера, история не теряется.
+Адрес и авторизация те же, что у плагина для Vite: панель на `/__vkma/`, подтверждение по одноразовому коду при первом подключении. Соединение переживает рестарты dev-сервера, история не теряется.
 
 Всё остальное — то же, что у [Vite-плагина](/devtools/vite/):
 
 - **Панель `/__vkma/`** с теми же данными ([обзор](/devtools/panel/)).
-- **Перехват `@vkontakte/vk-bridge` → `@vkma.dev/bridge`** для всего графа модулей.
-- **FAB** на странице приложения с теми же положениями.
-- **[MCP-роут](/devtools/mcp/)** с теми же режимами доверия.
+- **Подмена импортов `@vkontakte/vk-bridge` на `@vkma.dev/bridge`** для всего графа модулей.
+- **Плавающая кнопка (FAB)** на странице приложения с теми же положениями.
+- **[MCP-сервер](/devtools/mcp/)** с теми же режимами доверия.
 
 ## Опции
 
@@ -52,15 +52,15 @@ vkmaDevtoolsRsbuild({
 
 | Опция            | Тип                                               | По умолчанию    | Что делает                                                                                                 |
 | ---------------- | ------------------------------------------------- | --------------- | ---------------------------------------------------------------------------------------------------------- |
-| `base`           | `string`                                          | `"/__vkma/"`    | База панели, RPC-моста и MCP-роута                                                                         |
+| `base`           | `string`                                          | `"/__vkma/"`    | Начало адресов панели и MCP-сервера                                                                        |
 | `alias`          | `boolean`                                         | `true`          | Подмена импортов `@vkontakte/vk-bridge`; `false` — если приложение импортирует `@vkma.dev/bridge` напрямую |
-| `fabPosition`    | `"bottom-left"` \| `"bottom"` \| `"bottom-right"` | `"bottom-left"` | Начальное место FAB; выбор из панели запоминается на origin и побеждает                                    |
+| `fabPosition`    | `"bottom-left"` \| `"bottom"` \| `"bottom-right"` | `"bottom-left"` | Начальное положение плавающей кнопки; выбор из панели запоминается на origin и побеждает                   |
 | `mcp`            | `boolean` или объект `McpRouteOptions`            | `false`         | MCP-инструменты на `<base>__mcp`                                                                           |
-| `allowedOrigins` | `false` или список origin'ов                      | `false`         | Проверка `Origin` у WebSocket-соединений                                                                   |
+| `allowedOrigins` | `false` или список origin                         | `false`         | Проверка `Origin` у WebSocket-соединений                                                                   |
 
-Отличия от Vite-версии: нет `hub` (дока Vite DevTools) и нет `bridge` (тонкая настройка RPC). Перехват моста применяется только к bundler-чейну rspack.
+Отличия от плагина для Vite: нет `hub` (встроение в Vite DevTools) и нет `bridge` (дополнительные настройки соединения).
 
 ## Дальше
 
 - [Панель](/devtools/panel/) — timeline, execute, клиенты.
-- [MCP](/devtools/mcp/) — трафик моста и execute для кодинг-агентов.
+- [MCP](/devtools/mcp/) — трафик моста и execute для AI-агентов.

@@ -42,11 +42,11 @@ test("the request API version matches the package", () => {
 
 ## API_VERSION
 
-The constant is generated from the schema's `version` field at package build time.
+The constant carries the schema's `version` field, the one the package was built from.
 
 ## What ships in a patch
 
-A patch within the minor is a regeneration of the same API snapshot: clarified descriptions in the upstream schema (types and doc comments grow from them) and generator fixes. The contract of that VK API version does not change. A patch never requires app-side changes.
+A patch within the minor is a regeneration of the same API snapshot: clarified descriptions in the VK schema (types and doc comments grow from them) and fixes in the package itself. The contract of that VK API version does not change. A patch never requires app-side changes.
 
 ## Schema updates
 

@@ -41,11 +41,9 @@ Three directory rules per view:
 
 Chunks import the hub (never `app.tsx`), so no import cycles arise. A duplicate view key or panel path is a dev-time console error.
 
-`lazy` is a separate third parameter, not an `options` member: a load arrow inside the inferred options type loops type inference (TS7022).
-
 ## Types from options
 
-The panel definition is the handle. Its phantom `types` derive from the panel's own options:
+The `params`, `search` and `loaderData` types derive from the panel's own options:
 
 - `$param` path segments → the `params` type (`"meeting/$id"` → `{ id: string }`);
 - the `validateSearch` return → the search type;
@@ -111,7 +109,7 @@ export default function MeetingPanel(): ReactElement {
 }
 ```
 
-Pass the panel handle itself to the hooks. Params/search/loaderData types come out automatically. The hooks never throw during the back animation (freeze semantics, see [concepts](/en/router/concepts/)).
+Pass the panel handle itself to the hooks. Params/search/loaderData types come out automatically. The hooks never throw during the back animation (see [concepts](/en/router/concepts/)).
 
 Links out of any component go through `createVkLink`:
 

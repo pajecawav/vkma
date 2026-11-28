@@ -1,6 +1,6 @@
 ---
 title: "vkui-bridge hooks: appearance, insets, adaptivity"
-description: "useBridgeAppearance, useBridgeInsets, useBridgeAdaptivity: signatures and boundaries."
+description: "useBridgeAppearance, useBridgeInsets, useBridgeAdaptivity: signatures and limitations."
 sidebar:
     order: 1
     label: "Hooks"
@@ -52,7 +52,7 @@ import { transformVKBridgeAdaptivity } from "@vkma.dev/vkui-bridge";
 const adaptivityProps = transformVKBridgeAdaptivity(useBridgeAdaptivity());
 ```
 
-## Pure resolvers
+## Resolver functions
 
 The hooks' logic is exported separately, for tests and non-React consumers:
 

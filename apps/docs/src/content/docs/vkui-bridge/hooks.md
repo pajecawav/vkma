@@ -1,12 +1,12 @@
 ---
-title: "Хуки vkui-bridge: appearance, insets, adaptivity"
-description: "useBridgeAppearance, useBridgeInsets, useBridgeAdaptivity: сигнатуры и границы."
+title: "Хуки vkui-bridge: тема, отступы, адаптивность"
+description: "useBridgeAppearance, useBridgeInsets, useBridgeAdaptivity: сигнатуры и ограничения."
 sidebar:
     order: 1
     label: "Хуки"
 ---
 
-Три хука стримят из событий моста решение хоста: тему, safe-area insets и адаптивность. Каждый хук читает дефолтный инстанс `@vkma.dev/bridge`.
+Три хука читают из событий моста то, что решил хост: тему, отступы безопасной области (safe-area insets) и адаптивность. Каждый хук работает с экземпляром моста по умолчанию.
 
 ## useBridgeAppearance
 
@@ -14,9 +14,9 @@ sidebar:
 function useBridgeAppearance(): ColorSchemeType | undefined;
 ```
 
-Тема хоста: стримится из `VKWebAppUpdateConfig` и бутстрапится запросом `VKWebAppGetConfig`. Возврат — `ColorSchemeType` (`"light"` | `"dark"`) или `undefined`.
+Тема хоста: приходит событием `VKWebAppUpdateConfig`, при старте запрашивается `VKWebAppGetConfig`. Возвращает `ColorSchemeType` (`"light"` | `"dark"`) или `undefined`.
 
-Вне мини-аппа хук возвращает `undefined`. Тему определяет сам VKUI. Легаси-схемы `space_gray` и `vkcom_dark` возвращаются как `"dark"`, остальные — как `"light"`.
+Вне мини-приложения хук возвращает `undefined`. Тему определяет сам VKUI. Старые названия схем `space_gray` и `vkcom_dark` возвращаются как `"dark"`, остальные — как `"light"`.
 
 ## useBridgeInsets
 
@@ -24,9 +24,9 @@ function useBridgeAppearance(): ColorSchemeType | undefined;
 function useBridgeInsets(): SafeAreaInsets | undefined;
 ```
 
-Safe-area insets для `AppRoot.safeAreaInsets`. Читает события `VKWebAppUpdateInsets` и поле `insets` конфига. Вне мини-аппа возвращает `undefined`. VKUI сам решает, что делать с отсутствием.
+Отступы безопасной области для `AppRoot.safeAreaInsets`. Читает события `VKWebAppUpdateInsets` и поле `insets` конфига. Вне мини-приложения возвращает `undefined`. VKUI сам решает, что делать, когда их нет.
 
-`bottom` больше 150 обнуляется: без клампа виртуальная клавиатура попадала бы в safe-area при каждом фокусе поля ввода.
+`bottom` больше 150 обнуляется: без ограничения виртуальная клавиатура попадала бы в отступы при каждом фокусе поля ввода.
 
 ## useBridgeAdaptivity
 
@@ -40,11 +40,11 @@ interface BridgeAdaptivity {
 function useBridgeAdaptivity(): BridgeAdaptivity;
 ```
 
-Вердикт адаптивности хоста: стримится из `VKWebAppUpdateConfig`, бутстрапится `VKWebAppGetConfig`, удерживает последние полученные значения.
+Режим адаптивности, выбранный хостом: приходит событием `VKWebAppUpdateConfig`, при старте запрашивается `VKWebAppGetConfig`, дальше удерживаются последние полученные значения.
 
-Неизвестная директива адаптивности становится `null`, не-числовые viewport — `0`.
+Неизвестное значение `adaptivity` становится `null`, нечисловые `viewport_width` и `viewport_height` — `0`.
 
-Для `AdaptivityProvider` пропусти значение через трансформер:
+Для `AdaptivityProvider` преобразуй значение функцией:
 
 ```ts
 import { transformVKBridgeAdaptivity } from "@vkma.dev/vkui-bridge";
@@ -52,15 +52,15 @@ import { transformVKBridgeAdaptivity } from "@vkma.dev/vkui-bridge";
 const adaptivityProps = transformVKBridgeAdaptivity(useBridgeAdaptivity());
 ```
 
-## Чистые резолверы
+## Функции вычисления
 
-Логика хуков экспортирована отдельно, для тестов и не-React потребителей:
+Логика хуков экспортирована отдельно, для тестов и кода без React:
 
-- `resolveAppearance(data)` — `BridgeConfigData` → тема, с легаси-маппингом схем;
-- `resolveAdaptivity(data)` — директива → `BridgeAdaptivity` (неизвестные в `null`);
-- `resolveInsets(event)` — оба источника insets с клампом клавиатуры;
+- `resolveAppearance(data)` — `BridgeConfigData` → тема, с преобразованием старых названий схем;
+- `resolveAdaptivity(data)` — директива → `BridgeAdaptivity` (неизвестные значения в `null`);
+- `resolveInsets(event)` — оба источника отступов с ограничением для клавиатуры;
 - `transformVKBridgeAdaptivity(adaptivity)` — словарь моста → пропсы `AdaptivityProvider`.
 
-Общий тип пейлоада — `BridgeConfigData` (пересечение полей `VKWebAppUpdateConfig`, результата `VKWebAppGetConfig` и `VKWebAppUpdateInsets`): `scheme`, `appearance`, `insets`, `adaptivity`, `viewport_width`, `viewport_height`. Все поля опциональны, хосты разных платформ присылают разные наборы.
+Общий тип полезной нагрузки — `BridgeConfigData` (пересечение полей `VKWebAppUpdateConfig`, результата `VKWebAppGetConfig` и `VKWebAppUpdateInsets`): `scheme`, `appearance`, `insets`, `adaptivity`, `viewport_width`, `viewport_height`. Все поля опциональны, хосты разных платформ присылают разные наборы.
 
 Собранный из этих хуков провайдер описан в [провайдере](/vkui-bridge/provider/).

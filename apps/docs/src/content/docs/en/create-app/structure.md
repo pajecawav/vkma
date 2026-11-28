@@ -1,6 +1,6 @@
 ---
 title: "create-app structure: the generated app"
-description: "What the scaffolder generates: the file tree, scripts, devtools and deploy configs."
+description: "What the project generator generates: the file tree, scripts, devtools and deploy configs."
 sidebar:
     order: 3
     label: "Structure"

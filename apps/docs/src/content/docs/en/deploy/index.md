@@ -3,7 +3,7 @@ title: "@vkma.dev/deploy — deploy VK Mini Apps to VK hosting"
 description: "Deploy VK Mini Apps to VK hosting from a CLI: init writes the config, login authorizes, deploy publishes the build."
 sidebar:
     order: 0
-    label: "Installation"
+    label: "Overview"
 ---
 
 `@vkma.dev/deploy` is a deploy CLI and library for [VK Mini Apps](https://vk.ru/mini-apps) hosting.
@@ -36,7 +36,7 @@ npx vkma-deploy               # deploy
 
 ## Configuration
 
-Discovery walks up from the current directory; at each level the first file found wins (closest file beats file type). One file is the whole truth, with no merging between config files.
+Discovery walks up from the current directory; at each level the first file found wins (the closest file matters more than the file type). Config files are not merged: a single file is used.
 
 1. `vkma-deploy.config.{ts,mts,js,mjs,json}` (preferred)
 2. `vk-hosting-config.json` (legacy format, snake_case, mapped automatically with warnings for anything ignored)

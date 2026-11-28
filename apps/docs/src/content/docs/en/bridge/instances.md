@@ -14,7 +14,7 @@ The package's default export is one instance per page. Everything else is `creat
 import bridge, { bridgeTap, onEvent, onSend } from "@vkma.dev/bridge";
 ```
 
-It publishes the devtools handle on `globalThis` (see [the tap](/en/bridge/tap/)) and shares its tap with every copy of the package on the page. For most mini apps this is all you need.
+The default instance is visible to [devtools](/en/devtools/) with no setup. For most mini apps this is all you need.
 
 ## createVKBridge
 
@@ -61,7 +61,7 @@ An explicit `request_id` in props always wins over the generator and over disabl
 
 ## When you need your own instance
 
-- Tests: `createVKBridge` in happy-dom against a fake `window.parent` — no page, no global handle.
+- Tests: `createVKBridge` works against a stub `window.parent`, no page needed.
 - A non-standard host with its own `request_id` requirements — your own `generator`.
 - Isolation: the instance's traffic stays out of the shared tap and of [devtools](/en/devtools/) until you pass `tap: bridgeTap` from the root module to share the stream.
 

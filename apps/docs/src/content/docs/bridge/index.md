@@ -1,12 +1,12 @@
 ---
 title: "@vkma.dev/bridge — независимый VK Bridge"
-description: "Независимый VK Bridge: классический API, таймауты на каждый send и встроенный tap."
+description: "Независимый VK Bridge: классический API, таймауты на каждый send и встроенный журнал событий."
 sidebar:
     order: 0
-    label: "Установка"
+    label: "Обзор"
 ---
 
-`@vkma.dev/bridge` — независимый VK Bridge для VK Mini Apps. Классический API (`send` / `subscribe` / `supportsAsync` / …), встроенный observability-tap, таймаут и abort на каждый send и настраиваемая политика `request_id`.
+`@vkma.dev/bridge` — независимый VK Bridge для VK Mini Apps. Классический API (`send` / `subscribe` / `supportsAsync` / …), встроенный журнал событий, таймаут и отмену на каждый send и настраиваемая политика `request_id`.
 
 Типы приходят из [`@vkma.dev/bridge-schema`](/bridge-schema/). Это каталог всех событий платформы как данные, с открытым интерфейсом для собственных событий.
 
@@ -29,7 +29,7 @@ const off = bridge.subscribe(event => {
 });
 ```
 
-Или собирай изолированные инстансы (свой tap, своё состояние pairing'а):
+Или создай изолированные экземпляры (свой журнал событий, своё состояние сопоставления ответов):
 
 ```ts
 import { createVKBridge } from "@vkma.dev/bridge";
@@ -42,11 +42,11 @@ const bridge = createVKBridge("1.0.0", {
 
 ## Сверх классического API
 
-Всё живёт на инстансе, без лишних импортов:
+Всё живёт на экземпляре, без лишних импортов:
 
 ```ts
 // каждый исходящий send и входящее событие, всегда включены,
-// replay для опоздавших подписчиков
+// буфер последних событий для опоздавших подписчиков
 const off = bridge.onSend(event => log(event.name, event.payload));
 const off2 = bridge.onEvent(event => log(event.name, event.ok));
 
@@ -54,47 +54,28 @@ const off2 = bridge.onEvent(event => log(event.name, event.ok));
 await bridge.send("VKWebAppGetUserInfo", undefined, { timeout: 5000 });
 await bridge.send("VKWebAppShowWallPostBox", props, { signal: controller.signal });
 
-// политика request_id (по умолчанию: авто-инъекция __vkma_<n>,
-// именно на ней работает pairing ответов)
+// политика request_id (по умолчанию: автоматическое добавление __vkma_<n>,
+// именно на нём работает сопоставление ответов)
 createVKBridge("1.0.0", { requestId: { inject: false } });
 ```
 
-Импорта пакета достаточно, чтобы [devtools](/devtools/) видел трафик моста: инстанс по умолчанию публикует хэндл на `globalThis.__vkmaDevtoolsBridge` (подробности в [tap](/bridge/tap/)).
+Импорта пакета достаточно, чтобы [devtools](/devtools/) видел трафик моста: настройка не нужна, подробности на странице [«Журнал событий»](/bridge/tap/).
 
-## Типы и кастомные события
+## Типы и свои события
 
-Все типы полезных нагрузок и три каталога-мапы реэкспортируются здесь. Чтобы научить мост своим событиям (или событиям прокси-бэкенда), расширяй schema-пакет, и `send`, `subscribe` и все потребители типов подхватят:
-
-```ts
-declare module "@vkma.dev/bridge-schema" {
-    interface RequestPropsMap {
-        VKWebAppMyCustomMethod: { foo: string };
-    }
-    interface ReceiveDataMap {
-        VKWebAppMyCustomMethodResult: { bar: number };
-    }
-    interface ReceiveEventMap {
-        VKWebAppMyCustomMethod: {
-            result: "VKWebAppMyCustomMethodResult";
-            failed: "VKWebAppMyCustomMethodFailed";
-        };
-    }
-}
-```
-
-Правила живут в [`@vkma.dev/bridge-schema`](/bridge-schema/). Аугментируй корень schema-пакета, расширяй, но не переопределяй.
+Все типы полезных нагрузок и три карты каталога реэкспортируются здесь. Чтобы добавить мосту свои события (или события прокси-бэкенда), расширь каталог через `declare module`: `send`, `subscribe` и все потребители типов подхватят изменения. Как это сделать и какие правила действуют, описано в разделе [«Расширение каталога»](/bridge-schema/extending/).
 
 ## Транспорты
 
-Web (iframe `postMessage` с конвертом `vk-connect`), Android WebView, iOS WebView и React Native WebView. Входящие листенеры — `message` / `VKWebAppEvent`, детали ниже.
+Мост работает в web (iframe внутри хоста), Android WebView, iOS WebView и React Native; транспорт выбирается автоматически. Подробности на странице [«Методы и окружение»](/bridge/transports/).
 
-## Подробнее
+## Дальше
 
-- [События и подписки](/bridge/events/) — паринг ответов, ошибки, subscribe
+- [События и подписки](/bridge/events/) — сопоставление ответов, ошибки, subscribe
 - [Таймауты и отмена](/bridge/send-options/) — timeout, AbortSignal, повторы
-- [Инстансы и request_id](/bridge/instances/) — createVKBridge и изоляция
-- [Tap и devtools](/bridge/tap/) — onSend/onEvent и replay-буфер
-- [Транспорты](/bridge/transports/) — vk-connect конверт, WebView'ы, supportsAsync
+- [Экземпляры и request_id](/bridge/instances/) — createVKBridge и изоляция
+- [Журнал событий](/bridge/tap/) — onSend, onEvent и буфер последних событий
+- [Методы и окружение](/bridge/transports/) — supportsAsync, isWebView, isIframe
 
 ## Ссылки
 

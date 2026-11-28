@@ -6,11 +6,9 @@ sidebar:
     label: "Concepts"
 ---
 
-All navigation state lives in the URL: a view, a panel, a modal and a popout are TanStack Router routes. The host's back button, a reload and a deep link restore the screen with no separate navigation store.
+All navigation state lives in the URL: which view, panel, modal and popout are open is written down as TanStack Router routes. The host's back button, a reload and a deep link restore the screen with no separate navigation store.
 
-## Compatibility with the old router
-
-`@vkma.dev/router` does everything `@vkontakte/vk-mini-apps-router` does, with a different API. Typed handles replace string panel ids, builders replace the object route config, and [TanStack Router](https://tanstack.com/router) does the matching underneath. Coming from the old package? Start with the [migration guide](/en/router/migration/).
+Coming from the old `@vkontakte/vk-mini-apps-router`? Start with the [migration page](/en/router/migration/).
 
 ## Four layers
 
@@ -30,29 +28,29 @@ Two rules keep the layers clean:
 
 Import from `/preset` when you build a VKUI app. The layer re-exports everything below it. The lower subpaths matter when you consume only part of the package.
 
-## Additive over TanStack
+## The package adds to TanStack
 
-TanStack is a peer dependency, and the package re-invents nothing on top of it. Route options (`loader`, `beforeLoad`, `validateSearch`, `lazy`, `pendingComponent`, …) pass into the routes untouched: everything TanStack Router does keeps working here. Its documentation applies to data and validation. The [bridge](/en/bridge/) and router packages answer different questions.
+`@tanstack/react-router` is not a dependency of the package, install it yourself. The package re-invents nothing on top of TanStack. Route options (`loader`, `beforeLoad`, `validateSearch`, `lazy`, `pendingComponent`, …) pass into the routes untouched: everything TanStack Router does keeps working here. Its documentation applies to data and validation. The [bridge](/en/bridge/) and router packages answer different questions.
 
 ## Navigation tools
 
 Everything the old router drove with string ids converges into two tools:
 
-- `useNavigator()` — push/replace/back/backToFirst, `showModal`/`showGlobalModal`/`hideModal`, `showPopout`/`hidePopout` and `block`. The hook subscribes to no router state: what it needs is read from the live `router.state` at call time, so using the hook triggers no re-renders and the navigator object has a stable identity.
+- `useNavigator()` — push/replace/back/backToFirst, `showModal`/`showGlobalModal`/`hideModal`, `showPopout`/`hidePopout` and `block`. The hook subscribes to no router state, so using the hook triggers no re-renders and the navigator object has a stable identity.
 - `createVkLink(CellButton)` — turns any component into a typed link: the targets are the same Page objects `navigator.push` accepts.
 
 Both take panel handles instead of strings, see [views and panels](/en/router/views-and-panels/).
 
-## Static children instead of Outlet
+## Panels stay mounted
 
-The `/vkui` layer renders every panel of a view as an always-mounted VKUI `View` child; the router only feeds `activePanel`. Two consequences look like bugs but are inherent VKUI behavior:
+The `/vkui` layer renders every panel of a view as an always-mounted VKUI `View` child. Two consequences look like bugs but are inherent VKUI behavior:
 
 - VKUI infers the animation direction from the declaration order of the children: a push that skips panels back animates BACK;
 - `replace` still animates.
 
 Details in [views and panels](/en/router/views-and-panels/).
 
-## Freeze semantics of the data hooks
+## Data hooks during the back animation
 
 A panel stays mounted during the back animation while its route no longer matches. Raw TanStack hooks (`useParams`, `useLoaderData`) throw at that moment. Use the package hooks: `usePanelParams`, `usePanelSearch`, `usePanelLoaderData`. They never throw and retain the last value while the panel stays mounted.
 
