@@ -658,7 +658,13 @@ a .ic {
 	position: relative;
 	overflow-x: auto;
 }
+/* the pre is as wide as its own content and its padding (and never narrower
+   than the block): a box that merely overflows leaves its end padding out of
+   the scrollable area, and the last character would touch the block's edge */
 .code pre {
+	box-sizing: border-box;
+	width: max-content;
+	min-width: 100%;
 	margin: 0;
 	padding: 12px 16px 13px;
 	font: 400 13.5px/1.7 var(--mono);
@@ -667,8 +673,11 @@ a .ic {
 	white-space: pre;
 	color: var(--ink);
 }
+/* room for the copy button at the end of the first line. The first line now
+   carries the pre's padding too, so 30px keep the text 46px short of the
+   edge, where it was — and a first line starts scrolling at the same length */
 .code:not(.has-head) pre .line:first-child {
-	padding-right: 46px;
+	padding-right: 30px;
 }
 
 .copy {
@@ -735,19 +744,23 @@ a .ic {
 	left: 0;
 	opacity: 0;
 }
-.code-body > .copy {
+/* in a block without a header the button sits on the figure, not in the code
+   body: that one scrolls sideways, and the button must stay in the corner.
+   The first line keeps room for it (see .line:first-child) */
+.code > .copy {
 	position: absolute;
+	z-index: 1;
 	top: 8px;
 	right: 8px;
 	opacity: 0;
 }
-.code:hover .code-body > .copy,
-.code-body > .copy:focus-visible,
-.code-body > .copy.is-done {
+.code:hover > .copy,
+.code > .copy:focus-visible,
+.code > .copy.is-done {
 	opacity: 1;
 }
 @media (hover: none) {
-	.code-body > .copy {
+	.code > .copy {
 		opacity: 1;
 	}
 }
@@ -822,6 +835,11 @@ html:not(.js) .code-tabs [role="tab"] {
 .code::after {
 	right: 0;
 	background: linear-gradient(90deg, transparent, var(--code-bg));
+}
+/* the header is not code: its rule and its buttons stay untouched */
+.code.has-head::before,
+.code.has-head::after {
+	top: 37px;
 }
 .code[data-more="start"]::before,
 .code[data-more="both"]::before {

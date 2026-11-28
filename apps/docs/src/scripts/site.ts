@@ -270,10 +270,20 @@ if (groups.length > 0) {
 
 // A code body wider than the block gets a fade on the side there is more on.
 const codeBodies = $$<HTMLElement>(".code-body");
+// The air a pre keeps after its last character is part of what the body
+// scrolls through. A body overflows by no more than that while the code itself
+// is in view — the scroll would uncover air only, and the block must not read
+// as "there is more".
+const airAfterCode = (): number[] =>
+	codeBodies.map(
+		body => parseFloat(getComputedStyle($<HTMLElement>("pre", body) ?? body).paddingRight) || 0,
+	);
+let air = airAfterCode();
 const paintOverflow = (): void => {
-	for (const body of codeBodies) {
-		const start = body.scrollLeft > 1;
-		const end = body.scrollLeft + body.clientWidth < body.scrollWidth - 1;
+	for (const [index, body] of codeBodies.entries()) {
+		const more = body.scrollWidth - body.clientWidth > air[index];
+		const start = more && body.scrollLeft > 1;
+		const end = more && body.scrollLeft + body.clientWidth < body.scrollWidth - 1;
 		body.closest(".code")?.setAttribute(
 			"data-more",
 			start && end ? "both" : start ? "start" : end ? "end" : "none",
@@ -283,7 +293,11 @@ const paintOverflow = (): void => {
 for (const body of codeBodies) {
 	body.addEventListener("scroll", paintOverflow, { passive: true });
 }
-window.addEventListener("resize", paintOverflow);
+// the air follows the block's padding, which is narrower on small screens
+window.addEventListener("resize", () => {
+	air = airAfterCode();
+	paintOverflow();
+});
 paintOverflow();
 
 /* --------------------------------------------------- contents scroll-spy */

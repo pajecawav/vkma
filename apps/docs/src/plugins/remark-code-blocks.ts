@@ -372,8 +372,11 @@ export async function codeFigure(
 			h("div", { class: "code-body" }, [pre]),
 		]);
 	}
+	// the copy button sits on the figure, not inside the code body: that one
+	// scrolls sideways, and the button must stay in the block's corner
 	return h("figure", { class: "code", dataLang: block.lang }, [
-		h("div", { class: "code-body" }, [pre, copyButtonHast(s.copy)]),
+		h("div", { class: "code-body" }, [pre]),
+		copyButtonHast(s.copy),
 	]);
 }
 

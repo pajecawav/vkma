@@ -51,6 +51,16 @@ describe("the copy button", () => {
 		expect(text(button)).toBe(must(block.querySelector("pre")).textContent);
 	});
 
+	it("stays out of the scroll in a block without a header", () => {
+		// the code body scrolls sideways; a button inside it would travel with
+		// the code instead of staying in the block's corner
+		for (const figure of figures.filter(candidate => kindOf(candidate) === "plain")) {
+			const { button } = mount(figure);
+			expect(button.parentElement?.classList.contains("code")).toBe(true);
+			expect(button.closest(".code-body")).toBeNull();
+		}
+	});
+
 	it("copies the shown package manager's panel, never the whole group", () => {
 		const { button } = mount(must(firstOfEachKind.get("tabs")), "bun");
 		expect(text(button)).toMatch(/^\s*bun\s/);
