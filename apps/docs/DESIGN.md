@@ -87,10 +87,15 @@ A block is a figure with a 1px rule and an 8px radius on the code ground. Its
 header carries either a file (a type tile, a dimmed directory, the file name) or
 a package-manager tab row whose active tab is attached to the code below it;
 the copy button is the header's last item. Plain blocks have no header — the
-copy button appears on hover and never overlaps the first line. Syntax keeps to
-one calm palette in both themes: keywords and constants in accent blue, strings
-in green, types and functions in violet, punctuation grey, comments grey italic;
-comments and punctuation stay at or above 4.5:1 on the code ground.
+copy button appears on hover and never overlaps the first line. A body wider
+than the block fades out on the side there is more on. Syntax keeps to one calm
+palette in both themes: keywords and constants in accent blue, strings in green,
+types and functions in violet, punctuation grey, comments grey italic; comments
+and punctuation stay at or above 4.5:1 on the code ground.
+
+Inline code is a chip: it moves to the next line whole and breaks only when it
+is wider than its container; in a table the column gives way instead and the
+wrapper scrolls sideways.
 
 ## Icons
 

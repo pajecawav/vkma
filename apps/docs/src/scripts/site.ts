@@ -8,6 +8,7 @@ interface PagefindResult {
 	data(): Promise<{
 		url: string;
 		excerpt?: string;
+		sub_results?: { excerpt?: string }[];
 		meta: { title?: string; description?: string };
 	}>;
 }
@@ -270,6 +271,26 @@ if (groups.length > 0) {
 	);
 }
 
+/* --------------------------------------------------- overflowing code */
+
+// A code body wider than the block gets a fade on the side there is more on.
+const codeBodies = $$<HTMLElement>(".code-body");
+const paintOverflow = (): void => {
+	for (const body of codeBodies) {
+		const start = body.scrollLeft > 1;
+		const end = body.scrollLeft + body.clientWidth < body.scrollWidth - 1;
+		body.closest(".code")?.setAttribute(
+			"data-more",
+			start && end ? "both" : start ? "start" : end ? "end" : "none",
+		);
+	}
+};
+for (const body of codeBodies) {
+	body.addEventListener("scroll", paintOverflow, { passive: true });
+}
+window.addEventListener("resize", paintOverflow);
+paintOverflow();
+
 /* --------------------------------------------------- contents scroll-spy */
 
 const tocLinks = $$(".toc a[href^='#'], .toc-m a[href^='#']");
@@ -449,6 +470,17 @@ if (dialog) {
 				return notice(ui.noResults);
 			}
 			const results = await Promise.all(response.results.map(result => result.data()));
+			for (const result of results) {
+				// Pagefind centres the top excerpt on its best sub-result, which
+				// for some hits is not the one with the term: prefer a sub-result
+				// that shows the match
+				if (!result.excerpt?.includes("<mark>")) {
+					const hit = result.sub_results?.find(sub => sub.excerpt?.includes("<mark>"));
+					if (hit) {
+						result.excerpt = hit.excerpt;
+					}
+				}
+			}
 			render(
 				results.map(result => ({
 					url: result.url,

@@ -479,7 +479,12 @@ h3:hover .hanchor,
 	margin-bottom: 0;
 }
 
+/* a chip moves to the next line whole; only one wider than its container
+   breaks, anywhere, instead of running past the edge of the page */
 .ic {
+	display: inline-block;
+	max-width: 100%;
+	overflow-wrap: anywhere;
 	font: 500 0.875em/1 var(--mono);
 	font-feature-settings: normal;
 	letter-spacing: -0.01em;
@@ -487,8 +492,12 @@ h3:hover .hanchor,
 	background: var(--ic-bg);
 	padding: 0.17em 0.42em 0.15em;
 	border-radius: 4px;
-	-webkit-box-decoration-break: clone;
-	box-decoration-break: clone;
+	vertical-align: baseline;
+}
+/* in a table the column gives way instead: the wrapper scrolls sideways */
+.prose :is(td, th) .ic {
+	max-width: none;
+	white-space: nowrap;
 }
 .ic a,
 a .ic {
@@ -519,6 +528,11 @@ a .ic {
 	padding: 10px 20px 10px 0;
 	border-bottom: 1px solid var(--line);
 	vertical-align: top;
+}
+/* a two-column table's first column is a name or a command: give it the
+   room a value like "router (по умолчанию)" needs instead of the minimum */
+.prose table:has(th:nth-child(2):last-child) :is(td, th):first-child {
+	min-width: 13rem;
 }
 .prose tr:last-child td {
 	border-bottom: 0;
@@ -765,6 +779,36 @@ html:not(.js) .code-tabs [role="tab"] {
 }
 .code-panel[hidden] {
 	display: none;
+}
+
+/* a code body that runs past its edge says so: a fade on the side there is
+   more on (the page script keeps data-more up to date) */
+.code::before,
+.code::after {
+	content: "";
+	position: absolute;
+	top: 0;
+	bottom: 0;
+	width: 28px;
+	pointer-events: none;
+	opacity: 0;
+	transition: opacity 0.15s;
+}
+.code::before {
+	left: 0;
+	background: linear-gradient(90deg, var(--code-bg), transparent);
+}
+.code::after {
+	right: 0;
+	background: linear-gradient(90deg, transparent, var(--code-bg));
+}
+.code[data-more="start"]::before,
+.code[data-more="both"]::before {
+	opacity: 1;
+}
+.code[data-more="end"]::after,
+.code[data-more="both"]::after {
+	opacity: 1;
 }
 
 /* Shiki dual themes */
@@ -1130,6 +1174,13 @@ html[data-theme="dark"] .shiki span {
 .sd-r .rs {
 	font: 500 12px/1 var(--mono);
 	color: var(--ink-2);
+}
+/* two lines: enough of the snippet to show the match */
+.sd-r .rd {
+	display: -webkit-box;
+	-webkit-box-orient: vertical;
+	-webkit-line-clamp: 2;
+	white-space: normal;
 }
 .sd-r .rd mark {
 	background: var(--accent-soft);
