@@ -233,10 +233,12 @@ svg {
 	font-weight: 500;
 	color: var(--ink);
 }
-/* a page sits under its package name: indented, the hover field and the
-   current-page bar still start at the row's left edge */
+/* a page sits under its package name, indented from the rail its list hangs
+   on. The list is inset to the rail, which lines up with the package name's
+   text (the rows' 10px padding); the page pays 10px less on the left, so its
+   text keeps its place — 16px from the rail */
 .grp .nl {
-	padding-left: 26px;
+	padding-left: 16px;
 }
 /* an open group hangs its pages on a hairline rail in the row's gutter — the
    rule the contents rail uses. One element for the whole list: it is not cut
@@ -294,7 +296,7 @@ svg {
 	transform: rotate(180deg);
 }
 .grp ul {
-	margin: 2px 0 8px;
+	margin: 2px 0 8px 10px;
 }
 
 /* ------------------------------------------------------------ controls */
