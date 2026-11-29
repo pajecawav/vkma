@@ -7,6 +7,11 @@
 	--nav-w: 216px;
 	--gap-nav: 24px;
 	--gap-toc: 56px;
+	/* the air under the header where three things begin: the article's title,
+	   the first navigation row and the contents title. One value, so the three
+	   columns cannot drift apart again (the navigation used to start 31px
+	   lower than the title) */
+	--doc-top: 48px;
 }
 
 .top {
@@ -68,10 +73,10 @@
 	top: 57px;
 	margin-top: 0px;
 	min-width: 0;
-	/* the 31px the box used to keep below the header and its 48px of air: the
-	   first row sits where it always did, and scrolls away under the header.
-	   The air on the left is for the focus ring of a row at the edge */
-	padding: 79px 0 24px 8px;
+	/* the air the article keeps under the header: the first row starts on the
+	   line of the title and scrolls away under the header. The air on the
+	   left is for the focus ring of a row at the edge */
+	padding: var(--doc-top) 0 24px 8px;
 	/* a tree taller than the window scrolls here, from the first paint, and
 	   the wheel chains to the page past either end. Groups a reader opened
 	   stay open across pages, so the tree grows; without the bound its lower
@@ -100,18 +105,20 @@
 	padding-bottom: 96px;
 }
 
-/* the article's own top edge lines up with the first navigation row */
+/* the article's title, the first navigation row and the contents title share
+   --doc-top: the three columns begin on one line */
 .doc {
-	padding-top: 48px;
+	padding-top: var(--doc-top);
 }
 
-/* sticks below the header (56px) with the same air the navigation keeps; like
-   the navigation, its natural place is where it sticks (see .island-nav) */
+/* like the navigation, the contents hang from the header's hairline, and
+   their natural place is where they stick (see .island-nav). The title
+   starts on the line of the article's title */
 .toc {
 	grid-column: 5;
-	top: 80px;
-	margin-top: 23px;
-	padding-top: 51px;
+	top: 57px;
+	margin-top: 0px;
+	padding-top: var(--doc-top);
 }
 
 .toc li.depth3 a {

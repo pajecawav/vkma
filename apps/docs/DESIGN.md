@@ -82,7 +82,9 @@ is to get out of the way of the answer.
   window under the header: a tree that outgrows it scrolls inside the column,
   the wheel passes on to the page past either end, and the current page is in
   view from the first paint. A scrollbar takes the gap before the article,
-  never the rows.
+  never the rows. The first row begins on the line of the article's title, and
+  so does the contents title: the three columns share one air under the
+  header.
 - **Contents** — `На этой странице` as a quiet rail: every entry hangs on a
   shared 1px vertical rule; the entry in view turns to ink and its segment to
   accent. Under 1340px it folds into a `<details>` under the article head.

@@ -50,18 +50,19 @@ code-blocks plugin). Both scripts are the functions of `src/lib/state.ts`
 stringified, so they must stay self-contained: globals only, no imports.
 `tests/parity.test.ts` pins the scripts in place.
 
-The frame follows the same rule. `.toc` sticks below the header with its
-natural place where it sticks (`margin-top` in `shell.css` is `top` minus the
-header's 57px): a sticky box can only move inside its row, and the row is short
-while the article streams in. `.island-nav` is a scroller hung from the
-header's hairline (`top: 57px`, `max-height: calc(100vh - 57px)`,
-`overflow-y: auto`): groups a reader opened stay open across pages, and a tree
-taller than the window scrolls inside the column, with the wheel passing on to
-the page past either end. The 31px the box used to keep below the header and
-its 48px of air are the scroller's top padding, so the first row has not moved,
-and the script behind the markup scrolls the current page into view at the
-first paint. The list is `--nav-w` wide inside a box that reaches 16px into
-the gap before the article: a scrollbar takes the gap, never the rows. The
+The frame follows the same rule. Both sticky columns hang from the header's
+hairline (`top: 57px`, no margin): a sticky box can only move inside its row,
+and the row is short while the article streams in, so a column's natural place
+has to be where it sticks. `.island-nav` is a scroller (`max-height:
+calc(100vh - 57px)`, `overflow-y: auto`): groups a reader opened stay open
+across pages, and a tree taller than the window scrolls inside the column, with
+the wheel passing on to the page past either end; the script behind the markup
+scrolls the current page into view at the first paint. The list is `--nav-w`
+wide inside a box that reaches 16px into the gap before the article: a
+scrollbar takes the gap, never the rows. The article's title, the first
+navigation row and the contents title share `--doc-top`: the three columns
+begin on one line 48px under the header (the navigation used to start 31px
+lower, a leftover of the air it once kept below the header when stuck). The
 page's bottom air sits on `.main`, so the grid row reaches the end of the page
 and the sticky columns do not drift there. `html { overflow-y: scroll;
 scrollbar-gutter: stable }` keeps the scrollbar's room from the first frame, so
