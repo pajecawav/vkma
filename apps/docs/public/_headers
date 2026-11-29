@@ -1,3 +1,6 @@
+# Cloudflare Workers reads this file. The VPS (deploy/Caddyfile at the
+# repo root) carries the same rules by hand — change both.
+
 # Markdown endpoints and llms files carry UTF-8 Russian text; without an
 # explicit charset browsers guess the encoding. Splat matches greedily,
 # so /*.md covers /deploy.md, /bridge/usage.md and /en/bridge/usage.md.

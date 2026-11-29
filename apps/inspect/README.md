@@ -54,6 +54,8 @@ pnpm gen:favicon  # public/ icons from the shared logo glyph (commit the result)
 pnpm og           # public/og.png from scripts/og.html (commit the result)
 ```
 
+The second production host is the VPS behind the repo's `deploy/Caddyfile`: the gitignored root `deploy.sh` rsyncs `dist/` there, and `public/_headers` and the Caddyfile carry the same rules — change both.
+
 `dist/inspector.js` must stay **one self-contained file** free of ESM-only syntax, since it runs as a plain classic `<script>` and as a console `import()` on foreign pages; `src/inspector/artifact.test.ts` guards that after a build.
 
 The page head (`src/panel/index.html`) is indexable on purpose: title, description, canonical, Open Graph and Twitter tags with the social card at `/og.png`, and the site's tile as the favicon with a raster fallback. Tests fail when a committed icon or the card lags its source.

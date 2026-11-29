@@ -2,7 +2,9 @@
 
 The [vkma.dev](https://vkma.dev) documentation site: a hand-built Astro 7 site (no
 Starlight), ru (root locale) + en (`/en`), deployed to Cloudflare Workers static
-assets via Workers Builds.
+assets via Workers Builds, or to the VPS behind the repo's `deploy/Caddyfile`
+(the gitignored root `deploy.sh` rsyncs `dist/` there; `public/_headers` and the
+Caddyfile carry the same rules).
 
 `pnpm build` is `astro build --force` → `pagefind --site dist` → `scripts/ai-endpoints.mjs`,
 which adds (`--force` clears the content cache, which does not watch the Markdown

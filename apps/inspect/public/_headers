@@ -1,3 +1,6 @@
+# Cloudflare Workers reads this file. The VPS (deploy/Caddyfile at the
+# repo root) carries the same rules by hand — change both.
+
 # The inspector is fetched cross-origin by console `import()` (a classic
 # <script> tag needs no CORS) — open it to every origin, it is a public
 # debug tool carrying no secrets (the peer id rides the query string).

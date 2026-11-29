@@ -1,0 +1,175 @@
+# The VPS behind vkma.dev (apps/docs) and inspect.vkma.dev (apps/inspect).
+#
+# Both sites are static: built locally (pnpm build) and rsynced by the gitignored
+# root deploy.sh into /srv/vkma/docs and /srv/vkma/inspect. A deploy never
+# touches this file. It is installed by hand (validated as the service user so
+# the log file is the one Caddy itself can write):
+#
+#   scp deploy/Caddyfile <host>:/tmp/Caddyfile
+#   ssh <host> 'sudo install -d -o caddy -g caddy -m 755 /var/log/caddy \
+#     && sudo -u caddy caddy validate --adapter caddyfile --config /tmp/Caddyfile \
+#     && sudo install -m 644 /tmp/Caddyfile /etc/caddy/Caddyfile && sudo systemctl reload caddy'
+#
+# Logs: process logs land in the journal (`journalctl -u caddy -f`), access
+# logs in /var/log/caddy/access.log (see the two `log` blocks below).
+#
+# Automatic HTTPS is Caddy's default: ACME against Let's Encrypt over HTTP-01
+# (:80) or TLS-ALPN-01 (:443), no DNS provider, no tokens. The host only has to
+# answer on :80 and :443 from the whole internet (Let's Encrypt validates from
+# several vantage points), and the DNS records must point straight at it: a
+# proxied record (Cloudflare's orange cloud) sends the challenge elsewhere.
+{
+	# ACME account contact. ZeroSSL joins as the fallback CA only when an email
+	# is set; without one Caddy uses Let's Encrypt alone.
+	# email you@example.com
+
+	# Two streams. Process logs (startup, ACME, errors) go to the journal as
+	# short console lines: `journalctl -u caddy -f`. Per-request access logs
+	# go to a file, one ~280-char line each — a full entry with every header
+	# is 1.5 KB and unreadable in the journal. Caddy rotates the file itself.
+	# The site blocks below enable the access logger with a bare `log`.
+	log default {
+		output stdout
+		format console {
+			time_local
+		}
+		exclude http.log.access
+	}
+	log access {
+		include http.log.access
+		output file /var/log/caddy/access.log {
+			roll_size 100mb
+			roll_keep 5
+		}
+		format filter {
+			wrap console {
+				time_format iso8601
+				time_local
+				level_format upper
+			}
+			fields {
+				request>headers delete
+				request>tls delete
+				request>client_ip delete
+				resp_headers delete
+				user_id delete
+			}
+		}
+	}
+}
+
+vkma.dev {
+	root * /srv/vkma/docs
+	encode zstd gzip
+	log
+
+	# ── headers ─────────────────────────────────────────────────────────────
+	# Mirrors apps/docs/public/_headers (the Cloudflare Workers variant of the
+	# same rules). Change both.
+	#
+	# The types are pinned because Go's mime table has no .md and learns
+	# .woff2 only from the OS mime database: an unknown extension leaves the
+	# response without a Content-Type at all. `file` keeps a rule off the 404
+	# of a missing path that merely ends in .md.
+	@markdown {
+		path *.md
+		file
+	}
+	header @markdown {
+		Content-Type "text/markdown; charset=utf-8"
+		X-Content-Type-Options nosniff
+	}
+	@plain {
+		path *.txt
+		file
+	}
+	header @plain {
+		Content-Type "text/plain; charset=utf-8"
+		X-Content-Type-Options nosniff
+	}
+	@font {
+		path *.woff2
+		file
+	}
+	header @font Content-Type font/woff2
+
+	# Cloudflare's asset policy: revalidate every time (ETag, then 304). `?`
+	# sets a field only when it is absent: the adapter sorts `header` routes
+	# by path specificity, so a plain default would run last and win over
+	# the hashed rule below.
+	header ?Cache-Control "public, max-age=0, must-revalidate"
+	# Astro's content-hashed bundle.
+	@hashed {
+		path /_astro/*
+		file
+	}
+	header @hashed Cache-Control "public, max-age=31536000, immutable"
+
+	# ── routes ──────────────────────────────────────────────────────────────
+	# /bridge/index.html -> /bridge/ (what Cloudflare's html_handling did).
+	# /bridge -> /bridge/ is the file_server's own canonical redirect.
+	@index path_regexp indexdir (.*/)index\.html$
+	redir @index {re.indexdir.1} 308
+
+	# /foo -> /foo.html when that file exists, else the directory index;
+	# nothing found -> 404 -> handle_errors.
+	try_files {path} {path}.html
+	file_server
+
+	# The nearest 404 page: /en/* gets its own (the nested404 integration
+	# made en/404.html a literal file for this), the rest the Russian one.
+	# `handle` blocks are mutually exclusive: a bare second rewrite would
+	# override the first. No status filter: the `404` argument needs Caddy
+	# 2.8+, and the only other errors a static root produces (403, 500)
+	# may get the same page, with their own status.
+	handle_errors {
+		@en path /en/*
+		handle @en {
+			rewrite * /en/404.html
+		}
+		handle {
+			rewrite * /404.html
+		}
+		file_server
+	}
+}
+
+inspect.vkma.dev {
+	root * /srv/vkma/inspect
+	encode zstd gzip
+	log
+
+	# Mirrors apps/inspect/public/_headers (the Cloudflare Workers variant of
+	# the same rules). Change both. `?` sets the default only when the field
+	# is absent: the adapter sorts `header` routes by path specificity, so a
+	# plain default would run last and win over the rules below.
+	header ?Cache-Control "public, max-age=0, must-revalidate"
+
+	# Fetched cross-origin by console import() on pages we do not control.
+	# Its URL is embedded in other people's HTML: the name never changes
+	# and the cache stays short.
+	@inspector path /inspector.js
+	header @inspector {
+		Access-Control-Allow-Origin *
+		Access-Control-Allow-Methods "GET, HEAD, OPTIONS"
+		Cache-Control "public, max-age=300"
+	}
+
+	# lib-react-<hash>.js, lib-vendor-<hash>.js, index-<hash>.{js,css}:
+	# content-hashed, safe for a year. /index-*.js does not touch index.html.
+	@hashed {
+		path /lib-*.js /index-*.js /index-*.css
+		file
+	}
+	header @hashed Cache-Control "public, max-age=31536000, immutable"
+
+	# SPA fallback (= not_found_handling: single-page-application).
+	# /inspector.js is a real file and is served as-is.
+	try_files {path} /index.html
+	file_server
+}
+
+www.vkma.dev {
+	log
+	redir https://vkma.dev{uri} permanent
+}
