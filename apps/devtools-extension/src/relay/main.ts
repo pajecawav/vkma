@@ -14,6 +14,7 @@ import type { TapEvent } from "@vkma.dev/protocol/schemas";
 interface BridgeHandle {
 	tap: {
 		subscribe: (listener: (event: TapEvent) => void) => () => void;
+		drain: () => TapEvent[];
 	};
 	send: (name: string, params?: Record<string, unknown>) => Promise<unknown>;
 }
@@ -69,12 +70,17 @@ void (async () => {
 
 	hello(true);
 
-	// The tap replays its ring to every subscriber (the dev server's inject
-	// collector may have attached first: both get the whole story), so
-	// app traffic emitted before this script executed is not lost.
-	handle.tap.subscribe(event => {
+	// Subscribe, then catch up on the ring in the same turn (live-only
+	// subscriptions, nothing emitted in between), so app traffic from before
+	// this script executed is not lost whether the dev server's inject
+	// collector attached first or not.
+	const forward = (event: TapEvent) => {
 		post({ channel: RELAY_CHANNEL, kind: "event", event });
-	});
+	};
+	handle.tap.subscribe(forward);
+	for (const event of handle.tap.drain()) {
+		forward(event);
+	}
 
 	// Execute requests come from the isolated-world collector; the send
 	// rides the app's OWN bridge instance, so real transports and real pairing.

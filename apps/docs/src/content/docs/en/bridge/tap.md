@@ -47,19 +47,19 @@ Payloads are never mutated after emit. A listener always sees a snapshot taken a
 
 ## The replay buffer
 
-The log keeps a ring of the most recent events (500 by default, dropping the head when full). Every subscriber receives the whole ring oldest-first on attach, then events stream live. A late subscriber loses nothing, whichever order the subscribers attach in: several subscribers on one page (the dev-server panel, the browser extension) all see the same history.
+The log keeps a ring of the most recent events (500 by default, dropping the head when full). A subscription — `onSend`, `onEvent` or `tap.subscribe` — brings only what happens after it: past events are never pushed to subscribers.
 
 ```ts
-const buffered = bridge.tap.drain(); // a copy of the ring as it is now, oldest first
+const recent = bridge.tap.drain(); // a copy of the ring as it is now, oldest first
 ```
 
-The ring is not released after a subscribe: `drain()` returns the recent events at any time.
+The ring is for observers: the [devtools panel](/en/devtools/) and the browser extension subscribe, then read `drain()`, so each of them sees the whole history of the page load, whichever attached first. `drain()` clears nothing.
 
 The default instance is visible to [devtools](/en/devtools/) with no setup: the panel connects to the log on its own.
 
 ## createTap
 
-The tap is a standalone fan-out hub with no dependency on the bridge. Build your own with a different limit and hand it to an instance:
+The tap is a standalone fan-out hub with no dependency on the bridge. Build your own with a different limit (`0` keeps nothing) and hand it to an instance:
 
 ```ts
 import { bridgeTap, createTap, createVKBridge } from "@vkma.dev/bridge";

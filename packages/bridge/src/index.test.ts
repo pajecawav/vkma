@@ -125,10 +125,10 @@ describe("the default instance", () => {
 			}),
 		);
 		await expect(promise).resolves.toEqual({ id: 7 });
-		// Every tap subscription replays the ring, so earlier sends of this
-		// file show up too. Assert on the newest event.
-		expect(sent.at(-1)?.name).toBe("VKWebAppGetUserInfo");
-		expect(incoming.at(-1)).toBe("VKWebAppGetUserInfoResult");
+		// Live only: the ring holds this file's earlier sends too, and
+		// neither subscriber saw any of them.
+		expect(sent).toEqual([{ name: "VKWebAppGetUserInfo", requestId }]);
+		expect(incoming).toEqual(["VKWebAppGetUserInfoResult"]);
 
 		offSend();
 		offEvent();

@@ -395,7 +395,7 @@ export class InspectHost {
 
 		const previous = this.store.getClient(info.clientId);
 		const sessionChanged = previous !== undefined && previous.sessionId !== info.sessionId;
-		// Spy → direct flip: the page bridge's tap replays the whole page
+		// Spy → direct flip: the page bridge's ring covers the whole page
 		// load, so the spy-era reconstruction must not survive next to it.
 		const captureFlipped = previous !== undefined && !previous.bridge && info.bridge;
 

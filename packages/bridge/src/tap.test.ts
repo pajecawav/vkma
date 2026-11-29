@@ -1,60 +1,60 @@
 import { expect, test } from "vitest";
 import { createTap, type BridgeTapEvent } from "./tap.ts";
 
-test("buffers events until a subscriber attaches, then replays them", () => {
+const names = (events: BridgeTapEvent[]) => events.map(event => event.name);
+
+test("subscribe delivers only what is emitted after it, whoever subscribes", () => {
+	// onSend/onEvent ride on this: a subscriber never sees the past.
 	const tap = createTap();
 	tap.emit({ direction: "out", kind: "send", name: "VKWebAppInit" });
-	tap.emit({ direction: "in", kind: "event", name: "VKWebAppUpdateConfig" });
 
-	const seen: BridgeTapEvent[] = [];
-	tap.subscribe(event => seen.push(event));
+	const first: BridgeTapEvent[] = [];
+	tap.subscribe(event => first.push(event));
+	tap.emit({ direction: "out", kind: "send", name: "VKWebAppGetUserInfo" });
 
-	expect(seen.map(e => e.name)).toEqual(["VKWebAppInit", "VKWebAppUpdateConfig"]);
-	expect(tap.drain().map(e => e.name)).toEqual(["VKWebAppInit", "VKWebAppUpdateConfig"]);
+	const second: BridgeTapEvent[] = [];
+	tap.subscribe(event => second.push(event));
+	tap.emit({ direction: "in", kind: "response", name: "VKWebAppGetUserInfoResult" });
+
+	expect(names(first)).toEqual(["VKWebAppGetUserInfo", "VKWebAppGetUserInfoResult"]);
+	expect(names(second)).toEqual(["VKWebAppGetUserInfoResult"]);
 });
 
-test("every subscriber receives the history, whichever attaches first", () => {
-	// Two collectors on one page (the dev-server inject and the extension's
-	// MAIN-world relay) race for the handle; the loser used to see only the
-	// traffic after its own subscribe, so a loader's early send went
-	// missing while its response arrived as an orphan.
+test("drain returns a copy of the ring, oldest first, and never clears it", () => {
+	const tap = createTap();
+	tap.emit({ direction: "out", kind: "send", name: "a" });
+	tap.emit({ direction: "out", kind: "send", name: "b" });
+	tap.subscribe(() => {});
+	tap.emit({ direction: "out", kind: "send", name: "c" });
+
+	expect(names(tap.drain())).toEqual(["a", "b", "c"]);
+	expect(names(tap.drain())).toEqual(["a", "b", "c"]);
+});
+
+test("a late collector catches up: subscribe, then drain, is the whole story in order", () => {
+	// The dev-server inject and the extension's relay share one page and
+	// race for the handle. Whoever loses used to start mid-story: a
+	// loader's early send missing, its response an orphan.
 	const tap = createTap();
 	tap.emit({ direction: "out", kind: "send", name: "VKWebAppInit" });
 	tap.emit({ direction: "out", kind: "send", name: "VKWebAppGetUserInfo" });
 
-	const first: BridgeTapEvent[] = [];
-	tap.subscribe(event => first.push(event));
+	const relay: BridgeTapEvent[] = [];
+	tap.subscribe(event => relay.push(event));
 	tap.emit({ direction: "in", kind: "response", name: "VKWebAppGetUserInfoResult" });
 
-	const second: BridgeTapEvent[] = [];
-	tap.subscribe(event => second.push(event));
+	const collector: BridgeTapEvent[] = [];
+	tap.subscribe(event => collector.push(event));
+	for (const event of tap.drain()) {
+		collector.push(event);
+	}
 
-	expect(first.map(e => e.name)).toEqual([
+	expect(names(relay)).toEqual(["VKWebAppGetUserInfoResult"]);
+	expect(names(collector)).toEqual([
 		"VKWebAppInit",
 		"VKWebAppGetUserInfo",
 		"VKWebAppGetUserInfoResult",
 	]);
-	expect(second.map(e => e.name)).toEqual([
-		"VKWebAppInit",
-		"VKWebAppGetUserInfo",
-		"VKWebAppGetUserInfoResult",
-	]);
-});
-
-test("an event emitted from inside a replay lands after the replay, in order", () => {
-	const tap = createTap();
-	tap.emit({ direction: "out", kind: "send", name: "a" });
-	tap.emit({ direction: "out", kind: "send", name: "b" });
-
-	const seen: string[] = [];
-	tap.subscribe(event => {
-		seen.push(event.name);
-		if (event.name === "a") {
-			tap.emit({ direction: "out", kind: "send", name: "live" });
-		}
-	});
-
-	expect(seen).toEqual(["a", "b", "live"]);
 });
 
 test("assigns sequential ids so a response can pair with its send", () => {
@@ -82,14 +82,14 @@ test("assigns sequential ids so a response can pair with its send", () => {
 	expect(seen[1].reqId).toBe(sendId);
 });
 
-test("buffer is bounded and drops the oldest events", () => {
+test("ring is bounded and drops the oldest events", () => {
 	const tap = createTap(3);
 	tap.emit({ direction: "out", kind: "send", name: "a" });
 	tap.emit({ direction: "out", kind: "send", name: "b" });
 	tap.emit({ direction: "out", kind: "send", name: "c" });
 	tap.emit({ direction: "out", kind: "send", name: "d" });
 
-	expect(tap.drain().map(e => e.name)).toEqual(["b", "c", "d"]);
+	expect(names(tap.drain())).toEqual(["b", "c", "d"]);
 });
 
 test("the ring keeps rolling after a subscriber attached", () => {
@@ -101,9 +101,19 @@ test("the ring keeps rolling after a subscriber attached", () => {
 	tap.emit({ direction: "out", kind: "send", name: "b" });
 	tap.emit({ direction: "out", kind: "send", name: "c" });
 
-	expect(seen.map(e => e.name)).toEqual(["a", "b", "c"]);
-	// a collector attaching now replays the recent past, not an empty log
-	expect(tap.drain().map(e => e.name)).toEqual(["b", "c"]);
+	expect(names(seen)).toEqual(["a", "b", "c"]);
+	// a collector catching up now reads the recent past, not an empty log
+	expect(names(tap.drain())).toEqual(["b", "c"]);
+});
+
+test("limit 0 retains nothing and still delivers live", () => {
+	const tap = createTap(0);
+	const seen: BridgeTapEvent[] = [];
+	tap.subscribe(e => seen.push(e));
+	tap.emit({ direction: "out", kind: "send", name: "a" });
+
+	expect(names(seen)).toEqual(["a"]);
+	expect(tap.drain()).toEqual([]);
 });
 
 test("unsubscribe stops delivery", () => {

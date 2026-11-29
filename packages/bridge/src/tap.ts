@@ -1,16 +1,25 @@
 /**
- * Pure tap machinery: a tiny fan-out hub with a bounded replay ring,
- * detached from vk-bridge so it is unit-testable and tree-shakeable.
+ * Pure tap machinery: a tiny fan-out hub with a bounded ring of recent
+ * events, detached from vk-bridge so it is unit-testable and tree-shakeable.
  *
- * The bridge wrapper always emits into the tap. The ring is the last
- * `limit` events of the page, kept whether or not anyone listens, and
- * EVERY subscriber replays it on attach, oldest first, then streams live.
- * Several collectors may share one page (the dev-server inject, the
- * browser extension's relay, the inspector) and race for the handle; a
- * first-come buffer handed the early traffic to the winner and left the
- * losers a log that starts mid-story (a loader's send missing, its
- * response an orphan). With no collector attached (production) the ring
- * fills once and every later emit costs a dropped-head push.
+ * The bridge wrapper always emits into the tap. Two separate surfaces:
+ *
+ * - `subscribe` delivers what happens AFTER the call, live only. That is
+ *   the app-facing contract behind `onSend`/`onEvent`: a subscriber never
+ *   sees the past.
+ * - `drain` returns a copy of the ring (the last `limit` events) at any
+ *   moment and clears nothing. That is the observers' catch-up: a
+ *   collector calls `subscribe` and then `drain` in the same turn and
+ *   holds the whole story in order (nothing is emitted between two
+ *   synchronous calls), whichever of several collectors on one page
+ *   attached first. The ring used to be handed to the first subscriber
+ *   and dropped: the dev-server inject and the extension's relay raced
+ *   for it, and the loser's log started mid-story (a loader's send
+ *   missing, its response an orphan).
+ *
+ * The ring is kept whether or not anyone listens; with no collector
+ * attached (production) it fills once and every later emit costs a
+ * dropped-head push.
  */
 
 export interface BridgeTapEvent {
@@ -32,12 +41,14 @@ export interface BridgeTapEvent {
 export interface BridgeTap {
 	emit(event: Omit<BridgeTapEvent, "id" | "ts"> & { ts?: number }): number;
 	/**
-	 * Replays the ring to `listener` (oldest first, synchronously), then
-	 * delivers every later event. A listener that emits while its own
-	 * replay runs still sees that event, after the replay.
+	 * Delivers every event emitted after this call. Nothing older: the
+	 * ring is read with `drain`, never pushed.
 	 */
 	subscribe(listener: (event: BridgeTapEvent) => void): () => void;
-	/** The ring's current contents, oldest first. A copy; never drains. */
+	/**
+	 * The ring's current contents, oldest first: a copy, the ring stays.
+	 * An observer's catch-up right after `subscribe`.
+	 */
 	drain(): BridgeTapEvent[];
 }
 
@@ -48,13 +59,6 @@ export function createTap(limit: number = DEFAULT_BUFFER_LIMIT): BridgeTap {
 	const ring: BridgeTapEvent[] = [];
 	const listeners = new Set<(event: BridgeTapEvent) => void>();
 
-	function push(event: BridgeTapEvent): void {
-		if (ring.length >= limit) {
-			ring.shift();
-		}
-		ring.push(event);
-	}
-
 	return {
 		emit(partial) {
 			const event: BridgeTapEvent = {
@@ -62,39 +66,21 @@ export function createTap(limit: number = DEFAULT_BUFFER_LIMIT): BridgeTap {
 				id: ++nextId,
 				ts: partial.ts ?? Date.now(),
 			};
-			push(event);
+			if (limit > 0) {
+				if (ring.length >= limit) {
+					ring.shift();
+				}
+				ring.push(event);
+			}
 			for (const listener of listeners) {
 				listener(event);
 			}
 			return event.id;
 		},
 		subscribe(listener) {
-			// Live events must not overtake the replay or get lost in it, so
-			// the listener joins the fan-out behind a gate: whatever arrives
-			// during the replay is held and released once it is over.
-			let replaying = true;
-			const held: BridgeTapEvent[] = [];
-			const gated = (event: BridgeTapEvent): void => {
-				if (replaying) {
-					held.push(event);
-					return;
-				}
-				listener(event);
-			};
-			listeners.add(gated);
-			// A snapshot, not the live ring: a listener emitting from inside
-			// its own replay must not have that event read back to it here
-			// as well (it arrives through the gate below).
-			const replay = ring.slice();
-			for (const event of replay) {
-				listener(event);
-			}
-			replaying = false;
-			for (const event of held) {
-				listener(event);
-			}
+			listeners.add(listener);
 			return () => {
-				listeners.delete(gated);
+				listeners.delete(listener);
 			};
 		},
 		drain() {

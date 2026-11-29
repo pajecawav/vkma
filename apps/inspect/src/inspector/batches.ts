@@ -5,7 +5,7 @@ import { PROTOCOL_VERSION, type InspectEventsMessage } from "../shared/protocol.
 /**
  * The wire bound on one events batch is absolute (the host drops whole
  * batches over it, silently), so a flush must chunk. The first flush
- * after finalize otherwise ships the tap replay (up to 500 rows) plus
+ * after finalize otherwise ships the tap catch-up (up to 500 rows) plus
  * ten seconds of resolving-phase buffer in one message, and the host
  * would drop the WHOLE thing, hiding exactly the traffic an operator
  * needs to see.

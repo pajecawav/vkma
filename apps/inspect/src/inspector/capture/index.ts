@@ -27,6 +27,8 @@ export type CaptureMode = "resolving" | "direct" | "spy";
 export interface BridgeHandle {
 	tap: {
 		subscribe: (listener: (event: TapEvent) => void) => () => void;
+		/** The events emitted so far, oldest first; the ring stays. */
+		drain: () => TapEvent[];
 	};
 	send: (name: string, params?: Record<string, unknown>) => Promise<unknown>;
 }
@@ -92,7 +94,7 @@ export class InspectorCapture {
 		if (handle !== undefined) {
 			this.mode = "direct";
 			this.handle = handle;
-			handle.tap.subscribe(event => {
+			const onTap = (event: TapEvent): void => {
 				if (event.direction !== "out" || event.name === "vk-connect") {
 					return; // incoming is owned by the raw layers in every mode
 				}
@@ -114,18 +116,25 @@ export class InspectorCapture {
 					name: event.name,
 					payload: event.payload,
 				});
-			});
-			// The tap's replay covers the page load's outgoing traffic; the
-			// spy-era buffer keeps everything the replay does NOT already
-			// carry (incoming rows, sends the tap never saw, host
-			// reconstruction), merged by wire request_id, never discarded.
+			};
+			// Live first, then the ring catch-up, in one turn: nothing is
+			// emitted in between, so the page's earlier sends land in order
+			// before anything new, whichever collector attached before us.
+			handle.tap.subscribe(onTap);
+			for (const event of handle.tap.drain()) {
+				onTap(event);
+			}
+			// The catch-up covers the page load's outgoing traffic; the
+			// spy-era buffer keeps everything it does NOT already carry
+			// (incoming rows, sends the tap never saw, host reconstruction),
+			// merged by wire request_id, never discarded.
 			for (const event of this.buffer) {
 				const requestId =
 					event.direction === "out" && isPlainObject(event.payload)
 						? wireRequestId(event.payload)
 						: undefined;
 				if (requestId !== undefined && this.sunkOutRequestIds.has(requestId)) {
-					continue; // the tap replay already reported this send
+					continue; // the tap already reported this send
 				}
 				sink(event);
 			}

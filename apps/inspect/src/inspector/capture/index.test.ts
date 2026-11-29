@@ -31,8 +31,9 @@ interface FakeTap {
 	emit(event: Omit<TapEvent, never>): void;
 }
 
-function fakeTap(): FakeTap & {
+function fakeTap(history: TapEvent[] = []): FakeTap & {
 	subscribe: (listener: (event: TapEvent) => void) => () => void;
+	drain: () => TapEvent[];
 	listeners: Set<(event: TapEvent) => void>;
 } {
 	const listeners = new Set<(event: TapEvent) => void>();
@@ -42,6 +43,7 @@ function fakeTap(): FakeTap & {
 			listeners.add(listener);
 			return () => listeners.delete(listener);
 		},
+		drain: () => [...history],
 		emit(event) {
 			for (const listener of listeners) {
 				listener(event);
@@ -139,7 +141,7 @@ describe("InspectorCapture", () => {
 			rows.push(event);
 		});
 
-		// the spy-era row was NOT discarded. The tap's (empty) replay
+		// the spy-era row was NOT discarded. The tap's (empty) ring
 		// does not cover it, so it merges in
 		expect(rows).toHaveLength(1);
 		expect(rows[0]).toMatchObject({ kind: "send", name: "VKWebAppRun" });
@@ -176,6 +178,49 @@ describe("InspectorCapture", () => {
 		// pairing works across the sources: the raw response joins the tap's send
 		incoming("VKWebAppPayResult", { request_id: "r2", ok: 1 });
 		expect(rows.at(-1)).toMatchObject({ kind: "response", reqId: rows[2].id, ok: true });
+	});
+
+	it("direct mode: the ring catch-up reports the page's earlier sends, the spy-era buffer yields", () => {
+		// Subscriptions deliver live traffic only, so the page's earlier
+		// sends come from drain() right after subscribing; whichever
+		// collector attached before us no longer matters.
+		const tap = fakeTap([
+			{ id: 1, ts: 1, direction: "out", kind: "send", name: "VKWebAppInit" },
+			{
+				id: 2,
+				ts: 2,
+				direction: "out",
+				kind: "send",
+				name: "VKWebAppRun",
+				payload: { request_id: "r1" },
+			},
+			{ id: 3, ts: 3, direction: "out", kind: "send", name: "vk-connect" }, // chatter
+			{ id: 4, ts: 4, direction: "in", kind: "event", name: "TapOnlyEvent" }, // raw owns incoming
+		]);
+		const handle: BridgeHandle = {
+			tap: tap,
+			send: async () => "ok",
+		};
+
+		setAndroidBridge({ VKWebAppRun: () => "native" });
+		const rows: TapEvent[] = [];
+		const capture = new InspectorCapture();
+		callAndroid("VKWebAppRun", { request_id: "r1" }); // the raw layer saw this one too
+		callAndroid("VKWebAppRun", { request_id: "r0" }); // and one the tap never saw
+		capture.finalize(handle, event => rows.push(event));
+
+		const summary = rows.map(row => [
+			row.name,
+			(row.payload as { request_id?: string } | undefined)?.request_id,
+		]);
+		// catch-up rows first (out only, chatter skipped), then the spy-era
+		// rows the catch-up does not cover: r1 is not doubled
+		expect(summary).toEqual([
+			["VKWebAppInit", undefined],
+			["VKWebAppRun", "r1"],
+			["VKWebAppRun", "r0"],
+		]);
+		expect(rows[0]?.id).not.toBe(1); // our own row-id space
 	});
 
 	it("the private bridge's prefix license is issuer-scoped: spoofed prefixes are reported", () => {

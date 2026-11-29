@@ -4,7 +4,7 @@
  * capture modes (see CaptureMode in @vkma.dev/protocol):
  *
  * - direct: the page runs `@vkma.dev/bridge`; the MAIN-world relay
- *   forwards its tap (replay-buffered, request-paired) and executes ride
+ *   forwards its tap (live plus a ring catch-up, request-paired) and executes ride
  *   the app's own bridge instance through the relay.
  * - spy: a foreign bridge (`@vkontakte/vk-bridge` in prod or third-party
  *   apps). A second `@vkma.dev/bridge` instance lives here in the
@@ -20,7 +20,7 @@
  * for itself; on OK the game sits one level down and nothing of it would
  * reach the top otherwise. See frame/sniff.ts.
  */
-import { createVKBridge } from "@vkma.dev/bridge";
+import { createTap, createVKBridge } from "@vkma.dev/bridge";
 import { isLaunchParamKey, type ClientInfo } from "@vkma.dev/protocol";
 import {
 	RELAY_CHANNEL,
@@ -35,8 +35,6 @@ import { SniffUplink, childEnvelopeListener } from "./sniff.ts";
 const FLUSH_MS = 250;
 const HEARTBEAT_MS = 5_000;
 const EXT_REQUEST_ID_PREFIX = "__vkma_ext_";
-/** The relay's bridge-detection window; matches the devtools collector. */
-const BRIDGE_WAIT_MS = 10_000;
 
 const params = new URLSearchParams(window.location.search);
 const framed = window !== window.top;
@@ -101,10 +99,12 @@ async function main(): Promise<void> {
 	const clientId = mintId("x");
 	const sessionId = mintId("s");
 
-	// The spy-mode bridge instance: its own tap (its ring replays to us on
-	// subscribe), request ids namespaced so the host sniffer can tell the
-	// collector's sends from the app's.
+	// The spy-mode bridge instance: its own tap with no ring (we subscribe
+	// at creation, so live delivery is all it needs), request ids
+	// namespaced so the host sniffer can tell the collector's sends from
+	// the app's.
 	const bridge = createVKBridge("vkma-devtools-extension", {
+		tap: createTap(0),
 		requestId: { generator: sequence => `${EXT_REQUEST_ID_PREFIX}${sequence}` },
 	});
 
@@ -283,14 +283,6 @@ async function main(): Promise<void> {
 	// heartbeat keeps retrying. Setup continues either way.
 	await hello().catch(() => {});
 	flush();
-
-	// The relay may legitimately resolve after us (the app imports its
-	// bridge dynamically); after the wait, spy mode is final.
-	setTimeout(() => {
-		if (mode === "spy") {
-			bridge.tap.drain(); // the replay buffer is meaningless now
-		}
-	}, BRIDGE_WAIT_MS);
 
 	setInterval(() => {
 		void hello().catch(() => {});

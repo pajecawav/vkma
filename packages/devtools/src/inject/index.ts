@@ -27,7 +27,10 @@ interface TapEvent {
 
 interface BridgeHandle {
 	tap: {
+		/** Live events only; the history is read with `drain`. */
 		subscribe: (listener: (event: TapEvent) => void) => () => void;
+		/** The last events emitted before the call, oldest first. */
+		drain: () => TapEvent[];
 	};
 	send: (name: string, params?: Record<string, unknown>) => Promise<unknown>;
 }
@@ -36,7 +39,7 @@ interface BridgeHandle {
  * The bridge module initializes `globalThis.__vkmaDevtoolsBridge` at import
  * time, but this script is dynamically inserted and may execute BEFORE the
  * app's module graph, so the handle can legitimately appear later. The
- * tap's replay buffer covers anything sent before we subscribe.
+ * tap's ring covers anything sent before we subscribe.
  */
 async function waitForBridge(timeoutMs = 10_000): Promise<BridgeHandle | undefined> {
 	const started = Date.now();
@@ -363,17 +366,21 @@ async function main(): Promise<void> {
 	bridgeGlobal = handle;
 
 	if (bridgeGlobal) {
-		// The tap replays its ring to every subscriber (the browser
-		// extension's relay may have attached first: both get the whole
-		// story), so events the app emitted before this script executed are
-		// not lost. `vk-connect` is vk-bridge's own transport chatter, not
-		// VK semantics, so skip it.
-		bridgeGlobal.tap.subscribe(event => {
-			if (event.name === "vk-connect") {
-				return;
+		// Subscribe, then catch up on the ring in the same turn: the
+		// subscription delivers live traffic only, the ring holds what the
+		// app emitted before this script executed, and nothing is emitted
+		// between the two calls, so the queue reads in order whether the
+		// browser extension's relay attached first or not. `vk-connect` is
+		// vk-bridge's own transport chatter, not VK semantics: skip it.
+		const enqueue = (event: TapEvent): void => {
+			if (event.name !== "vk-connect") {
+				queue.push(event);
 			}
-			queue.push(event);
-		});
+		};
+		bridgeGlobal.tap.subscribe(enqueue);
+		for (const event of bridgeGlobal.tap.drain()) {
+			enqueue(event);
+		}
 	} else {
 		console.info(
 			"[vkma] bridge not detected — import @vkma.dev/bridge instead of @vkontakte/vk-bridge to capture events",

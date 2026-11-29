@@ -170,7 +170,8 @@ async function main(): Promise<void> {
  * The bridge module initializes `globalThis.__vkmaDevtoolsBridge` at
  * import time, but the app may import it later than this script. The
  * handle can legitimately appear for up to BRIDGE_WAIT_MS. The tap's
- * replay buffer covers anything sent before we subscribe.
+ * ring covers anything sent before we attach (read with drain right
+ * after subscribing: subscriptions deliver live traffic only).
  *
  * The global is page-writable and first-writer-wins, so presence alone
  * proves nothing: only a handle shaped like a genuine @vkma.dev/bridge

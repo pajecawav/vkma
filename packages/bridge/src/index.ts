@@ -121,8 +121,8 @@ export function onEvent(
 	return bridge.onEvent(listener);
 }
 
-/** The shared tap of the default instance: the last 500 events, replayed
- * to every subscriber. */
+/** The shared tap of the default instance: the last 500 events, read
+ * back with `drain()`; subscriptions deliver live traffic only. */
 export const bridgeTap: BridgeTap = bridge.tap;
 
 /** The `globalThis` key the devtools collector looks the handle up by. */

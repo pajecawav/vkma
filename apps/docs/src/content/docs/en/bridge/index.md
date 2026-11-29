@@ -43,7 +43,8 @@ const bridge = createVKBridge("1.0.0");
 Everything lives on the instance, no extra imports:
 
 ```ts
-// Every outgoing send / incoming event, always on, replayed to late subscribers
+// Every outgoing send / incoming event, always on; a subscription brings only
+// what happens after it, the recent history is read with tap.drain()
 const off = bridge.onSend(event => log(event.name, event.payload));
 const off2 = bridge.onEvent(event => log(event.name, event.ok));
 

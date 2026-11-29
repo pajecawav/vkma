@@ -43,8 +43,8 @@ const bridge = createVKBridge("1.0.0");
 Всё живёт на экземпляре, без лишних импортов:
 
 ```ts
-// каждый исходящий send и входящее событие, всегда включены,
-// буфер последних событий для опоздавших подписчиков
+// каждый исходящий send и входящее событие, всегда включены;
+// подписка приносит только новое, журнал последних событий читается через tap.drain()
 const off = bridge.onSend(event => log(event.name, event.payload));
 const off2 = bridge.onEvent(event => log(event.name, event.ok));
 
