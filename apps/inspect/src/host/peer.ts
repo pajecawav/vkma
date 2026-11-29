@@ -1,6 +1,6 @@
 import Peer from "peerjs";
 import type { DataConnection } from "peerjs";
-import { ICE_SERVERS, SIGNALING } from "../shared/config.ts";
+import { ICE_SERVERS, RECONNECT_MAX_MS, RECONNECT_MIN_MS, SIGNALING } from "../shared/config.ts";
 import type { HostMessage } from "../shared/protocol.ts";
 
 /**
@@ -31,6 +31,8 @@ export class InspectPeer {
 	private status: PeerStatus = { state: "starting" };
 	private unavailableRetries = 0;
 	private retryTimer: ReturnType<typeof setTimeout> | undefined;
+	/** The dial-back delay. Doubles per dropped attempt, resets on open. */
+	private reconnectDelay = RECONNECT_MIN_MS;
 
 	public constructor(
 		private readonly handlers: {
@@ -46,6 +48,7 @@ export class InspectPeer {
 	public start(id: string): void {
 		this.stopPeer();
 		this.setStatus({ state: "starting" });
+		this.reconnectDelay = RECONNECT_MIN_MS;
 		const peer = new Peer(id, {
 			debug: 0,
 			...SIGNALING,
@@ -55,6 +58,7 @@ export class InspectPeer {
 
 		peer.on("open", () => {
 			this.unavailableRetries = 0;
+			this.reconnectDelay = RECONNECT_MIN_MS;
 			this.setStatus({ state: "online" });
 		});
 
@@ -62,13 +66,25 @@ export class InspectPeer {
 			this.handlers.onChannel(adaptConnection(conn));
 		});
 
-		// The broker socket dropped (network blip, cloud restart): dial
+		// The broker socket dropped (network blip, broker restart): dial
 		// back. Live DataChannels survive this untouched. The phone keeps
-		// streaming; only NEW dials need the broker again.
+		// streaming; only NEW dials need the broker again. With the
+		// backoff of the inspector's dial loop: a refused port answers in
+		// a millisecond, and reconnect() on the bare event measured 338
+		// attempts in the 101 ms a broker restart takes, 33,631 in two
+		// seconds from a page opened while the broker was down.
 		peer.on("disconnected", () => {
-			if (this.peer === peer) {
-				peer.reconnect();
+			if (this.peer !== peer) {
+				return;
 			}
+			clearTimeout(this.retryTimer);
+			const jitter = Math.random() * this.reconnectDelay * 0.3;
+			this.retryTimer = setTimeout(() => {
+				if (this.peer === peer) {
+					peer.reconnect();
+				}
+			}, this.reconnectDelay + jitter);
+			this.reconnectDelay = Math.min(this.reconnectDelay * 2, RECONNECT_MAX_MS);
 		});
 
 		peer.on("error", (error: Error & { type?: string }) => {
