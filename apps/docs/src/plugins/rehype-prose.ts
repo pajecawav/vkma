@@ -7,11 +7,6 @@ import { t, type Locale } from "../lib/i18n";
 import { iconHast } from "../lib/icons";
 import { walkHast } from "../lib/unist";
 
-export interface ProseOptions {
-	/** Pages per package directory, for the home page's package index. */
-	pkgCounts?: Record<string, number>;
-}
-
 interface ProseFile {
 	history?: string[];
 }
@@ -61,11 +56,7 @@ function anchor(heading: Element, label: string): void {
 	);
 }
 
-function packageIndex(
-	table: Element,
-	counts: Record<string, number>,
-	pagesWord: string,
-): Element | null {
+function packageIndex(table: Element): Element | null {
 	const head = firstElement(table, "th");
 	if (!head || !/^(Пакет|Package)$/.test(toText(head))) {
 		return null;
@@ -90,8 +81,6 @@ function packageIndex(
 					// words apart for text extractors (search index, readers)
 					text("\n"),
 					h("span", { class: "pk-desc" }, [text(toText(description).trim())]),
-					text("\n"),
-					h("span", { class: "pk-count" }, [text(`${counts[title] ?? 0} ${pagesWord}`)]),
 				]),
 			]),
 		);
@@ -100,7 +89,7 @@ function packageIndex(
 }
 
 /** Rehype plugin; runs after the highlighter, before Astro's own heading pass. */
-export function rehypeProse(options: ProseOptions = {}) {
+export function rehypeProse() {
 	return (tree: HastRoot, file: ProseFile): void => {
 		const locale: Locale = /\/src\/content\/docs\/en\//.test(file.history?.[0] ?? "")
 			? "en"
@@ -121,9 +110,7 @@ export function rehypeProse(options: ProseOptions = {}) {
 					anchor(node, s.anchor);
 					break;
 				case "table": {
-					const index_ = options.pkgCounts
-						? packageIndex(node, options.pkgCounts, s.pages)
-						: null;
+					const index_ = packageIndex(node);
 					// focusable so a keyboard reader can scroll a wide table;
 					// a focusable region needs a name, and one that is its own
 					parent.children[index] =

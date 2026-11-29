@@ -1,11 +1,10 @@
-import { existsSync, readdirSync, rmdirSync } from "node:fs";
+import { existsSync, rmdirSync } from "node:fs";
 import { renameSync } from "node:fs";
 import { dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { unified, rehypeHeadingIds } from "@astrojs/markdown-remark";
 import sitemap from "@astrojs/sitemap";
 import { defineConfig, fontProviders } from "astro/config";
-import { PACKAGES } from "./sections.mjs";
 import { rehypeProse } from "./src/plugins/rehype-prose";
 import { remarkCodeBlocks } from "./src/plugins/remark-code-blocks";
 
@@ -28,12 +27,6 @@ function nested404() {
 		},
 	};
 }
-
-const docsDir = fileURLToPath(new URL("./src/content/docs/", import.meta.url));
-const mdFiles = dir =>
-	readdirSync(dir, { withFileTypes: true }).filter(
-		entry => entry.isFile() && entry.name.endsWith(".md"),
-	).length;
 
 // The fonts are the Fontsource files the lockfile pins, pointed at directly:
 // the fontsource provider would fetch "@latest" from a CDN at build time. Two
@@ -108,17 +101,7 @@ export default defineConfig({
 		processor: unified({
 			remarkPlugins: [remarkCodeBlocks],
 			// heading ids come first so the prose plugin can anchor to them
-			rehypePlugins: [
-				rehypeHeadingIds,
-				[
-					rehypeProse,
-					{
-						pkgCounts: Object.fromEntries(
-							PACKAGES.map(dir => [dir, mdFiles(docsDir + dir)]),
-						),
-					},
-				],
-			],
+			rehypePlugins: [rehypeHeadingIds, rehypeProse],
 		}),
 	},
 });

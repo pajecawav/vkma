@@ -1,4 +1,4 @@
-// The sidebar and llms.txt share this file: astro.config.mjs renders the
+// The sidebar and llms.txt share this file: src/lib/navigation.ts renders the
 // sidebar from it, scripts/ai-endpoints.mjs renders llms.txt /
 // llms-full.txt. Keep the two consumers in sync by editing this file only.
 //
