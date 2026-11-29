@@ -68,6 +68,9 @@ export * from "@vkma.dev/bridge-schema";
  *
  * - `tap`, replay-buffered stream of sends, paired responses and events
  * - `send`, execute a bridge send inside the app (devtools "execute")
+ *
+ * The copies also share the tap's intake (one window listener), so a page
+ * carrying two of them still reports every incoming message once.
  */
 const GLOBAL_KEY = "__vkmaDevtoolsBridge";
 

@@ -10,6 +10,8 @@
  * - React Native WebView: `window.ReactNativeWebView.postMessage(JSON)`
  * - Web (iframe on vk.ru / m.vk.ru): `parent.postMessage` with the
  *   `type: "vk-connect"` envelope; receive side listens to `message`
+ *   through one window listener per tap, shared by every bridge instance
+ *   that emits into the tap (see IntakeHub)
  * - WebViews receive via `CustomEvent("VKWebAppEvent")`
  *
  * The wire format is the platform interface. The host clients on the other
@@ -152,6 +154,140 @@ export function isDesktopVk(): boolean {
 
 // -------------------------------------------------------------- the bridge
 
+/** A plain object payload (the wire contract's `data`). */
+const isPlainObject = (value: unknown): value is Record<string, unknown> =>
+	typeof value === "object" && value !== null;
+
+/**
+ * The per-tap intake slot. `Symbol.for`, so every copy of this module on
+ * the page finds the same slot on a tap they share by reference.
+ */
+const TAP_INTAKE: unique symbol = Symbol.for("@vkma.dev/bridge.tap.intake");
+
+/** A bridge instance's side of its tap's intake. */
+interface IntakeMember {
+	/** `VKWebAppSettings`: the host assigns this frame its id. */
+	settings(frameId: unknown): void;
+	/**
+	 * Pair the message with a pending request of THIS instance and say what
+	 * the tap should report for it. Settling the promise and fanning out
+	 * wait for `announce`: the hub reports to the tap first.
+	 */
+	receive(type: string, data: unknown): IntakeResult;
+}
+
+interface IntakeResult {
+	/** What the tap reports for the message. */
+	report: Omit<BridgeTapEvent, "id" | "ts">;
+	/** This instance owned the request: an answer, not an unsolicited event. */
+	pairs: boolean;
+	/** Settle the promise (when paired), then hand the raw message to this
+	 * instance's own subscribers. */
+	announce(): void;
+}
+
+/**
+ * One window listener per tap, shared by every bridge instance that
+ * emits into it. Several copies of this module can land on one page (a
+ * linked package served as source next to a dependency that inlined it)
+ * and the default instance shares its tap across all of them, so a
+ * listener per copy reported every incoming message once per copy: the
+ * owner paired it, the others filed the same answer as an unsolicited
+ * event. Here the members pair first, the tap hears the message exactly
+ * once, then every member fans out to its own subscribers.
+ */
+interface IntakeHub {
+	members: Set<IntakeMember>;
+	handleEvent(event: unknown): void;
+}
+
+/** The wire message behind a transport event, if it carries one. */
+function parseIncoming(
+	event: unknown,
+): { type: string; data: unknown; frameId: unknown } | undefined {
+	if (isIosWebview() || isAndroidWebview()) {
+		// WebViews: the native layer dispatches ready-made events
+		const { type, data } =
+			(event as { detail?: { type?: unknown; data?: unknown } }).detail ?? {};
+		return typeof type === "string" ? { type, data, frameId: undefined } : undefined;
+	}
+
+	let bridgeEventData = (event as { data?: unknown } | undefined)?.data;
+	if (!isWeb() || !bridgeEventData) {
+		return undefined;
+	}
+
+	if (isReactNativeWebview() && typeof bridgeEventData === "string") {
+		try {
+			bridgeEventData = JSON.parse(bridgeEventData) as unknown;
+		} catch {}
+	}
+
+	if (!isPlainObject(bridgeEventData)) {
+		return undefined;
+	}
+	const { type, data, frameId } = bridgeEventData;
+	return typeof type === "string" ? { type, data, frameId } : undefined;
+}
+
+/** The intake hub of `tap`, created (and its window listener attached) on first use. */
+function intakeFor(tap: BridgeTap): IntakeHub {
+	const holder = tap as { [TAP_INTAKE]?: IntakeHub };
+	const existing = holder[TAP_INTAKE];
+	if (existing !== undefined) {
+		return existing;
+	}
+
+	const members = new Set<IntakeMember>();
+	const handleEvent = (event: unknown): void => {
+		const message = parseIncoming(event);
+		if (message === undefined) {
+			return;
+		}
+		const { type, data, frameId } = message;
+		// The host assigns this iframe its frame id. Internal protocol,
+		// not delivered to subscribers.
+		if (type === "VKWebAppSettings") {
+			for (const member of members) {
+				member.settings(frameId);
+			}
+			return;
+		}
+
+		// Every member pairs first, so the promise is settled and the
+		// tap has heard the message before any subscriber of any
+		// instance runs for it.
+		const results: IntakeResult[] = [];
+		let answer: IntakeResult | undefined;
+		for (const member of members) {
+			const result = member.receive(type, data);
+			results.push(result);
+			if (result.pairs) {
+				answer = result;
+			}
+		}
+		const report = answer ?? results[0];
+		if (report !== undefined) {
+			tap.emit(report.report);
+		}
+		for (const result of results) {
+			result.announce();
+		}
+	};
+	const hub: IntakeHub = { members, handleEvent };
+	holder[TAP_INTAKE] = hub;
+
+	// Listening for messages from the runtime env. React Native on Android
+	// dispatches on the document, everything else on the window.
+	const win = clientWindow();
+	if (isReactNativeWebview() && /(android)/i.test(win?.navigator.userAgent ?? "")) {
+		document.addEventListener("message", handleEvent);
+	} else if (win && "addEventListener" in win) {
+		win.addEventListener(isWeb() ? "message" : "VKWebAppEvent", handleEvent);
+	}
+	return hub;
+}
+
 /**
  * request_id policy of a bridge instance.
  */
@@ -209,9 +345,6 @@ export function createVKBridge(version: string, options: VkmaBridgeOptions = {})
 
 	let requestCounter = 0;
 	let supportedHandlers: Set<string> | undefined;
-
-	const isPlainObject = (value: unknown): value is Record<string, unknown> =>
-		typeof value === "object" && value !== null;
 
 	// ------------------------------------------------------------- transports
 
@@ -277,46 +410,6 @@ export function createVKBridge(version: string, options: VkmaBridgeOptions = {})
 
 	// ------------------------------------------------------------- event intake
 
-	function handleEvent(event: unknown): void {
-		if (isIosWebview() || isAndroidWebview()) {
-			// WebViews: the native layer dispatches ready-made events
-			deliver(event as { detail?: { type?: unknown; data?: unknown } });
-			return;
-		}
-
-		let bridgeEventData = (event as { data?: unknown } | undefined)?.data;
-		if (!isWeb() || !bridgeEventData) {
-			return;
-		}
-
-		if (isReactNativeWebview() && typeof bridgeEventData === "string") {
-			try {
-				bridgeEventData = JSON.parse(bridgeEventData) as unknown;
-			} catch {}
-		}
-
-		if (!isPlainObject(bridgeEventData)) {
-			return;
-		}
-		const { type, data, frameId } = bridgeEventData as {
-			type?: unknown;
-			data?: unknown;
-			frameId?: unknown;
-		};
-		if (!type) {
-			return;
-		}
-
-		// The host assigns this iframe its frame id. Internal protocol,
-		// not delivered to subscribers.
-		if (type === "VKWebAppSettings") {
-			webFrameId = typeof frameId === "string" ? frameId : webFrameId;
-			return;
-		}
-
-		deliver({ detail: { type, data } });
-	}
-
 	/**
 	 * Upstream parity: every incoming event reaches `[...subscribers]`,
 	 * paired responses included, with the raw wire data (upstream's
@@ -324,7 +417,7 @@ export function createVKBridge(version: string, options: VkmaBridgeOptions = {})
 	 * the promise). Snapshot iteration: a handler may unsubscribe mid-fan.
 	 */
 	function fanOutToSubscribers(type: string, data: unknown): void {
-		// The wire type is stringly here by design. `handleEvent` dispatches
+		// The wire type is stringly here by design. The intake dispatches
 		// arbitrary host envelopes; the public subscribe surface narrows it.
 		// The slice is a snapshot: a handler may unsubscribe mid-fan-out,
 		// and shifting live iteration would skip its neighbours (upstream
@@ -335,52 +428,52 @@ export function createVKBridge(version: string, options: VkmaBridgeOptions = {})
 		}
 	}
 
-	/** Fan an incoming event out to the tap and to the subscribers. */
-	function deliver(event: { detail?: { type?: unknown; data?: unknown } }): void {
-		const { type, data } = event.detail ?? {};
-		if (typeof type !== "string") {
-			return;
-		}
-
-		// A payload carrying one of our pending request ids is the paired
-		// response to a send; everything else is an unsolicited event.
-		// The wire contract types request_id as a string or a number.
+	/**
+	 * This instance's share of its tap's intake (see IntakeHub): a payload
+	 * carrying one of OUR pending request ids is the paired response to a
+	 * send; everything else is an unsolicited event, whoever sent it.
+	 * The wire contract types request_id as a string or a number.
+	 */
+	function receive(type: string, data: unknown): IntakeResult {
 		if (isPlainObject(data)) {
 			const wireRequestId = data["request_id"];
-			if (typeof wireRequestId !== "string" && typeof wireRequestId !== "number") {
-				tap.emit({ direction: "in", kind: "event", name: type, payload: data });
-				fanOutToSubscribers(type, data);
-				return;
-			}
-			const requestId = String(wireRequestId);
-			const pending = pendingRequests.get(requestId);
-			if (pending) {
-				pendingRequests.delete(requestId);
-				const { request_id: _stripped, ...payload } = data;
-				const ok = !("error_type" in data);
-				pending.cleanup();
-				tap.emit({
-					direction: "in",
-					kind: "response",
-					name: type,
-					payload,
-					reqId: pending.tapId,
-					ok,
-				});
-				if (ok) {
-					pending.resolve(payload);
-				} else {
-					pending.reject(payload);
+			if (typeof wireRequestId === "string" || typeof wireRequestId === "number") {
+				const requestId = String(wireRequestId);
+				const pending = pendingRequests.get(requestId);
+				if (pending) {
+					pendingRequests.delete(requestId);
+					const { request_id: _stripped, ...payload } = data;
+					const ok = !("error_type" in data);
+					pending.cleanup();
+					return {
+						pairs: true,
+						report: {
+							direction: "in",
+							kind: "response",
+							name: type,
+							payload,
+							reqId: pending.tapId,
+							ok,
+						},
+						announce: () => {
+							if (ok) {
+								pending.resolve(payload);
+							} else {
+								pending.reject(payload);
+							}
+							// After the pairing listener's job (the promise is settled
+							// already, like upstream's first-registered pairing handler).
+							fanOutToSubscribers(type, data);
+						},
+					};
 				}
-				// After the pairing listener's job (the promise is settled
-				// already, like upstream's first-registered pairing handler).
-				fanOutToSubscribers(type, data);
-				return;
 			}
 		}
-
-		tap.emit({ direction: "in", kind: "event", name: type, payload: data });
-		fanOutToSubscribers(type, data);
+		return {
+			pairs: false,
+			report: { direction: "in", kind: "event", name: type, payload: data },
+			announce: () => fanOutToSubscribers(type, data),
+		};
 	}
 
 	function subscribe(listener: VKBridgeSubscribeHandler): () => void {
@@ -397,15 +490,15 @@ export function createVKBridge(version: string, options: VkmaBridgeOptions = {})
 		}
 	}
 
-	// Listening for messages from the runtime env. React Native on Android
-	// dispatches on the document, everything else on the window.
+	// Listening for messages from the runtime env rides on the tap's intake:
+	// one window listener, however many copies of this module share the tap.
 	if (isClientSide()) {
-		const win = clientWindow();
-		if (isReactNativeWebview() && /(android)/i.test(win?.navigator.userAgent ?? "")) {
-			document.addEventListener("message", handleEvent);
-		} else if (win && "addEventListener" in win) {
-			win.addEventListener(isWeb() ? "message" : "VKWebAppEvent", handleEvent);
-		}
+		intakeFor(tap).members.add({
+			settings: frameId => {
+				webFrameId = typeof frameId === "string" ? frameId : webFrameId;
+			},
+			receive,
+		});
 	}
 
 	// ------------------------------------------------------------ send + tap

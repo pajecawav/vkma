@@ -449,3 +449,78 @@ describe("subscribe fan-out", () => {
 		expect(parentPostMessage.mock.calls.length).toBe(roundTrips);
 	});
 });
+
+/**
+ * Several copies of this module can land on one page (a linked package
+ * served as source next to a dependency that inlined it), and the default
+ * instance shares its tap across all of them through the global handle.
+ * One window listener per tap: the tap hears every incoming message once.
+ */
+describe("copies of the module sharing one tap", () => {
+	test("an answer reaches the tap once, whichever instance owns the request", async () => {
+		const tap = createTap();
+		const owner = createHarness({ tap });
+		// a second copy of the module on the same tap: it has no pending request
+		createVKBridge("test-version", { tap });
+		const incoming: Array<{ kind: string; name: string }> = [];
+		tap.subscribe(event => {
+			if (event.direction === "in") {
+				incoming.push({ kind: event.kind, name: event.name });
+			}
+		});
+
+		const promise = owner.bridge.send("VKWebAppGetUserInfo");
+		owner.respond("VKWebAppGetUserInfoResult", { id: 7 }, "__vkma_1");
+		await expect(promise).resolves.toEqual({ id: 7 });
+
+		// the second copy has no pending request and used to report the same
+		// answer as an unsolicited event
+		expect(incoming).toEqual([{ kind: "response", name: "VKWebAppGetUserInfoResult" }]);
+	});
+
+	test("an unsolicited event reaches the tap once", () => {
+		const tap = createTap();
+		const owner = createHarness({ tap });
+		createVKBridge("test-version", { tap });
+		const incoming: string[] = [];
+		tap.subscribe(event => {
+			if (event.direction === "in") {
+				incoming.push(event.name);
+			}
+		});
+
+		owner.respond("VKWebAppUpdateConfig", { appearance: "light" });
+
+		expect(incoming).toEqual(["VKWebAppUpdateConfig"]);
+	});
+
+	test("each instance still hands every message to its own subscribers", () => {
+		const tap = createTap();
+		const owner = createHarness({ tap });
+		const other = createVKBridge("test-version", { tap });
+		const mine: Array<string | undefined> = [];
+		const theirs: Array<string | undefined> = [];
+		owner.bridge.subscribe(event => mine.push(event.detail?.type));
+		other.subscribe(event => theirs.push(event.detail?.type));
+
+		owner.respond("VKWebAppUpdateConfig", { appearance: "light" });
+
+		expect(mine).toEqual(["VKWebAppUpdateConfig"]);
+		expect(theirs).toEqual(["VKWebAppUpdateConfig"]);
+	});
+
+	test("VKWebAppSettings assigns the frame id to every instance", () => {
+		const tap = createTap();
+		const owner = createHarness({ tap });
+		const other = createVKBridge("test-version", { tap });
+
+		owner.respond("VKWebAppSettings", {});
+		void owner.bridge.send("VKWebAppInit");
+		void other.send("VKWebAppInit");
+
+		const frameIds = owner.parentPostMessage.mock.calls.map(
+			([envelope]) => (envelope as Record<string, unknown>)["webFrameId"],
+		);
+		expect(frameIds).toEqual(["frame-1", "frame-1"]);
+	});
+});
