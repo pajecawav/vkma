@@ -41,7 +41,7 @@ On vk.com the CSP may block console imports, so the variant suits your own pages
 | Top-level page, web transport  | yes                             | yes (window `message`) | yes     |
 | Cross-origin iframe on desktop | no, it needs the extension      | yes                    | yes     |
 
-Requests are matched with responses by the `request_id` the bridge adds before sending. The service event `VKWebAppSettings` never appears in the timeline.
+The service event `VKWebAppSettings` never appears in the timeline.
 
 ## Security
 

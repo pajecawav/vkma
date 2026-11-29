@@ -6,7 +6,7 @@ sidebar:
     label: "Обзор"
 ---
 
-`@vkma.dev/bridge` — независимый VK Bridge для VK Mini Apps. Классический API (`send` / `subscribe` / `supportsAsync` / …), встроенный журнал событий, таймаут и отмену на каждый send и настраиваемая политика `request_id`.
+`@vkma.dev/bridge` — независимый VK Bridge для VK Mini Apps. Классический API (`send` / `subscribe` / `supportsAsync` / …), встроенный журнал событий, таймаут и отмену на каждый send.
 
 Типы приходят из [`@vkma.dev/bridge-schema`](/bridge-schema/). Это каталог всех событий платформы как данные, с открытым интерфейсом для собственных событий.
 
@@ -34,10 +34,8 @@ const off = bridge.subscribe(event => {
 ```ts
 import { createVKBridge } from "@vkma.dev/bridge";
 
-const bridge = createVKBridge("1.0.0", {
-    // строка версии сообщается web-хосту
-    requestId: { generator: sequence => `req-${sequence}` },
-});
+// строка версии сообщается web-хосту
+const bridge = createVKBridge("1.0.0");
 ```
 
 ## Сверх классического API
@@ -53,10 +51,6 @@ const off2 = bridge.onEvent(event => log(event.name, event.ok));
 // контроль на каждый send
 await bridge.send("VKWebAppGetUserInfo", undefined, { timeout: 5000 });
 await bridge.send("VKWebAppShowWallPostBox", props, { signal: controller.signal });
-
-// политика request_id (по умолчанию: автоматическое добавление __vkma_<n>,
-// именно на нём работает сопоставление ответов)
-createVKBridge("1.0.0", { requestId: { inject: false } });
 ```
 
 Импорта пакета достаточно, чтобы [devtools](/devtools/) видел трафик моста: настройка не нужна, подробности на странице [«Журнал событий»](/bridge/tap/).
@@ -73,7 +67,7 @@ createVKBridge("1.0.0", { requestId: { inject: false } });
 
 - [События и подписки](/bridge/events/) — сопоставление ответов, ошибки, subscribe
 - [Таймауты и отмена](/bridge/send-options/) — timeout, AbortSignal, повторы
-- [Экземпляры и request_id](/bridge/instances/) — createVKBridge и изоляция
+- [Экземпляры](/bridge/instances/) — createVKBridge и изоляция
 - [Журнал событий](/bridge/tap/) — onSend, onEvent и буфер последних событий
 - [Методы и окружение](/bridge/transports/) — supportsAsync, isWebView, isIframe
 

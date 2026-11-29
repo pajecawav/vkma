@@ -3,7 +3,7 @@
 [![npm](https://img.shields.io/npm/v/@vkma.dev/bridge.svg)](https://www.npmjs.com/package/@vkma.dev/bridge)
 [![minzip](https://img.shields.io/bundlephobia/minzip/@vkma.dev/bridge.svg)](https://bundlephobia.com/package/@vkma.dev/bridge)
 
-Independent VK Bridge for VK Mini Apps. Drop-in classic API (`send` / `subscribe` / `supportsAsync` / …) plus a built-in observability tap, per-send timeout/abort and a configurable `request_id` policy.
+Independent VK Bridge for VK Mini Apps. Drop-in classic API (`send` / `subscribe` / `supportsAsync` / …) plus a built-in observability tap, per-send timeout/abort.
 
 Docs: https://vkma.dev/bridge
 
@@ -35,10 +35,8 @@ Or build isolated instances (own tap, own pairing state):
 ```ts
 import { createVKBridge } from "@vkma.dev/bridge";
 
-const bridge = createVKBridge("1.0.0", {
-    // the version string is reported to the web host
-    requestId: { generator: sequence => `req-${sequence}` },
-});
+// the version string is reported to the web host
+const bridge = createVKBridge("1.0.0");
 ```
 
 ## Beyond the classic API
@@ -53,9 +51,6 @@ const off2 = bridge.onEvent(event => log(event.name, event.ok));
 // Per-send controls
 await bridge.send("VKWebAppGetUserInfo", undefined, { timeout: 5000 });
 await bridge.send("VKWebAppShowWallPostBox", props, { signal: controller.signal });
-
-// request_id policy (default: auto-inject __vkma_<n>, that's what pairing uses)
-createVKBridge("1.0.0", { requestId: { inject: false } });
 ```
 
 The page-wide default instance also publishes the devtools handle on `globalThis.__vkmaDevtoolsBridge` (`{ tap, send }`). That is the contract the [VKMA devtools](https://github.com/pajecawav/vkma/tree/master/packages/devtools#readme) collector observes. Importing the package is enough; no opt-in.

@@ -37,7 +37,7 @@ const offEvents = bridge.onEvent(event => {
 | `direction` | `"out"` — приложение вызвало send; `"in"` — хост что-то прислал                        |
 | `kind`      | `"send"` (out), `"response"` (in, ответ на запрос), `"event"` (in, не ответ на запрос) |
 | `name`      | Имя метода или события                                                                 |
-| `payload`   | Полезная нагрузка; у ответа на запрос уже без `request_id`                             |
+| `payload`   | Полезная нагрузка                                                                      |
 | `reqId`     | У `response`: `id` исходного `send`                                                    |
 | `ok`        | У `response`: промис выполнился или отклонён                                           |
 

@@ -30,16 +30,16 @@ Both return an unsubscribe function. For the default instance the same subscript
 
 Each entry is a `BridgeTapEvent`:
 
-| Field       | Meaning                                                                 |
-| ----------- | ----------------------------------------------------------------------- |
-| `id`        | Monotonic counter since page load; pairs a `response` with its `send`   |
-| `ts`        | `Date.now()` at emit time                                               |
-| `direction` | `"out"` — the app called send; `"in"` — the host sent something         |
-| `kind`      | `"send"` (out), `"response"` (in, paired), `"event"` (in, unpaired)     |
-| `name`      | Method or event name                                                    |
-| `payload`   | The payload; a paired response arrives already stripped of `request_id` |
-| `reqId`     | On `response`: the `id` of the originating `send`                       |
-| `ok`        | On `response`: whether the promise resolved or rejected                 |
+| Field       | Meaning                                                               |
+| ----------- | --------------------------------------------------------------------- |
+| `id`        | Monotonic counter since page load; pairs a `response` with its `send` |
+| `ts`        | `Date.now()` at emit time                                             |
+| `direction` | `"out"` — the app called send; `"in"` — the host sent something       |
+| `kind`      | `"send"` (out), `"response"` (in, paired), `"event"` (in, unpaired)   |
+| `name`      | Method or event name                                                  |
+| `payload`   | The payload                                                           |
+| `reqId`     | On `response`: the `id` of the originating `send`                     |
+| `ok`        | On `response`: whether the promise resolved or rejected               |
 
 A response carrying `error_type` is a `response` with `ok: false`, not a separate kind.
 

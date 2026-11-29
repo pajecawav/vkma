@@ -54,7 +54,7 @@ The rejection is an `Error` named `AbortError`. An already-aborted signal reject
 
 ## The late response
 
-`timeout` and `abort` fire even for unpaired calls (e.g. [`inject: false`](/en/bridge/instances/) without a caller `request_id`). After the rejection the pending slot is free: when the answer does arrive, the promise has already settled, so it is delivered as an ordinary event, to `subscribe` and to the tap with `kind: "event"`. No double rejection.
+`timeout` and `abort` fire for any call. After the rejection the pending slot is free: when the answer does arrive, the promise has already settled, so it is delivered as an ordinary event, to `subscribe` and to the tap with `kind: "event"`. No double rejection.
 
 ## Retries
 
