@@ -50,11 +50,20 @@ code-blocks plugin). Both scripts are the functions of `src/lib/state.ts`
 stringified, so they must stay self-contained: globals only, no imports.
 `tests/parity.test.ts` pins the scripts in place.
 
-The frame follows the same rule. `.island-nav` and `.toc` stick below the
-header; their natural place is where they stick (`margin-top` in `shell.css` is
-`top` minus the header's 57px). A sticky box can only move inside its row, and
-the row is short while the article streams in — without the margin the tree is
-drawn 31px higher than where it ends up. `html { overflow-y: scroll;
+The frame follows the same rule. `.toc` sticks below the header with its
+natural place where it sticks (`margin-top` in `shell.css` is `top` minus the
+header's 57px): a sticky box can only move inside its row, and the row is short
+while the article streams in. `.island-nav` is a scroller hung from the
+header's hairline (`top: 57px`, `max-height: calc(100vh - 57px)`,
+`overflow-y: auto`): groups a reader opened stay open across pages, and a tree
+taller than the window scrolls inside the column, with the wheel passing on to
+the page past either end. The 31px the box used to keep below the header and
+its 48px of air are the scroller's top padding, so the first row has not moved,
+and the script behind the markup scrolls the current page into view at the
+first paint. The list is `--nav-w` wide inside a box that reaches 16px into
+the gap before the article: a scrollbar takes the gap, never the rows. The
+page's bottom air sits on `.main`, so the grid row reaches the end of the page
+and the sticky columns do not drift there. `html { overflow-y: scroll;
 scrollbar-gutter: stable }` keeps the scrollbar's room from the first frame, so
 the centred island does not slide when the page grows past the viewport, and
 the modal scroll lock must not pad it a second time where the gutter is

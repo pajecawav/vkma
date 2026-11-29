@@ -123,11 +123,12 @@ describe("first paint", () => {
 	it("the sticky columns start where they stick", () => {
 		// a sticky box may only move inside its row, and the row is short
 		// while the article streams in: without the margin the tree is drawn
-		// higher than where it ends up
+		// higher than where it ends up. The navigation hangs from the header's
+		// hairline (it is a scroller), so there is no margin to keep
 		const css = readFileSync(new URL("../src/styles/shell.css", import.meta.url), "utf8");
 		const header = 57; // .top-in's 56px and the header's hairline
 		for (const [selector, top] of [
-			[".island-nav", 88],
+			[".island-nav", 57],
 			[".toc", 80],
 		] as const) {
 			const block = css.slice(css.indexOf(`${selector} {`));

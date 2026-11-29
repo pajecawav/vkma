@@ -29,6 +29,11 @@
 		padding: 0;
 	}
 
+	/* the screen's bottom air stays on the screen */
+	.main {
+		padding-bottom: 0;
+	}
+
 	.doc {
 		padding-top: 0;
 	}

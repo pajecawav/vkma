@@ -78,7 +78,11 @@ is to get out of the way of the answer.
   the way Nitro marks it, on the start page and inside a group alike. What a
   reader opens or folds follows them across the pages of the tab. The current
   page's group is open on arrival; groups a reader opened stay open for the
-  tab, in the island and in the drawer alike.
+  tab, in the island and in the drawer alike. The column is no taller than the
+  window under the header: a tree that outgrows it scrolls inside the column,
+  the wheel passes on to the page past either end, and the current page is in
+  view from the first paint. A scrollbar takes the gap before the article,
+  never the rows.
 - **Contents** — `На этой странице` as a quiet rail: every entry hangs on a
   shared 1px vertical rule; the entry in view turns to ink and its segment to
   accent. The edit link sits under the list. Under 1340px it folds into a
