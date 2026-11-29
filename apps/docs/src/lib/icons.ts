@@ -30,9 +30,6 @@ export const icons = {
 		inner: '<rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/>',
 	},
 	check: { inner: '<path d="m5 12.5 4.5 4.5L19 7.5"/>' },
-	pencil: {
-		inner: '<path d="M4.5 19.5h3.6L18.4 9.2a2.3 2.3 0 0 0-3.3-3.3L4.5 16.3v3.2Z"/><path d="m13.6 7.4 3 3"/>',
-	},
 	menu: { inner: '<path d="M4 7h16M4 12h16M4 17h16"/>' },
 	close: { inner: '<path d="M6 6l12 12M18 6 6 18"/>' },
 	arrowLeft: { inner: '<path d="M19 12H5"/><path d="m11.5 18.5-6.5-6.5 6.5-6.5"/>' },

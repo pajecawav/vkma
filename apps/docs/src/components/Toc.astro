@@ -1,15 +1,13 @@
 ---
 import type { MarkdownHeading } from "astro";
-import Icon from "./Icon.astro";
 import { t, type Locale } from "../lib/i18n";
 
 interface Props {
 	headings: MarkdownHeading[];
 	locale: Locale;
-	editUrl: string;
 }
 
-const { headings, locale, editUrl } = Astro.props;
+const { headings, locale } = Astro.props;
 const s = t(locale);
 // h2 and h3 make the contents; deeper headings would only add noise
 const items = headings.filter(heading => heading.depth === 2 || heading.depth === 3);
@@ -33,12 +31,6 @@ const items = headings.filter(heading => heading.depth === 2 || heading.depth ==
 					</li>
 				))}
 			</ul>
-			<div class="toc-foot">
-				<a class="edit" href={editUrl} target="_blank" rel="noopener noreferrer">
-					<Icon name="pencil" />
-					<span>{s.edit}</span>
-				</a>
-			</div>
 		</aside>
 	)
 }

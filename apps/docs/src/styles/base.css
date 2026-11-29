@@ -900,22 +900,6 @@ html[data-theme="dark"] .shiki span {
 	font-weight: 500;
 	border-left-color: var(--accent);
 }
-.toc-foot {
-	margin-top: 18px;
-	padding-top: 16px;
-}
-.edit {
-	display: inline-flex;
-	align-items: center;
-	gap: 6px;
-	font-size: 13px;
-	color: var(--ink-3);
-	text-decoration: none;
-	transition: color 0.12s;
-}
-.edit:hover {
-	color: var(--ink);
-}
 
 .toc-m {
 	display: none;

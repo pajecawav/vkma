@@ -60,9 +60,6 @@ export const navLabel = (entry: Doc): string => entry.data.sidebar.label || entr
 
 export const entryPath = (entry: Doc): string => pathOf(entry.id);
 
-export const editUrl = (entry: Doc): string =>
-	`https://github.com/pajecawav/vkma/edit/master/apps/docs/${entry.filePath}`;
-
 export interface QuickLink {
 	href: string;
 	title: string;

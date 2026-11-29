@@ -85,8 +85,7 @@ is to get out of the way of the answer.
   never the rows.
 - **Contents** — `На этой странице` as a quiet rail: every entry hangs on a
   shared 1px vertical rule; the entry in view turns to ink and its segment to
-  accent. The edit link sits under the list. Under 1340px it folds into a
-  `<details>` under the article head.
+  accent. Under 1340px it folds into a `<details>` under the article head.
 - **Article head** — the h1, the description as a lede, a hairline. On the start
   page the h1 is 44px and the lede is omitted (the opening paragraph says it).
 - **Paginator** — a hairline, then previous and next with a 12px direction label
@@ -118,5 +117,5 @@ wrapper scrolls sideways.
 ## Icons
 
 An authored set with one stroke weight (1.75), round caps, a 24-box drawn at
-16px: search, sun, moon, chevron, copy, check, pencil, menu, close, arrows,
+16px: search, sun, moon, chevron, copy, check, menu, close, arrows,
 anchor. No unicode stand-ins.

@@ -197,10 +197,4 @@ describe("code chrome", () => {
 		expect(html).toContain('<span class="code-name">vite.config.ts</span>');
 		expect(html).not.toContain("// vite.config.ts");
 	});
-
-	it("links the edit button at the source file", () => {
-		expect(page("bridge/index.html")).toContain(
-			'href="https://github.com/pajecawav/vkma/edit/master/apps/docs/src/content/docs/bridge/index.md"',
-		);
-	});
 });
