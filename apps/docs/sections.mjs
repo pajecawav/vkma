@@ -17,10 +17,10 @@ export const PACKAGES = [
 	"create-app",
 	"bridge",
 	"router",
-	"vkui-bridge",
 	"devtools",
 	"deploy",
 	"tunnel",
+	"vkui-bridge",
 	"bridge-schema",
 	"api-schema",
 ];

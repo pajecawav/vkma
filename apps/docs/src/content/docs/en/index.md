@@ -39,10 +39,10 @@ The devtools panel is already wired into the dev server: open `/__vkma/` and wat
 | [`create-app`](/en/create-app/)       | project generator: a Vite app in one command                                                                  |
 | [`bridge`](/en/bridge/)               | independent VK Bridge: `send`/`subscribe`, timeouts, an observability tap                                     |
 | [`router`](/en/router/)               | a router on TanStack Router: views, panels, modals and popouts as URLs                                        |
-| [`vkui-bridge`](/en/vkui-bridge/)     | a React provider: host theme, insets and adaptivity wired into VKUI                                           |
 | [`devtools`](/en/devtools/)           | the `/__vkma/` panel on your dev server, the browser extension and the inspector: event log, execute, clients |
 | [`deploy`](/en/deploy/)               | static hosting deploy for VK Mini Apps                                                                        |
 | [`tunnel`](/en/tunnel/)               | public HTTPS tunnels to your dev server, a stable opentunnel URL or Cloudflare Tunnel                         |
+| [`vkui-bridge`](/en/vkui-bridge/)     | a React provider: host theme, insets and adaptivity wired into VKUI                                           |
 | [`bridge-schema`](/en/bridge-schema/) | the VK Bridge event catalogue as data + TypeScript types                                                      |
 | [`api-schema`](/en/api-schema/)       | types and zod/valibot schemas for the whole VK API                                                            |
 
@@ -93,9 +93,9 @@ npx vkma-deploy
 - [create-app](/en/create-app/) — project generator: a Vite app in one command
 - [bridge](/en/bridge/) — sending events and subscribing, timeouts, the tap
 - [router](/en/router/) — URL-driven mini app navigation
-- [vkui-bridge](/en/vkui-bridge/) — a React provider: host theme, insets and adaptivity wired into VKUI
 - [devtools](/en/devtools/) — the developer panel, the browser extension and the inspector
 - [deploy](/en/deploy/) — building and publishing to VK hosting
 - [tunnel](/en/tunnel/) — public HTTPS tunnels to your dev server, a stable opentunnel URL or Cloudflare Tunnel
+- [vkui-bridge](/en/vkui-bridge/) — a React provider: host theme, insets and adaptivity wired into VKUI
 - [bridge-schema](/en/bridge-schema/) — the VK Bridge event catalogue as data + TypeScript types
 - [api-schema](/en/api-schema/) — types and zod/valibot schemas for the whole VK API

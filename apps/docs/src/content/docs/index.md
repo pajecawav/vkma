@@ -39,10 +39,10 @@ npm run dev
 | [`create-app`](/create-app/)       | генератор проекта: приложение на Vite за одну команду                                                     |
 | [`bridge`](/bridge/)               | независимый VK Bridge: `send`/`subscribe`, таймауты, журнал событий для диагностики                       |
 | [`router`](/router/)               | роутер на TanStack Router: View, панели, модальные окна и popout как URL                                  |
-| [`vkui-bridge`](/vkui-bridge/)     | React-провайдер: тема, отступы и адаптивность хоста в VKUI                                                |
-| [`devtools`](/devtools/)           | панель `/__vkma/` на твоём dev-сервере, расширение браузера и инспектор: журнал событий, execute, клиенты |
+| [`devtools`](/devtools/)           | панель `/__vkma/` на вашем dev-сервере, расширение браузера и инспектор: журнал событий, execute, клиенты |
 | [`deploy`](/deploy/)               | деплой статики в хостинг VK Mini Apps                                                                     |
 | [`tunnel`](/tunnel/)               | публичные HTTPS-туннели к dev-серверу, стабильный URL через opentunnel или Cloudflare Tunnel              |
+| [`vkui-bridge`](/vkui-bridge/)     | React-провайдер: тема, отступы и адаптивность хоста в VKUI                                                |
 | [`bridge-schema`](/bridge-schema/) | каталог событий VK Bridge как данные + типы TypeScript                                                    |
 | [`api-schema`](/api-schema/)       | типы и zod/valibot-схемы всего VK API                                                                     |
 
@@ -93,9 +93,9 @@ npx vkma-deploy
 - [create-app](/create-app/) — генератор проекта: приложение на Vite за одну команду
 - [bridge](/bridge/) — отправка событий и подписки, таймауты, журнал событий
 - [router](/router/) — навигация мини-приложения на URL
-- [vkui-bridge](/vkui-bridge/) — React-провайдер: тема, отступы и адаптивность хоста в VKUI
 - [devtools](/devtools/) — панель разработчика, расширение браузера и инспектор
 - [deploy](/deploy/) — сборка и публикация в хостинг VK
 - [tunnel](/tunnel/) — публичные HTTPS-туннели к dev-серверу, стабильный URL через opentunnel или Cloudflare Tunnel
+- [vkui-bridge](/vkui-bridge/) — React-провайдер: тема, отступы и адаптивность хоста в VKUI
 - [bridge-schema](/bridge-schema/) — каталог событий VK Bridge как данные + типы TypeScript
 - [api-schema](/api-schema/) — типы и zod/valibot-схемы всего VK API
