@@ -25,9 +25,9 @@
 
 	# Two streams. Process logs (startup, ACME, errors) go to the journal as
 	# short console lines: `journalctl -u caddy -f`. Per-request access logs
-	# go to a file, one ~280-char line each — a full entry with every header
-	# is 1.5 KB and unreadable in the journal. Caddy rotates the file itself.
-	# The site blocks below enable the access logger with a bare `log`.
+	# go to a JSON file for the machines: `goaccess --log-format=CADDY`,
+	# Netdata, jq. Caddy rotates the file itself; the site blocks below
+	# enable the access logger with a bare `log`.
 	log default {
 		output stdout
 		format console {
@@ -41,18 +41,14 @@
 			roll_size 100mb
 			roll_keep 5
 		}
+		# GoAccess reads the host from request.client_ip and the agent and the
+		# referrer from the request headers — those stay; tls and the response
+		# headers are the bulky parts nothing reads.
 		format filter {
-			wrap console {
-				time_format iso8601
-				time_local
-				level_format upper
-			}
+			wrap json
 			fields {
-				request>headers delete
 				request>tls delete
-				request>client_ip delete
 				resp_headers delete
-				user_id delete
 			}
 		}
 	}
