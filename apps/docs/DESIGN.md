@@ -17,7 +17,7 @@ rounded:
     control: "6–8px"
     code: "8px"
 layout:
-    island: "216 + 24 + 720 + 56 + 232 = 1248px, centred; the header content aligns to it"
+    island: "216 + 36 + 720 + 56 + 232 = 1260px, centred; the header content aligns to it"
     header: "56px, hairline bottom, 92% page colour + blur, sticky"
     breakpoints: "1340px contents fold away; 1024px navigation moves to a drawer; 899px compact header"
 ---

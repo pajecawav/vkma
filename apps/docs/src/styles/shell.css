@@ -5,13 +5,19 @@
 
 :root {
 	--nav-w: 216px;
-	--gap-nav: 24px;
+	/* the air between the navigation and the article. The navigation's
+	   scrollbar lives in it: its box reaches 16px into the gap, so the bar
+	   keeps 6px from the rows and the article keeps 20px from the bar */
+	--gap-nav: 36px;
 	--gap-toc: 56px;
 	/* the air under the header where three things begin: the article's title,
 	   the first navigation row and the contents title. One value, so the three
 	   columns cannot drift apart again (the navigation used to start 31px
 	   lower than the title) */
 	--doc-top: 48px;
+	/* the island's width, one expression for the grid and the header's content:
+	   they must not drift apart */
+	--island: calc(var(--nav-w) + var(--gap-nav) + 720px + var(--gap-toc) + 232px);
 }
 
 .top {
@@ -29,7 +35,7 @@
 	align-items: center;
 	gap: 6px;
 	height: 56px;
-	max-width: 1248px;
+	max-width: var(--island);
 	margin: 0 auto;
 	padding: 0 0 0 10px;
 }

@@ -59,16 +59,18 @@ across pages, and a tree taller than the window scrolls inside the column, with
 the wheel passing on to the page past either end; the script behind the markup
 scrolls the current page into view at the first paint. The list is `--nav-w`
 wide inside a box that reaches 16px into the gap before the article: a
-scrollbar takes the gap, never the rows. The article's title, the first
-navigation row and the contents title share `--doc-top`: the three columns
-begin on one line 48px under the header (the navigation used to start 31px
-lower, a leftover of the air it once kept below the header when stuck). The
-page's bottom air sits on `.main`, so the grid row reaches the end of the page
-and the sticky columns do not drift there. `html { overflow-y: scroll;
-scrollbar-gutter: stable }` keeps the scrollbar's room from the first frame, so
-the centred island does not slide when the page grows past the viewport, and
-the modal scroll lock must not pad it a second time where the gutter is
-supported.
+scrollbar takes the gap, never the rows, and it keeps 6px from the rows while
+the article keeps 20px from it (hence the 36px gap). The header's content is
+as wide as the island through the same expression (`--island`). The
+article's title, the first navigation row and the contents title share
+`--doc-top`: the three columns begin on one line 48px under the header (the
+navigation used to start 31px lower, a leftover of the air it once kept below
+the header when stuck). The page's bottom air sits on `.main`, so the grid row
+reaches the end of the page and the sticky columns do not drift there.
+`html { overflow-y: scroll; scrollbar-gutter: stable }` keeps the scrollbar's
+room from the first frame, so the centred island does not slide when the page
+grows past the viewport, and the modal scroll lock must not pad it a second
+time where the gutter is supported.
 
 ## Code blocks
 
