@@ -1,8 +1,9 @@
 /**
  * Deployment-shaped constants of the inspect transport. The signaling
- * host is a constant so a future self-hosted broker (same origin as the
- * app) is a one-line switch. Until then the public PeerJS cloud brokers
- * offers, and the data itself never leaves the DTLS DataChannel.
+ * broker is our own, on the vkma.dev VPS (deploy/peerjs/compose.yml behind
+ * the Caddyfile). The public PeerJS cloud sat here before: it sits behind
+ * Cloudflare, blocked in Russia. The broker only pairs the two sides; the
+ * data itself never leaves the DTLS DataChannel.
  *
  * ICE policy is deliberate and load-bearing: STUN-only, and TURN is not
  * in the config at any value. Relay servers are architecturally absent,
@@ -11,12 +12,26 @@
  */
 import type { PeerOptions } from "peerjs";
 
+/**
+ * Google's public STUN, alone: the one entry the inspector shipped with.
+ * Adding more is safe (a STUN server sees only the public IP of both
+ * sides at dial time and cannot alter the connection: candidates are
+ * checked pairwise with secrets it never sees), but pick them from inside
+ * the target network. Reachability is per network, a dev machine proves
+ * nothing about Russia (Twilio's answered there in 44 ms and is
+ * unreachable from Russia), and STUN hosts do not answer ICMP ping. Then
+ * libwebrtc asks every distinct address in parallel and drops duplicates
+ * (`stun1..4.l.google.com` are stun's own address), so one entry per
+ * operator. config.test.ts pins the shape.
+ */
 export const ICE_SERVERS: NonNullable<PeerOptions["config"]>["iceServers"] = [
 	{ urls: "stun:stun.l.google.com:19302" },
 ];
 
+/** The broker runs the defaults this leaves out: path "/" and key
+ * "peerjs" on both sides of the wire. */
 export const SIGNALING: Pick<PeerOptions, "host" | "secure" | "port"> = {
-	host: "0.peerjs.com",
+	host: "peer.inspect.vkma.dev",
 	secure: true,
 	port: 443,
 };
@@ -30,7 +45,8 @@ export const CLAIM_WINDOW_MS = 180;
 /** How long the collector waits for `__vkmaDevtoolsBridge` before spy
  * mode is final (matches the devtools/extension collectors). */
 export const BRIDGE_WAIT_MS = 10_000;
-/** Reconnect backoff bounds for the inspector's dial loop. */
+/** Reconnect backoff bounds: the inspector's dial loop and the panel's
+ * dial-back to the broker. */
 export const RECONNECT_MIN_MS = 500;
 export const RECONNECT_MAX_MS = 10_000;
 /** Messages parked while a connection awaits gate approval. */

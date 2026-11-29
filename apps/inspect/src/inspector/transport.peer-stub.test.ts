@@ -9,8 +9,9 @@ import { InspectorTransport } from "./transport.ts";
  * fresh challenge with the panel's key before ANY credential moves,
  * no hello, no backlog, no execute acceptance otherwise. The broker
  * hands a stopped peer id to whoever registers it first (probed
- * against the public cloud: re-grant within ~300 ms, the registration
- * token proves nothing), so the signature is the only accepted proof.
+ * against our broker: a closing socket frees the id within ~30 ms, the
+ * registration token proves nothing), so the signature is the only
+ * accepted proof.
  *
  * The peerjs module is stubbed: the "answering peer" below is
  * attacker- or panel-controlled, with no signaling involved at all.

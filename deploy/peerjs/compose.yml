@@ -1,0 +1,43 @@
+# The inspect transport's signaling broker on the vkma.dev VPS (the Cloud.ru
+# VM behind deploy/Caddyfile). This is the repo's copy; on the VPS the
+# project lives in ~/apps/peerjs next to its Dockerfile and is installed by
+# hand, like the Caddyfile:
+#
+#   ssh cloudru 'mkdir -p ~/apps/peerjs'
+#   scp deploy/peerjs/compose.yml deploy/peerjs/Dockerfile cloudru:~/apps/peerjs/
+#   ssh cloudru 'cd ~/apps/peerjs && docker compose up -d --build'
+#
+# One name serves it, peer.inspect.vkma.dev (an A record at the VPS, like
+# the two sites). The broker is published on loopback alone: Caddy is the only
+# way in, TLS included (its site block in the Caddyfile). It keeps no state:
+# the registry is memory, so a restart costs new dials a re-register and live
+# DataChannels notice nothing. No STUN server lives here: ICE uses public
+# ones (apps/inspect/src/shared/config.ts).
+
+x-logging: &logging
+    driver: json-file
+    options:
+        max-size: "10m"
+        max-file: "3"
+
+services:
+    broker:
+        build: .
+        image: vkma-peerjs:1.0.2
+        # The client's defaults (path "/", key "peerjs") are the server's too, so
+        # the CLI only names the port. --proxied: Caddy sets X-Forwarded-For.
+        # concurrent_limit: the broker is public and its host ships in the panel
+        # bundle, so this caps what a stranger's own PeerJS app can take here.
+        # Peer listing (allow_discovery) stays off.
+        command: ["--port", "9000", "--concurrent_limit", "200", "--proxied"]
+        ports:
+            - "127.0.0.1:9000:9000"
+        restart: unless-stopped
+        logging: *logging
+        read_only: true
+        tmpfs:
+            - /tmp
+        security_opt:
+            - no-new-privileges:true
+        mem_limit: 256m
+        pids_limit: 64

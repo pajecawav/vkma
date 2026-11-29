@@ -49,7 +49,7 @@ The service event `VKWebAppSettings` never appears in the timeline.
 - The approval is on by default: a new page waits until you press **Allow** or **Always allow**. **Always allow** remembers the page, and after a reload it connects without a question. **Deny** disconnects a page that is already connected and revokes the remembered grant.
 - By default the id lives as long as the panel's tab is open. A fresh tab of the panel gets a new id, and the earlier snippet stops working. The Pin switch stores the id for the origin: the snippet then survives a tab restart, but a leaked id lives longer too.
 - There are no relay servers, the connection is established directly. On the same network it always works. Many pairs of mobile data and a home network work too. Symmetric NAT does not: such a pair simply fails to connect.
-- The connection is set up through the public PeerJS signaling server (`0.peerjs.com`). It sees the IP addresses of both sides, never the data. The data travels directly between the browsers.
+- The connection is set up through vkma.dev's own signaling server (`peer.inspect.vkma.dev`), and NAT traversal goes through a public STUN server. It sees the public IP address at connect time, never the data. The data travels directly between the browsers.
 
 ## Next
 

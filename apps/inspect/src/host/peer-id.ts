@@ -8,9 +8,10 @@ import { CLAIM_WINDOW_MS, PEER_ID_PREFIX, PEER_ID_RANDOM_LENGTH } from "../share
  *
  * The DEFAULT lifetime is this tab: sessionStorage only. The broker
  * hands a stopped id to whoever registers it first (verified against
- * the public cloud, re-grant lands within ~300 ms of the holder's
- * socket dying, and the registration token proves nothing), so a leaked
- * id must not outlive the session it leaked from: a fresh tab mints a
+ * our broker: a closing socket frees the id within ~30 ms, a holder
+ * that dies silently keeps it for the server's 90 s `alive_timeout`,
+ * and the registration token proves nothing), so a leaked id must not
+ * outlive the session it leaked from: a fresh tab mints a
  * fresh id, and snippets cut under a session-local id die with it.
  * Stability across tabs is an explicit opt-in, PINNING. A pinned id is
  * adopted by fresh tabs and claimed first (the living incumbent answers

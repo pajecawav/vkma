@@ -1,9 +1,11 @@
-# The VPS behind vkma.dev (apps/docs) and inspect.vkma.dev (apps/inspect).
+# The VPS behind vkma.dev (apps/docs), inspect.vkma.dev (apps/inspect) and
+# peer.inspect.vkma.dev (the inspect transport's broker, its block is below).
 #
 # Both sites are static: built locally (pnpm build) and rsynced by the gitignored
-# root deploy.sh into /srv/vkma/docs and /srv/vkma/inspect. A deploy never
-# touches this file. It is installed by hand (validated as the service user so
-# the log file is the one Caddy itself can write):
+# root deploy.sh into /srv/vkma/docs and /srv/vkma/inspect. The third name is
+# the one service here: deploy/peerjs/compose.yml, started by hand like this
+# file. A deploy never touches this file. It is installed by hand (validated as
+# the service user so the log file is the one Caddy itself can write):
 #
 #   scp deploy/Caddyfile <host>:/tmp/Caddyfile
 #   ssh <host> 'sudo install -d -o caddy -g caddy -m 755 /var/log/caddy \
@@ -163,6 +165,15 @@ inspect.vkma.dev {
 	# /inspector.js is a real file and is served as-is.
 	try_files {path} /index.html
 	file_server
+}
+
+# The inspect transport's signaling broker (apps/inspect): a WebSocket and a
+# two-route JSON API, no static files. Its container publishes it on loopback
+# alone (deploy/peerjs/compose.yml), so this block is the only way in;
+# reverse_proxy hands over the HTTP upgrade by itself.
+peer.inspect.vkma.dev {
+	log
+	reverse_proxy 127.0.0.1:9000
 }
 
 www.vkma.dev {

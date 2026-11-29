@@ -41,7 +41,7 @@ Requests pair with responses by the wire `request_id` (vk-bridge injects it befo
 - **The peer id is the capability.** Anyone holding it can connect as an inspector and read traffic including launch params (`sign`, `access_token` are blurred in the UI but live on the wire). Keep the snippet out of public repos, or hit **Rotate**.
 - **The approve gate is on by default**: new pages park until allowed. "Always allow" remembers the page's client id (it survives reloads); turning the gate off lets everyone in immediately.
 - **No TURN, ever.** The ICE config is STUN-only. Relay servers are architecturally absent, and a pair that cannot connect directly fails honestly. Same Wi-Fi always works; many LTE↔broadband pairs do; symmetric NAT does not.
-- Signaling rides the public PeerJS cloud (`0.peerjs.com`): it brokers offers and sees candidate IPs (metadata), while the data itself is DTLS peer-to-peer. A self-hosted broker is a one-line switch in `src/shared/config.ts`.
+- Signaling rides our own broker (`peer.inspect.vkma.dev`: `deploy/peerjs/compose.yml` on the VPS, published on loopback behind the Caddyfile): it pairs the two sides and sees candidate IPs (metadata), while the data itself is DTLS peer-to-peer. The public PeerJS cloud sat here before; it sits behind Cloudflare, blocked in Russia. STUN stays what it was, Google's public server alone (`ICE_SERVERS` in that file); widening it is a per-network call, see the comment there.
 
 ## Commands
 
@@ -54,7 +54,7 @@ pnpm gen:favicon  # public/ icons from the shared logo glyph (commit the result)
 pnpm og           # public/og.png from scripts/og.html (commit the result)
 ```
 
-The second production host is the VPS behind the repo's `deploy/Caddyfile`: the gitignored root `deploy.sh` rsyncs `dist/` there, and `public/_headers` and the Caddyfile carry the same rules — change both.
+The second production host is the VPS behind the repo's `deploy/Caddyfile`: the gitignored root `deploy.sh` rsyncs `dist/` there, and `public/_headers` and the Caddyfile carry the same rules — change both. The broker lives only on that VPS (`deploy/peerjs/compose.yml`, installed by hand like the Caddyfile); the Cloudflare host dials it too.
 
 `dist/inspector.js` must stay **one self-contained file** free of ESM-only syntax, since it runs as a plain classic `<script>` and as a console `import()` on foreign pages; `src/inspector/artifact.test.ts` guards that after a build.
 
