@@ -3,10 +3,11 @@ import { connectDevframe } from "devframe/client";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type {
 	ClientStatus,
-	DevtoolsState,
+	DevtoolsSnapshot,
 	ExecResult,
 	WireEvent,
 } from "../../../src/shared/protocol.ts";
+import { absorbEvents, type SnapshotFloor } from "./absorb.ts";
 
 export type ConnectionStatus =
 	| "connecting"
@@ -22,34 +23,6 @@ function scopeVkma(rpc: RpcClient) {
 	return rpc.scope("vkma");
 }
 type ScopedClient = ReturnType<typeof scopeVkma>;
-
-const MAX_EVENTS = 500;
-
-/**
- * Absorb timeline chunks: the reader delivers the replay buffer after the
- * first live chunks can already have arrived, so dedupe by the globally
- * unique (runId, seq) and keep chronological order. A chunk from an
- * unknown run (dev-server restart reassigned seqs) resets the state.
- * A runId-less collecting side (pre-epoch node build, e.g. a dev server
- * still holding the old plugin in memory) forms its own legacy epoch:
- * bare-seq absorb, not a drop.
- */
-function absorbEvents(prev: WireEvent[], incoming: WireEvent[]): WireEvent[] {
-	const last = incoming.at(-1);
-	if (last === undefined) {
-		return prev;
-	}
-	const runId = last.runId;
-	const merged = new Map(
-		prev
-			.filter(event => event.runId === runId)
-			.map(event => [`${event.runId}:${event.seq}`, event]),
-	);
-	for (const event of incoming) {
-		merged.set(`${event.runId}:${event.seq}`, event);
-	}
-	return [...merged.values()].toSorted((a, b) => a.seq - b.seq).slice(-MAX_EVENTS);
-}
 
 export interface VkmaConnection {
 	status: ConnectionStatus;
@@ -137,6 +110,7 @@ export function useVkma(embeddedClientId?: string): VkmaConnection {
 			// irrelevant; startReader is idempotent and re-invoked by the
 			// status listener when the panel completes the OTP flow).
 			let readerStarted = false;
+			let floor: SnapshotFloor = { runId: "", seq: 0 };
 			const call = scoped.rpc.call as (name: string, ...args: unknown[]) => Promise<unknown>;
 			const startReader = async () => {
 				if (readerStarted || disposed) {
@@ -146,18 +120,28 @@ export function useVkma(embeddedClientId?: string): VkmaConnection {
 				// State first: the timeline channel id is run-scoped (the
 				// devframe instance survives dev-server restarts, its replay
 				// window must never mix store epochs), so the reader needs
-				// `runId` before subscribing. Chunks written between the
-				// snapshot and the subscribe land in the replay window, and the
-				// (runId, seq) dedupe absorbs the overlap.
-				const state = (await call("state")) as DevtoolsState;
+				// `runId` before subscribing. The snapshot is the ring, the
+				// single source of truth, and it lands in the state as is;
+				// chunks written between the snapshot and the subscribe arrive
+				// through the replay window, and the (runId, seq) dedupe absorbs
+				// the overlap. That window remembers what the ring purged since
+				// (a reload's session reset), so its replay is floored at the
+				// snapshot's high-water mark: what the ring dropped stays dead.
+				// The snapshot replaces the state outright for the same reason:
+				// what a previous connection of this panel still holds and the
+				// ring no longer does, is gone too.
+				const state = (await call("state")) as DevtoolsSnapshot;
 				if (disposed) {
 					return;
 				}
+				// a pre-epoch node answers without the mark: no floor then
+				floor = { runId: state.runId, seq: state.lastSeq ?? 0 };
 				setClients(
 					embeddedClientId
 						? state.clients.filter(client => client.clientId === embeddedClientId)
 						: state.clients,
 				);
+				setEvents(state.events);
 				const streamId = embeddedClientId
 					? (
 							(await call("subscribe", {
@@ -177,7 +161,7 @@ export function useVkma(embeddedClientId?: string): VkmaConnection {
 						if (disposed) {
 							return;
 						}
-						setEvents(prev => absorbEvents(prev, [event]));
+						setEvents(prev => absorbEvents(prev, [event], floor));
 					}
 				})().catch(() => {
 					// transport dropped; the devframe client does not reconnect

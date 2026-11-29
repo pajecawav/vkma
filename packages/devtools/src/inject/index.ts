@@ -363,9 +363,11 @@ async function main(): Promise<void> {
 	bridgeGlobal = handle;
 
 	if (bridgeGlobal) {
-		// The tap replays its buffer to the first subscriber, so events the
-		// app emitted before this script executed are not lost. `vk-connect`
-		// is vk-bridge's own transport chatter, not VK semantics, so skip it.
+		// The tap replays its ring to every subscriber (the browser
+		// extension's relay may have attached first: both get the whole
+		// story), so events the app emitted before this script executed are
+		// not lost. `vk-connect` is vk-bridge's own transport chatter, not
+		// VK semantics, so skip it.
 		bridgeGlobal.tap.subscribe(event => {
 			if (event.name === "vk-connect") {
 				return;

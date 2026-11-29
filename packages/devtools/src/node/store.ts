@@ -205,6 +205,16 @@ export class DevtoolsStore {
 		return [...this.events];
 	}
 
+	/**
+	 * The last seq handed out, for a snapshot's high-water mark: events of
+	 * the ring never carry a seq above the mark taken with their snapshot,
+	 * so a replayed one that does was written after it, and a replayed one
+	 * below it that the snapshot does not hold has left the ring.
+	 */
+	public get lastSeq(): number {
+		return this.seq;
+	}
+
 	public beginExec(owner?: unknown): {
 		execId: number;
 		promise: Promise<import("../shared/protocol.ts").ExecResult>;

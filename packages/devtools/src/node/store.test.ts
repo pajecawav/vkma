@@ -35,6 +35,22 @@ test("pushEvents stamps seq and clientId for known clients only", () => {
 	expect(store.pushEvents("unknown", [event(3)])).toEqual([]);
 });
 
+test("lastSeq is the last seq handed out; purging the ring never lowers it", () => {
+	const store = new DevtoolsStore();
+	store.touchClient(client());
+	expect(store.lastSeq).toBe(0);
+
+	store.pushEvents("c1", [event(1), event(2)]);
+	store.pushEvents("unknown", [event(3)]);
+	expect(store.lastSeq).toBe(2);
+
+	// the mark outlives the events: a snapshot taken after the purge still
+	// tells replayed seq 1-2 apart from what comes next
+	store.purgeEvents("c1");
+	expect(store.snapshotEvents()).toEqual([]);
+	expect(store.lastSeq).toBe(2);
+});
+
 test("a new session for a known client purges its previous history", () => {
 	const store = new DevtoolsStore();
 	store.touchClient(client({ sessionId: "s1" }));

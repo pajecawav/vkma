@@ -101,7 +101,7 @@ async function main(): Promise<void> {
 	const clientId = mintId("x");
 	const sessionId = mintId("s");
 
-	// The spy-mode bridge instance: its own tap (replay-buffered until we
+	// The spy-mode bridge instance: its own tap (its ring replays to us on
 	// subscribe), request ids namespaced so the host sniffer can tell the
 	// collector's sends from the app's.
 	const bridge = createVKBridge("vkma-devtools-extension", {

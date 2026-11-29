@@ -3,6 +3,7 @@ import { defineDevframe } from "devframe";
 import {
 	VKMA_RPC,
 	type ClientInfo,
+	type DevtoolsSnapshot,
 	type DevtoolsState,
 	type ExecResult,
 	type WireEvent,
@@ -206,17 +207,20 @@ export const vkmaDevframe = defineDevframe({
 		ctx.rpc.register({
 			name: VKMA_RPC.state,
 			type: "query",
-			handler: (): DevtoolsState => {
+			// `lastSeq` rides along: read in the same turn as the ring, so
+			// the panel can floor the stream's replay window against it.
+			handler: (): DevtoolsSnapshot => {
 				const events = store.snapshotEvents();
 				const clients = store.listClients();
 				const scope = embedded.scopeOf(ctx.rpc.getCurrentRpcSession()?.meta);
 				if (scope === undefined) {
-					return { runId: store.runId, events, clients };
+					return { runId: store.runId, events, clients, lastSeq: store.lastSeq };
 				}
 				return {
 					runId: store.runId,
 					events: events.filter(event => event.clientId === scope),
 					clients: clients.filter(client => client.clientId === scope),
+					lastSeq: store.lastSeq,
 				};
 			},
 		});

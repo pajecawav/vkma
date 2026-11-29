@@ -1,10 +1,16 @@
 /**
- * Pure tap machinery: a tiny fan-out hub with a bounded replay buffer,
+ * Pure tap machinery: a tiny fan-out hub with a bounded replay ring,
  * detached from vk-bridge so it is unit-testable and tree-shakeable.
  *
- * The bridge wrapper always emits into the tap. When no devtools collector
- * is attached (production), the buffer fills up once and every later emit
- * costs a dropped-head push, effectively free.
+ * The bridge wrapper always emits into the tap. The ring is the last
+ * `limit` events of the page, kept whether or not anyone listens, and
+ * EVERY subscriber replays it on attach, oldest first, then streams live.
+ * Several collectors may share one page (the dev-server inject, the
+ * browser extension's relay, the inspector) and race for the handle; a
+ * first-come buffer handed the early traffic to the winner and left the
+ * losers a log that starts mid-story (a loader's send missing, its
+ * response an orphan). With no collector attached (production) the ring
+ * fills once and every later emit costs a dropped-head push.
  */
 
 export interface BridgeTapEvent {
@@ -25,8 +31,13 @@ export interface BridgeTapEvent {
 
 export interface BridgeTap {
 	emit(event: Omit<BridgeTapEvent, "id" | "ts"> & { ts?: number }): number;
+	/**
+	 * Replays the ring to `listener` (oldest first, synchronously), then
+	 * delivers every later event. A listener that emits while its own
+	 * replay runs still sees that event, after the replay.
+	 */
 	subscribe(listener: (event: BridgeTapEvent) => void): () => void;
-	/** Events buffered before the first subscriber attached, oldest first. */
+	/** The ring's current contents, oldest first. A copy; never drains. */
 	drain(): BridgeTapEvent[];
 }
 
@@ -34,8 +45,15 @@ const DEFAULT_BUFFER_LIMIT = 500;
 
 export function createTap(limit: number = DEFAULT_BUFFER_LIMIT): BridgeTap {
 	let nextId = 0;
-	let buffer: BridgeTapEvent[] | undefined = [];
+	const ring: BridgeTapEvent[] = [];
 	const listeners = new Set<(event: BridgeTapEvent) => void>();
+
+	function push(event: BridgeTapEvent): void {
+		if (ring.length >= limit) {
+			ring.shift();
+		}
+		ring.push(event);
+	}
 
 	return {
 		emit(partial) {
@@ -44,34 +62,43 @@ export function createTap(limit: number = DEFAULT_BUFFER_LIMIT): BridgeTap {
 				id: ++nextId,
 				ts: partial.ts ?? Date.now(),
 			};
-			if (listeners.size === 0) {
-				// No collector yet (production or devtools not loaded): keep a
-				// bounded replay so a late-attaching collector still sees recent
-				// history, then stop growing work at the cap.
-				if (buffer && buffer.length >= limit) {
-					buffer.shift();
-				}
-				buffer?.push(event);
-				return event.id;
-			}
+			push(event);
 			for (const listener of listeners) {
 				listener(event);
 			}
 			return event.id;
 		},
 		subscribe(listener) {
-			listeners.add(listener);
-			const replay = buffer ?? [];
-			buffer = undefined;
+			// Live events must not overtake the replay or get lost in it, so
+			// the listener joins the fan-out behind a gate: whatever arrives
+			// during the replay is held and released once it is over.
+			let replaying = true;
+			const held: BridgeTapEvent[] = [];
+			const gated = (event: BridgeTapEvent): void => {
+				if (replaying) {
+					held.push(event);
+					return;
+				}
+				listener(event);
+			};
+			listeners.add(gated);
+			// A snapshot, not the live ring: a listener emitting from inside
+			// its own replay must not have that event read back to it here
+			// as well (it arrives through the gate below).
+			const replay = ring.slice();
 			for (const event of replay) {
 				listener(event);
 			}
+			replaying = false;
+			for (const event of held) {
+				listener(event);
+			}
 			return () => {
-				listeners.delete(listener);
+				listeners.delete(gated);
 			};
 		},
 		drain() {
-			return buffer ? [...buffer] : [];
+			return [...ring];
 		},
 	};
 }

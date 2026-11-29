@@ -47,13 +47,13 @@ Payloads are never mutated after emit. A listener always sees a snapshot taken a
 
 ## The replay buffer
 
-Until the first subscriber attaches, the tap buffers events (500 by default, dropping the head when full). The first subscriber receives the whole buffer oldest-first, then events stream live. A late subscriber loses nothing.
+The log keeps a ring of the most recent events (500 by default, dropping the head when full). Every subscriber receives the whole ring oldest-first on attach, then events stream live. A late subscriber loses nothing, whichever order the subscribers attach in: several subscribers on one page (the dev-server panel, the browser extension) all see the same history.
 
 ```ts
-const buffered = bridge.tap.drain(); // what accumulated before any subscription, oldest first
+const buffered = bridge.tap.drain(); // a copy of the ring as it is now, oldest first
 ```
 
-The buffer is one-shot: after the first subscribe the tap lives on live delivery only, and `drain()` returns an empty array.
+The ring is not released after a subscribe: `drain()` returns the recent events at any time.
 
 The default instance is visible to [devtools](/en/devtools/) with no setup: the panel connects to the log on its own.
 

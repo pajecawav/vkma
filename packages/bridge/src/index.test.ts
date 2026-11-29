@@ -125,8 +125,8 @@ describe("the default instance", () => {
 			}),
 		);
 		await expect(promise).resolves.toEqual({ id: 7 });
-		// The first tap subscription replays the buffer, so earlier sends of
-		// this file show up too. Assert on the newest event.
+		// Every tap subscription replays the ring, so earlier sends of this
+		// file show up too. Assert on the newest event.
 		expect(sent.at(-1)?.name).toBe("VKWebAppGetUserInfo");
 		expect(incoming.at(-1)).toBe("VKWebAppGetUserInfoResult");
 

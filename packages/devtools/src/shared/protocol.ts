@@ -4,7 +4,7 @@
  * devtools-extension); this module keeps the devframe-specific surface,
  * wire names and the `devframe` RPC augmentation, next to them.
  */
-import type { ClientStatus } from "@vkma.dev/protocol";
+import type { ClientStatus, DevtoolsState } from "@vkma.dev/protocol";
 
 export type {
 	BridgeDirection,
@@ -20,6 +20,17 @@ export type {
 } from "@vkma.dev/protocol";
 
 export { CLIENT_PALETTE, clientColorIndex, isLaunchParamKey } from "@vkma.dev/protocol";
+
+/**
+ * What `vkma:state` answers: the ring and the registry, plus the store's
+ * high-water mark. The timeline stream's replay window outlives the ring
+ * (a session reset purges the ring, never the window), so the panel uses
+ * `lastSeq` as the floor of this run: a replayed event at or below it
+ * that this snapshot does not hold has left the ring and stays dead.
+ */
+export interface DevtoolsSnapshot extends DevtoolsState {
+	lastSeq: number;
+}
 
 /**
  * Wire names, `vkma`-namespaced by hand on the node side (the panel and

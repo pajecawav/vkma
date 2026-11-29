@@ -69,8 +69,9 @@ void (async () => {
 
 	hello(true);
 
-	// The tap replays its buffer to the first subscriber, so app traffic
-	// emitted before this script executed is not lost.
+	// The tap replays its ring to every subscriber (the dev server's inject
+	// collector may have attached first: both get the whole story), so
+	// app traffic emitted before this script executed is not lost.
 	handle.tap.subscribe(event => {
 		post({ channel: RELAY_CHANNEL, kind: "event", event });
 	});
