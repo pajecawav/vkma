@@ -11,7 +11,7 @@ sidebar:
 ```sh
 npm install @vkma.dev/api-schema
 # или: pnpm add / yarn add / bun add
-# необязательные зависимости, только если используешь соответствующую точку входа
+# необязательные зависимости, только если используете соответствующую точку входа
 npm install zod      # для @vkma.dev/api-schema/zod
 npm install valibot  # для @vkma.dev/api-schema/valibot
 ```

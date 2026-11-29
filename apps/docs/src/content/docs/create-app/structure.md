@@ -65,7 +65,7 @@ export default defineConfig({
 - `enabled: true` — туннель поднимается вместе с dev-сервером и печатает адрес рядом со строками Vite;
 - `npm run tunnel` во втором терминале при запущенном dev-сервере, плагин остаётся выключен.
 
-Выбери одно из двух: оба способа делят профиль проекта и спорили бы за его маршрут. Подробности в разделе [tunnel](/tunnel/).
+Выберите одно из двух: оба способа делят профиль проекта и спорили бы за его маршрут. Подробности в разделе [tunnel](/tunnel/).
 
 ## vkma-deploy.config.ts
 
@@ -73,7 +73,7 @@ export default defineConfig({
 import { defineDeployConfig } from "@vkma.dev/deploy";
 
 export default defineDeployConfig({
-    // Создай приложение на dev.vk.com/admin/apps-list и впиши его id.
+    // Создайте приложение на dev.vk.com/admin/apps-list и впишите его id.
     appId: 0,
     staticPath: "./dist",
     endpoints: {

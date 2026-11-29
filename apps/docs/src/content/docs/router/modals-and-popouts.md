@@ -32,7 +32,7 @@ export const meetingPanel = plansView.panel(
 
 Запись `{ component, modals }` делает вложенные модальные окна дочерними маршрутами самого модального окна. Объявление рекурсивно. Окна одной цепочки — соседние маршруты панели.
 
-Передай `routeMasks` в роутер, иначе открытие модального окна запишет его путь в адресную строку:
+Передайте `routeMasks` в роутер, иначе открытие модального окна запишет его путь в адресную строку:
 
 ```ts
 export const router = createRouter({
@@ -82,7 +82,7 @@ navigator.hideModal();
 void navigator.showGlobalModal("create", { props: { prefill: "…" } });
 ```
 
-Объяви его в `createApp({ modals: { create: CreateMeetingModal } })`. URL маскируется обратно до пути панели, поэтому глубокая ссылка `?modal=create` тоже работает. `hideModal()` на первой записи истории (модальное окно по глубокой ссылке) заменяет запись на панель.
+Объявите его в `createApp({ modals: { create: CreateMeetingModal } })`. URL маскируется обратно до пути панели, поэтому глубокая ссылка `?modal=create` тоже работает. `hideModal()` на первой записи истории (модальное окно по глубокой ссылке) заменяет запись на панель.
 
 ## Порядок открытия и закрытия
 
@@ -104,7 +104,7 @@ void navigator.showPopout("delete", { id: "m1" });
 navigator.hidePopout();
 ```
 
-Хост передаёт `onClose`. Передай его в `onClosed` VKUI-компонента:
+Хост передаёт `onClose`. Передайте его в `onClosed` VKUI-компонента:
 
 ```tsx
 export function DeleteMeetingPopout({ id, onClose }: { id?: string; onClose: () => void }) {

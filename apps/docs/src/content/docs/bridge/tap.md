@@ -59,13 +59,13 @@ const buffered = bridge.tap.drain(); // что накопилось до под�
 
 ## createTap
 
-Журнал событий, созданный через `createTap`, не зависит от моста. Собери свой с другим лимитом и передай экземпляру:
+Журнал событий, созданный через `createTap`, не зависит от моста. Соберите свой с другим лимитом и передайте экземпляру:
 
 ```ts
 import { bridgeTap, createTap, createVKBridge } from "@vkma.dev/bridge";
 
 const ownTap = createTap(100);
 const bridge = createVKBridge("1.0.0", { tap: ownTap });
-// или передавай трафик нового экземпляра в общий журнал событий:
+// или передавайте трафик нового экземпляра в общий журнал событий:
 const visible = createVKBridge("1.0.0", { tap: bridgeTap });
 ```

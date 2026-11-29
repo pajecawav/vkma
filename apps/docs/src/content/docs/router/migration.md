@@ -117,7 +117,7 @@ navigator.showPopout("confirm", { itemId: 42 });
 navigator.hidePopout();
 ```
 
-Компонент popout получает `onClose` от хоста. Передай его в `onClosed` своего VKUI-компонента.
+Компонент popout получает `onClose` от хоста. Передайте его в `onClosed` своего VKUI-компонента.
 
 ## Хуки
 

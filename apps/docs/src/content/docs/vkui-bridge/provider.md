@@ -19,7 +19,7 @@ sidebar:
 Внутри провайдер рендерит:
 
 ```tsx
-<ConfigProvider /* значения из моста + твои перекрытия */>
+<ConfigProvider /* значения из моста + ваши перекрытия */>
     <AdaptivityProvider /* transformVKBridgeAdaptivity(useBridgeAdaptivity()) */>
         <AppRoot mode="full" safeAreaInsets={insets}>
             {children}
@@ -59,5 +59,5 @@ sidebar:
 ## Границы
 
 - `platform` вычисляется только для `desktop_web`; на остальных платформах остаётся `undefined`, и VKUI берёт платформу из собственных эвристик.
-- `useBridgeAppearance` вне мини-приложения возвращает `undefined` (см. [хуки](/vkui-bridge/hooks/)). В обычном браузере тему определяет VKUI, если ты не передал `colorScheme` явно.
+- `useBridgeAppearance` вне мини-приложения возвращает `undefined` (см. [хуки](/vkui-bridge/hooks/)). В обычном браузере тему определяет VKUI, если вы не передали `colorScheme` явно.
 - Вне мини-приложения запрос конфига при старте завершается ошибкой: она попадает в консоль, но не затрагивает приложение.

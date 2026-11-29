@@ -6,7 +6,7 @@ sidebar:
     label: "CLI"
 ---
 
-Команда — `vkma-deploy`; без установки запускай `npx @vkma.dev/deploy` (или `pnpm dlx` / `yarn dlx` / `bunx`).
+Команда — `vkma-deploy`; без установки запускайте `npx @vkma.dev/deploy` (или `pnpm dlx` / `yarn dlx` / `bunx`).
 
 ## Команды
 

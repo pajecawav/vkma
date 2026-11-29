@@ -13,7 +13,7 @@ npm install -D @vkma.dev/devtools @vkma.dev/bridge devframe
 # или: pnpm add -D / yarn add -D / bun add -D
 ```
 
-Необязательная зависимость — `@rsbuild/core` >= 1.0. Подключи плагин в `rsbuild.config.ts`:
+Необязательная зависимость — `@rsbuild/core` >= 1.0. Подключите плагин в `rsbuild.config.ts`:
 
 ```ts
 import { defineConfig } from "@rsbuild/core";

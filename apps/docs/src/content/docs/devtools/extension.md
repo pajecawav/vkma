@@ -45,17 +45,17 @@ pnpm --filter @vkma.dev/devtools-extension build:chrome
 
 ### Chrome
 
-Открой `chrome://extensions`, включи «Режим разработчика», нажми «Загрузить распакованное расширение» и выбери каталог `apps/devtools-extension/dist`. Нужен Chrome 142 или новее.
+Откройте `chrome://extensions`, включите «Режим разработчика», нажмите «Загрузить распакованное расширение» и выберите каталог `apps/devtools-extension/dist`. Нужен Chrome 142 или новее.
 
 ### Firefox
 
-Собери версию с манифестом Firefox и загрузи её как временное дополнение:
+Соберите версию с манифестом Firefox и загрузите её как временное дополнение:
 
 ```sh
 pnpm --filter @vkma.dev/devtools-extension build:firefox
 ```
 
-Открой `about:debugging`, выбери «Этот Firefox», нажми «Загрузить временное дополнение…» и укажи `apps/devtools-extension/dist/manifest.json`. Firefox не выдаёт расширению доступ к сайтам при загрузке. После загрузки один раз разреши доступ к перечисленным сайтам на странице расширения.
+Откройте `about:debugging`, выберите «Этот Firefox», нажмите «Загрузить временное дополнение…» и укажите `apps/devtools-extension/dist/manifest.json`. Firefox не выдаёт расширению доступ к сайтам при загрузке. После загрузки один раз разрешите доступ к перечисленным сайтам на странице расширения.
 
 Готовые архивы для обоих браузеров лежат в `apps/devtools-extension/web-ext-artifacts/`.
 
