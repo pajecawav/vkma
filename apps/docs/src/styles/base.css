@@ -384,23 +384,10 @@ html[data-theme="dark"] .themebtn .moon {
 	margin-bottom: 30px;
 	border-bottom: 1px solid var(--line);
 }
-.lede {
-	margin: 15px 0 0;
-	max-width: 56ch;
-	font-size: 18px;
-	line-height: 1.52;
-	letter-spacing: -0.008em;
-	color: var(--ink-2);
-	text-wrap: pretty;
-}
 .home .doc-head h1 {
 	font-size: 44px;
 	line-height: 1.06;
 	letter-spacing: -0.034em;
-}
-.home .lede {
-	font-size: 19px;
-	max-width: 52ch;
 }
 
 .prose {

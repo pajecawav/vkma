@@ -11,7 +11,7 @@ colors:
     accent: "#0077ff — markers and fills; text #005ff8 light / #71aaff dark"
     code: "#f7f7f8 / dark: #1c1d23"
 typography:
-    text: "Inter Variable (wght + opsz, Fontsource) — UI 14, secondary 13, meta 12, body 16/1.7 at 62ch, lede 18, h1 36/600/−0.028em, h2 21/600"
+    text: "Inter Variable (wght + opsz, Fontsource) — UI 14, secondary 13, meta 12, body 16/1.7 at 62ch, h1 36/600/−0.028em, h2 21/600"
     data: "Geist Mono Variable — code 13.5/1.7, inline code .875em"
 rounded:
     control: "6–8px"
@@ -88,8 +88,10 @@ is to get out of the way of the answer.
 - **Contents** — `На этой странице` as a quiet rail: every entry hangs on a
   shared 1px vertical rule; the entry in view turns to ink and its segment to
   accent. Under 1340px it folds into a `<details>` under the article head.
-- **Article head** — the h1, the description as a lede, a hairline. On the start
-  page the h1 is 44px and the lede is omitted (the opening paragraph says it).
+- **Article head** — the h1, a hairline. The frontmatter `description` is not
+  drawn here: it is the search snippet, the link preview and the `llms.txt`
+  line, and the opening paragraph already says it. On the start page the h1 is
+  44px.
 - **Paginator** — a hairline, then previous and next with a 12px direction label
   and the page's sidebar name.
 - **Small screens** — under 1024px the navigation moves into a left drawer

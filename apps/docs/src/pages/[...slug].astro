@@ -40,7 +40,6 @@ const home = bareId(entry.id) === "index";
 			<article class:list={["doc", { home }]}>
 				<header class="doc-head">
 					<h1>{entry.data.title}</h1>
-					{entry.data.description && !home && <p class="lede">{entry.data.description}</p>}
 					{/* on narrow screens the contents fold into the head, above its rule */}
 					<TocMobile headings={headings} locale={locale} />
 				</header>
