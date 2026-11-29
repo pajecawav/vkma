@@ -3,7 +3,7 @@ title: "vkma-deploy в CI: переменные окружения и прокс
 description: "Переменные VKMA_* и MINI_APPS_*, токен из секрета, прокси."
 sidebar:
     order: 3
-    label: "Переменные окружения и CI"
+    label: "Переменные и CI"
 ---
 
 ## Переменные окружения
