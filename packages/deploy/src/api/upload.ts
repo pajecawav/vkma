@@ -48,6 +48,7 @@ function countingStream(
 	body: Uint8Array,
 	onProgress: (sent: number, total: number) => void,
 	intervalMs: number,
+	signal: AbortSignal | undefined,
 ): ReadableStream<Uint8Array> {
 	let offset = 0;
 	let sent = 0;
@@ -55,6 +56,12 @@ function countingStream(
 	let reportedSent = -1;
 	return new ReadableStream<Uint8Array>({
 		pull(controller) {
+			// Fetch can keep pulling the body after aborting the request.
+			// Stop here instead of reporting discarded bytes as uploaded.
+			if (signal?.aborted) {
+				controller.error(signal.reason);
+				return;
+			}
 			if (offset >= body.length) {
 				// The last chunk already reported completion; do not emit twice
 				// (the duplicated "100%" line was a real-world report).
@@ -113,7 +120,7 @@ export async function uploadBundle(
 						"content-length": String(body.length),
 					},
 					body: options.onProgress
-						? countingStream(body, options.onProgress, progressInterval)
+						? countingStream(body, options.onProgress, progressInterval, options.signal)
 						: (body as BodyInit),
 					signal: options.signal,
 					// Required by undici when the body is a stream.

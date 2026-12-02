@@ -74,6 +74,40 @@ describe("uploadBundle", () => {
 		).rejects.toSatisfy((error: unknown) => (error as DeployError).code === "E_HTML_RESPONSE");
 	});
 
+	it("keeps progress at the last reported value when an aborted request drains its body", async () => {
+		const controller = new AbortController();
+		const progress: number[] = [];
+		let sentAtAbort = 0;
+		await expect(
+			uploadBundle("https://upload.vk/", new Uint8Array(1024 * 1024), {
+				signal: controller.signal,
+				progressIntervalMs: 0,
+				onProgress: (sent, total) => {
+					progress.push(sent / total);
+					if (!controller.signal.aborted) {
+						sentAtAbort = sent / total;
+						controller.abort();
+					}
+				},
+				fetchImpl: async (_url, init) => {
+					// Fetch may keep consuming the request body after cancellation.
+					const body = init?.body;
+					if (!(body instanceof ReadableStream)) {
+						throw new Error("Expected a streaming upload body");
+					}
+					const reader = body.getReader();
+					while (!(await reader.read()).done) {
+						// Drain any buffered request data.
+					}
+					throw new DOMException("Aborted", "AbortError");
+				},
+			}),
+		).rejects.toSatisfy((error: unknown) => (error as DeployError).kind === "aborted");
+		expect(sentAtAbort).toBeGreaterThan(0);
+		expect(sentAtAbort).toBeLessThan(1);
+		expect(progress).toEqual([sentAtAbort]);
+	});
+
 	it("reports aborted uploads", async () => {
 		const spy = createFetchSpy(() => ({ body: {} }));
 		const controller = new AbortController();
