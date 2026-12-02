@@ -1,5 +1,15 @@
 # @vkma.dev/bridge
 
+## 0.3.0
+
+### Minor Changes
+
+- 76ca487: tap: `onSend`/`onEvent` deliver only what happens after the subscription (no more first-subscriber replay); the journal keeps the last 500 events and `tap.drain()` returns them at any time, so several observers on one page (devtools, extension) all catch up
+
+### Patch Changes
+
+- c071b6e: One window listener per tap: several copies of the module on one page (a linked package next to a dependency that inlined it) no longer report every incoming message once per copy
+
 ## 0.2.2
 
 ### Patch Changes

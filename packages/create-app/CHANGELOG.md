@@ -1,5 +1,12 @@
 # @vkma.dev/create-app
 
+## 0.3.0
+
+### Minor Changes
+
+- 814512f: Templates: ship `@vkma.dev/tunnel` — the vite plugin switched off by default, a `tunnel` script on port 5173, and a next-steps hint to enable it
+- 1483e34: CLI: `-V, --version` prints the package version
+
 ## 0.2.1
 
 ### Patch Changes

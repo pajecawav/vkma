@@ -1,5 +1,15 @@
 # @vkma.dev/inspect
 
+## 0.0.6
+
+### Patch Changes
+
+- Updated dependencies [c071b6e]
+- Updated dependencies [6475892]
+- Updated dependencies [76ca487]
+    - @vkma.dev/bridge@0.3.0
+    - @vkma.dev/devtools@0.2.4
+
 ## 0.0.5
 
 ### Patch Changes

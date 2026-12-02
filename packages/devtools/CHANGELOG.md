@@ -1,5 +1,14 @@
 # @vkma.dev/devtools
 
+## 0.2.4
+
+### Patch Changes
+
+- 6475892: Panel: a reload's purged history no longer resurfaces through the stream's replay window (reopened FAB, late tab)
+- Updated dependencies [c071b6e]
+- Updated dependencies [76ca487]
+    - @vkma.dev/bridge@0.3.0
+
 ## 0.2.3
 
 ### Patch Changes

@@ -1,5 +1,11 @@
 # @vkma.dev/deploy
 
+## 0.3.3
+
+### Patch Changes
+
+- 47bc273: `--version` and the help banner report the installed package's version: it was frozen at build time, so a published release printed the previous one
+
 ## 0.3.2
 
 ### Patch Changes

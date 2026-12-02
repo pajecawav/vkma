@@ -1,5 +1,13 @@
 # @vkma.dev/vkui-bridge
 
+## 0.1.1
+
+### Patch Changes
+
+- Updated dependencies [c071b6e]
+- Updated dependencies [76ca487]
+    - @vkma.dev/bridge@0.3.0
+
 ## 0.1.0
 
 ### Minor Changes
