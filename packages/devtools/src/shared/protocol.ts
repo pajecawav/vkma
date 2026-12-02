@@ -54,14 +54,9 @@ export const VKMA_RPC = {
 	clientExecute: "vkma:client-execute",
 	onClients: "vkma:on-clients",
 	onSessionReset: "vkma:on-session-reset",
-	/**
-	 * Agent-facing (MCP) mirrors of `state`/`execute`: same data, but every
-	 * app-provided payload sanitized to plain JSON. `mcpState` is an
-	 * agent-flagged RPC (no args → flat input); `mcpExecute` is only the
-	 * agent tool id: it registers via `ctx.agent.registerTool` with an
-	 * explicit flat inputSchema, not as an RPC.
-	 */
-	mcpState: "vkma:mcp-state",
+	/** Flat agent tools; panel RPC names and payloads stay unchanged. */
+	mcpListClients: "vkma:mcp-list-clients",
+	mcpQueryEvents: "vkma:mcp-query-events",
 	mcpExecute: "vkma:mcp-execute",
 } as const;
 

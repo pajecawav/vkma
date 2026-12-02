@@ -47,6 +47,31 @@ export class DevtoolsStore {
 	private readonly clients = new Map<string, ClientInfo>();
 	private readonly pendingExecs = new Map<number, PendingExec>();
 	private execCounter = 0;
+	private readonly retention = new Map<
+		string,
+		{ sessionId: string; startSeq: number; droppedThrough: number }
+	>();
+	private readonly listeners = new Set<() => void>();
+
+	public onChange(listener: () => void): () => void {
+		if (this.listeners.size >= 32) {
+			throw new Error("Too many store observers");
+		}
+		this.listeners.add(listener);
+		return () => {
+			this.listeners.delete(listener);
+		};
+	}
+
+	private changed(): void {
+		for (const listener of this.listeners) {
+			listener();
+		}
+	}
+
+	public retentionOf(clientId: string) {
+		return this.retention.get(clientId);
+	}
 
 	/** @returns true if the registry changed (caller broadcasts). */
 	public touchClient(info: ClientInfo): boolean {
@@ -77,6 +102,14 @@ export class DevtoolsStore {
 				return false;
 			}
 			this.clients.delete(oldestOffline.id);
+			this.retention.delete(oldestOffline.id);
+		}
+		if (existing?.sessionId !== info.sessionId) {
+			this.retention.set(info.clientId, {
+				sessionId: info.sessionId,
+				startSeq: this.seq,
+				droppedThrough: this.seq,
+			});
 		}
 		this.clients.set(info.clientId, {
 			...info,
@@ -88,6 +121,7 @@ export class DevtoolsStore {
 					? existing.connectedAt
 					: info.connectedAt,
 		});
+		this.changed();
 		return true;
 	}
 
@@ -100,6 +134,7 @@ export class DevtoolsStore {
 			this.eventsBytes -= approxBytes(event);
 			return false;
 		});
+		this.changed();
 	}
 
 	/**
@@ -161,7 +196,11 @@ export class DevtoolsStore {
 				continue;
 			}
 			this.clients.delete(id);
+			this.retention.delete(id);
 			removed.push(id);
+		}
+		if (removed.length > 0) {
+			this.changed();
 		}
 		return removed;
 	}
@@ -197,6 +236,13 @@ export class DevtoolsStore {
 				break;
 			}
 			this.eventsBytes -= approxBytes(dropped);
+			const retention = this.retention.get(dropped.clientId);
+			if (retention && dropped.seq > retention.startSeq) {
+				retention.droppedThrough = dropped.seq;
+			}
+		}
+		if (stamped.length > 0) {
+			this.changed();
 		}
 		return stamped;
 	}
