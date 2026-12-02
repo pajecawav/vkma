@@ -1,47 +1,39 @@
 ---
-title: "@vkma.dev/deploy — деплой VK Mini Apps в хостинг VK"
+title: "@vkma.dev/deploy"
 description: "Деплой VK Mini Apps в хостинг VK из CLI: init создаёт конфиг, login авторизует, deploy публикует сборку."
 sidebar:
     order: 0
     label: "Обзор"
 ---
 
-`@vkma.dev/deploy` — CLI и библиотека деплоя для хостинга [VK Mini Apps](https://vk.ru/mini-apps).
-
-```sh
-npx @vkma.dev/deploy        # или: pnpm dlx / yarn dlx / bunx
-vkma-deploy                 # деплой по конфигу в проекте
-```
-
-## Совместимость
-
-`vkma-deploy` работает с тем, что уже настроил `@vkontakte/vk-miniapps-deploy`:
-
-- если нового конфига нет, читает `vk-hosting-config.json`
-- читает переменные окружения `MINI_APPS_ACCESS_TOKEN`, `MINI_APPS_APP_ID`, `MINI_APPS_ENVIRONMENT` и `CI_URLS`, объявлять их устаревшими не планируется
-- узнаёт токен, который сохранил `@vkontakte/vk-miniapps-deploy`, так что входить заново не нужно
+`@vkma.dev/deploy` публикует сборку приложения в хостинге [VK Mini Apps](https://vk.ru/mini-apps). Пакет можно запускать из терминала или использовать как библиотеку.
 
 ## Быстрый старт
+
+Нужны Node.js 22.18 или новее и созданное мини-приложение VK.
 
 ```sh
 npm install -D @vkma.dev/deploy
 # или: pnpm add -D / yarn add -D / bun add -D
-npx vkma-deploy init          # создать vkma-deploy.config.ts (интерактивно)
-npx vkma-deploy login         # разовая авторизация в браузере
-npx vkma-deploy --dry-run     # проверить конфиг и собрать без загрузки
-npx vkma-deploy               # деплой
+npx vkma-deploy init
+npx vkma-deploy login
 ```
 
-`init` не трогает существующий конфиг (указывает на файл для правки), импортирует значения из старого `vk-hosting-config.json`, если он лежит в текущей директории (токен в новый файл не копируется никогда), и спрашивает только недостающее. В CI передавайте значения флагами: `npx vkma-deploy init --app-id 42 --endpoints mobile,web`.
+`init` спросит ID приложения и создаст `vkma-deploy.config.ts`. `login` откроет браузер для авторизации и сохранит токен локально. Не добавляйте токен в репозиторий.
+
+Соберите приложение, проверьте архив и опубликуйте его:
+
+```sh
+npm run build
+npx vkma-deploy --dry-run
+npx vkma-deploy
+```
+
+CLI публикует готовую сборку, а не собирает приложение. `--dry-run` проверяет конфиг и создаёт архив без загрузки. Перед публикацией CLI покажет план и спросит, переключать ли адреса приложения на новую версию.
 
 ## Конфигурация
 
-Поиск идёт вверх от текущей директории; на каждом уровне побеждает первый найденный файл (ближайший файл важнее, чем тип файла). Конфиги не объединяются: работает один файл.
-
-1. `vkma-deploy.config.{ts,mts,js,mjs,json}` (предпочтительно)
-2. `vk-hosting-config.json` (старый формат, snake_case, поля переносятся автоматически, об игнорируемых выводится предупреждение)
-
-TypeScript-конфиги работают без лишних зависимостей (нативный type stripping, Node >= 22.18):
+Для Vite-проекта со сборкой в `dist/`:
 
 ```ts
 // vkma-deploy.config.ts
@@ -49,27 +41,43 @@ import { defineDeployConfig } from "@vkma.dev/deploy";
 
 export default defineDeployConfig({
     appId: 42,
-    staticPath: "./build",
-    environment: "both", // "dev" | "production" | "both"
+    staticPath: "./dist",
+    endpoints: {
+        mobile: "index.html",
+        mvk: "index.html",
+        web: "index.html",
+    },
+    environment: "both",
 });
 ```
 
-JSON-конфиги получают автодополнение через `$schema`:
+Замените `42` на ID своего приложения. `endpoints` задаёт входной файл для каждой платформы. Оставьте только нужные платформы, но хотя бы одну.
 
-```jsonc
-// vkma-deploy.config.json
-{
-    "$schema": "https://unpkg.com/@vkma.dev/deploy/schema/vkma-deploy.config.schema.json",
-    "appId": 42,
-    "staticPath": "./build",
-}
+`environment: "both"` публикует сборку в dev и production. Для одного окружения укажите `"dev"` или `"production"`.
+
+Все поля, JSON-формат и порядок поиска файлов описаны в [конфигурации](/deploy/config/).
+
+## Переход с официального CLI
+
+Если вы использовали `@vkontakte/vk-miniapps-deploy`, можно начать без переноса настроек. CLI читает `vk-hosting-config.json`, переменные `MINI_APPS_*` и сохранённый токен официального пакета.
+
+Команда `init` перенесёт настройки из старого файла в текущем каталоге, но не скопирует токен. Существующий новый конфиг она не перезаписывает.
+
+## Деплой в CI
+
+Передайте токен через `VKMA_ACCESS_TOKEN` и явно задайте, какие адреса обновлять:
+
+```sh
+npx vkma-deploy --update-prod --no-update-dev
 ```
+
+Без явных настроек обновления URL неинтерактивный запуск завершится ошибкой. Пример настройки CI есть в разделе [«Переменные и CI»](/deploy/env-and-ci/).
 
 ## Дальше
 
-- [CLI](/deploy/cli/) — команды, флаги, вопросы, коды завершения.
-- [Конфигурация](/deploy/config/) — все поля конфига и старый формат.
-- [Переменные и CI](/deploy/env-and-ci/) — переменные окружения, деплой в CI, прокси.
+- [Команды и флаги CLI](/deploy/cli/)
+- [Конфигурация и старый формат](/deploy/config/)
+- [Переменные окружения, CI и прокси](/deploy/env-and-ci/)
 
 ## Ссылки
 

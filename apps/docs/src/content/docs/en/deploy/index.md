@@ -1,5 +1,5 @@
 ---
-title: "@vkma.dev/deploy — deploy VK Mini Apps to VK hosting"
+title: "@vkma.dev/deploy"
 description: "Deploy VK Mini Apps to VK hosting from a CLI: init writes the config, login authorizes, deploy publishes the build."
 sidebar:
     order: 0
@@ -8,40 +8,32 @@ sidebar:
 
 `@vkma.dev/deploy` is a deploy CLI and library for [VK Mini Apps](https://vk.ru/mini-apps) hosting.
 
-```sh
-npx @vkma.dev/deploy        # or: pnpm dlx / yarn dlx / bunx
-vkma-deploy                 # deploys using the config in your project
-```
-
-## Compatibility
-
-`vkma-deploy` works with what `@vkontakte/vk-miniapps-deploy` already set up:
-
-- reads `vk-hosting-config.json` as a fallback
-- reads the `MINI_APPS_ACCESS_TOKEN`, `MINI_APPS_APP_ID`, `MINI_APPS_ENVIRONMENT` and `CI_URLS` env vars, with no deprecation planned
-- recognizes the token `@vkontakte/vk-miniapps-deploy` stored, so there is no need to log in again
-
 ## Quick start
+
+You need Node.js 22.18 or later and an existing VK mini app.
 
 ```sh
 npm install -D @vkma.dev/deploy
 # or: pnpm add -D / yarn add -D / bun add -D
-npx vkma-deploy init          # create vkma-deploy.config.ts (interactive)
-npx vkma-deploy login         # one-time browser authorization
-npx vkma-deploy --dry-run     # validate config + bundle without uploading
-npx vkma-deploy               # deploy
+npx vkma-deploy init
+npx vkma-deploy login
 ```
 
-`init` refuses to touch an existing config (pointing you at the file to edit instead), imports values from a legacy `vk-hosting-config.json` when one sits in the current directory (the token is never copied into the new file), and prompts only for what is still missing. In CI, pass the values as flags: `npx vkma-deploy init --app-id 42 --endpoints mobile,web`.
+`init` asks for the app ID and creates `vkma-deploy.config.ts`. `login` opens a browser for authorization and stores the token locally. Do not commit the token.
+
+Build the app, check the archive and publish it:
+
+```sh
+npm run build
+npx vkma-deploy --dry-run
+npx vkma-deploy
+```
+
+The CLI publishes a finished build. It does not build the app. `--dry-run` validates the config and creates an archive without uploading it. Before publishing, the CLI shows a plan and asks whether to update the app URLs to the new version.
 
 ## Configuration
 
-Discovery walks up from the current directory; at each level the first file found wins (the closest file matters more than the file type). Config files are not merged: a single file is used.
-
-1. `vkma-deploy.config.{ts,mts,js,mjs,json}` (preferred)
-2. `vk-hosting-config.json` (legacy format, snake_case, mapped automatically with warnings for anything ignored)
-
-TypeScript configs work with zero extra dependencies (native type stripping, Node >= 22.18):
+For a Vite project that builds to `dist/`:
 
 ```ts
 // vkma-deploy.config.ts
@@ -49,27 +41,43 @@ import { defineDeployConfig } from "@vkma.dev/deploy";
 
 export default defineDeployConfig({
     appId: 42,
-    staticPath: "./build",
-    environment: "both", // "dev" | "production" | "both"
+    staticPath: "./dist",
+    endpoints: {
+        mobile: "index.html",
+        mvk: "index.html",
+        web: "index.html",
+    },
+    environment: "both",
 });
 ```
 
-JSON configs get editor autocomplete via `$schema`:
+Replace `42` with your app ID. `endpoints` sets the entry file for each platform. Keep only the platforms you need, with at least one entry.
 
-```jsonc
-// vkma-deploy.config.json
-{
-    "$schema": "https://unpkg.com/@vkma.dev/deploy/schema/vkma-deploy.config.schema.json",
-    "appId": 42,
-    "staticPath": "./build",
-}
+`environment: "both"` publishes to dev and production. Use `"dev"` or `"production"` to target one environment.
+
+See [Configuration](/en/deploy/config/) for all fields, the JSON format and config file discovery.
+
+## Moving from the official CLI
+
+If you used `@vkontakte/vk-miniapps-deploy`, you can start without migrating settings. The CLI reads `vk-hosting-config.json`, the `MINI_APPS_*` variables and the token stored by the official package.
+
+`init` imports settings from the legacy file in the current directory without copying the token. It does not overwrite an existing new-format config.
+
+## Deploying in CI
+
+Pass the token through `VKMA_ACCESS_TOKEN` and explicitly choose which URLs to update:
+
+```sh
+npx vkma-deploy --update-prod --no-update-dev
 ```
+
+A non-interactive run fails if URL update settings are missing. See [Env and CI](/en/deploy/env-and-ci/) for a CI example.
 
 ## Next
 
-- [CLI](/en/deploy/cli/) — commands, flags, prompts, exit codes.
-- [Configuration](/en/deploy/config/) — every config field and the legacy format.
-- [Env and CI](/en/deploy/env-and-ci/) — env vars, deploying in CI, proxies.
+- [CLI commands and flags](/en/deploy/cli/)
+- [Configuration and the legacy format](/en/deploy/config/)
+- [Environment variables, CI and proxies](/en/deploy/env-and-ci/)
 
 ## Links
 

@@ -193,7 +193,7 @@ describe("code chrome", () => {
 	});
 
 	it("turns a file-name comment into the block header", () => {
-		const html = page("index.html");
+		const html = page("devtools/index.html");
 		expect(html).toContain('<span class="code-name">vite.config.ts</span>');
 		expect(html).not.toContain("// vite.config.ts");
 	});

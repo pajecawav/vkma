@@ -1,5 +1,5 @@
 ---
-title: "@vkma.dev/api-schema — VK API types and schemas"
+title: "VK API types and schemas"
 description: Types and zod/valibot schemas for the whole VK API, generated from the official schema.
 sidebar:
     order: 0
@@ -18,15 +18,15 @@ npm install valibot  # for @vkma.dev/api-schema/valibot
 
 ## Usage
 
-Types and constants from the root (no validator dependency needed):
+Import types from the package root. Zod and Valibot are not required:
 
 ```ts
-import { API_VERSION, AppsApp, AppsGetCatalogParams, MessagesMessage } from "@vkma.dev/api-schema";
+import { API_VERSION, type AppsGetCatalogParams } from "@vkma.dev/api-schema";
 
 const params: AppsGetCatalogParams = { count: 10 };
 ```
 
-zod schemas from `@vkma.dev/api-schema/zod` (export names carry a `Schema` suffix):
+To validate data with Zod, use `/zod`:
 
 ```ts
 import { AppsGetCatalogParamsSchema } from "@vkma.dev/api-schema/zod";
@@ -34,23 +34,30 @@ import { AppsGetCatalogParamsSchema } from "@vkma.dev/api-schema/zod";
 AppsGetCatalogParamsSchema.parse({ count: 10 });
 ```
 
-valibot schemas from `@vkma.dev/api-schema/valibot` (same names):
+To validate with Valibot, use `/valibot` and the `parse` function:
 
 ```ts
 import { BaseObjectSchema } from "@vkma.dev/api-schema/valibot";
+import { parse } from "valibot";
 
-BaseObjectSchema.parse({ id: 1, title: "app" });
+parse(BaseObjectSchema, { id: 1, title: "app" });
 ```
 
-## How the package is organized
+## Choosing an import
 
-The zod and valibot schemas, granular imports and `MethodSchemas` are covered in [Validators](/en/api-schema/validators/). What `MethodMap` is and how type names are read is in [Types](/en/api-schema/types/). The package minor encodes the VK API version (`0.5199.x` ↔ API `5.199`), see [Versioning](/en/api-schema/versioning/).
+| Task                                  | Import                         |
+| ------------------------------------- | ------------------------------ |
+| Type request parameters and responses | `@vkma.dev/api-schema`         |
+| Validate data with Zod 4              | `@vkma.dev/api-schema/zod`     |
+| Validate data with Valibot 1          | `@vkma.dev/api-schema/valibot` |
+
+The package does not send VK API requests. Use its types and schemas with your own API client. Version `0.5199.x` describes VK API `5.199`. Pass `API_VERSION` as the `v` parameter so your requests match the types.
 
 ## Next
 
-- [Types](/en/api-schema/types/) — naming, EnumNames, API_VERSION, MethodMap
-- [Validators](/en/api-schema/validators/) — zod and valibot, granular imports
-- [Versioning](/en/api-schema/versioning/) — the minor as the VK API version, schema updates
+- [Parameter and response types](/en/api-schema/types/)
+- [Validating data with Zod and Valibot](/en/api-schema/validators/)
+- [Choosing a VK API version](/en/api-schema/versioning/)
 
 ## Links
 
