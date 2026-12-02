@@ -1,6 +1,8 @@
 import { useRouter, useRouterState } from "@tanstack/react-router";
 import { useEffect, useRef } from "react";
+import { canonicalHrefOf, currentHrefOf, historyIndexOf } from "../core/history-location.ts";
 import { looseRouteOf } from "../core/loose-route.ts";
+import { POPOUT_STATE_KEY, readPopoutState } from "../core/state-keys.ts";
 import { Modals } from "../vkui/modals.tsx";
 import { NotFound } from "../vkui/not-found.tsx";
 import { Popouts } from "../vkui/popouts.tsx";
@@ -55,7 +57,7 @@ export function owningViewIdOf(
  * first view here would show its lazy panel as a spinner that never
  * resolves, because an unmatched panel's chunk is never loaded.
  */
-export function AppRootShell({ app, inflate = true }: { app: AppHandle; inflate?: boolean }) {
+export function AppRootShell({ app, inflate }: { app: AppHandle; inflate?: boolean }) {
 	useInflate(app, inflate);
 	const views = Object.values(app.views);
 
@@ -100,7 +102,7 @@ export function useActiveStory(app: AppHandle): string | null {
  * for the router to go idle, skips warm navigations. `AppRootShell` runs
  * it automatically; custom shells (Epic/Tabbar) call the hook themselves.
  */
-export function useInflate(app: AppHandle, enabled = true): void {
+export function useInflate(app: AppHandle, enabled = app.inflate): void {
 	const router = useRouter();
 	const snapshot = useRouterState({
 		select: state => {
@@ -128,10 +130,10 @@ export function useInflate(app: AppHandle, enabled = true): void {
 			}
 			return {
 				status: state.status,
-				index:
-					(state.location.state as { __TSR_index?: number } | undefined)?.__TSR_index ??
-					0,
-				href: state.location.href,
+				index: historyIndexOf(router),
+				href: currentHrefOf(router),
+				locationState: state.location.state,
+				maskHref: state.location.maskedLocation?.href,
 				panelKey,
 				panelPath,
 				modalPaths: modalPaths.toReversed(),
@@ -145,6 +147,13 @@ export function useInflate(app: AppHandle, enabled = true): void {
 		},
 	});
 	const done = useRef(false);
+	const mounted = useRef(true);
+	useEffect(() => {
+		mounted.current = true;
+		return () => {
+			mounted.current = false;
+		};
+	}, []);
 
 	useEffect(() => {
 		if (done.current || !enabled || snapshot.status !== "idle") {
@@ -165,28 +174,82 @@ export function useInflate(app: AppHandle, enabled = true): void {
 		// outer → inner), or back skips the screens the user is logically
 		// on. Only modal targets: for a panel target the parentHref IS the
 		// current location and would replay a pointless no-op navigation
-		if (snapshot.modalPaths.length > 0 && snapshot.panelPath !== null) {
+		const targetUrl = new URL(snapshot.href, "https://vkma.local");
+		const globalModal = targetUrl.searchParams.has("modal");
+		const ancestorSearch = new URLSearchParams(targetUrl.search);
+		ancestorSearch.delete("modal");
+		const ancestorQuery = ancestorSearch.toString();
+		const ancestorSuffix = `${ancestorQuery ? `?${ancestorQuery}` : ""}${targetUrl.hash}`;
+		if ((snapshot.modalPaths.length > 0 || globalModal) && snapshot.panelPath !== null) {
 			const parentHref = interpolatePath(snapshot.panelPath, snapshot.deepestParams);
 			if (parentHref !== null && chain[chain.length - 1] !== parentHref) {
-				chain = [...chain, parentHref];
+				chain = [...chain, `${parentHref}${ancestorSuffix}`];
 			}
 		}
-		for (const modalPath of snapshot.modalPaths) {
+		for (const modalPath of snapshot.modalPaths.slice(0, -1)) {
 			const modalHref = interpolatePath(modalPath, snapshot.deepestParams);
 			if (modalHref !== null && chain[chain.length - 1] !== modalHref) {
-				chain = [...chain, modalHref];
+				chain = [...chain, `${modalHref}${ancestorSuffix}`];
 			}
+		}
+		const hasPopout = readPopoutState(snapshot.locationState) !== undefined;
+		if (hasPopout) {
+			// A restored popout needs its exact underlying screen below it,
+			// including first panels and the deepest local/global modal.
+			chain = [...chain, snapshot.href];
 		}
 		if (chain.length === 0) {
 			return;
 		}
 		const { href: targetHref } = snapshot;
-		void (async () => {
-			await router.navigate({ href: chain[0], replace: true });
-			for (let i = 1; i < chain.length; i++) {
-				await router.navigate({ href: chain[i] });
+		const targetState = Object.fromEntries(
+			Object.entries(snapshot.locationState).filter(
+				([key]) =>
+					!["key", "__TSR_key", "__TSR_index", "__tempLocation", "__tempKey"].includes(
+						key,
+					),
+			),
+		);
+		const underlyingState = { ...targetState };
+		delete underlyingState[POPOUT_STATE_KEY];
+		const targetMask = snapshot.maskHref ? { mask: { to: snapshot.maskHref } } : {};
+		let cancelled = false;
+		let expectedHref: string | undefined;
+		const unsubscribe = router.subscribe("onBeforeNavigate", event => {
+			const toHref = canonicalHrefOf(event.toLocation);
+			if (toHref !== expectedHref) {
+				cancelled = true;
 			}
-			await router.navigate({ href: targetHref });
-		})();
+		});
+		void (async () => {
+			try {
+				for (let i = 0; i < chain.length; i++) {
+					if (!mounted.current || cancelled) {
+						return;
+					}
+					expectedHref = chain[i];
+					await router.navigate({
+						href: chain[i],
+						replace: i === 0,
+						...(hasPopout && i === chain.length - 1
+							? { state: underlyingState, ...targetMask }
+							: {}),
+					});
+				}
+				if (!mounted.current || cancelled) {
+					return;
+				}
+				expectedHref = targetHref;
+				await router.navigate({
+					href: targetHref,
+					state: targetState,
+					...targetMask,
+				});
+			} finally {
+				unsubscribe();
+			}
+		})().catch(() => {
+			/* Route errors are rendered by the router. */
+		});
 	});
 }

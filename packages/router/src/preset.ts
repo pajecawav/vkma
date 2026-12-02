@@ -61,6 +61,7 @@ export {
 	createVkHistory,
 	createBridgeSync,
 	createSwipeBackManager,
+	type SwipeBackManagerOptions,
 	normalizeBridgeEvent,
 	type VkBridgeLike,
 } from "./index.ts";

@@ -1,8 +1,39 @@
 import type { AnyRoute } from "@tanstack/react-router";
-import { useRouterState } from "@tanstack/react-router";
+import {
+	CatchBoundary,
+	ErrorComponent,
+	isNotFound,
+	useRouter,
+	useRouterState,
+	type ErrorRouteComponent,
+	type ErrorComponentProps,
+} from "@tanstack/react-router";
 import { Panel, PanelHeader, PanelSpinner, View } from "@vkontakte/vkui";
-import { useEffect, useState, type ComponentType, type ReactNode } from "react";
-import { usePanelsHistory } from "../react/hooks.ts";
+import {
+	createContext,
+	createElement,
+	useContext,
+	useEffect,
+	useState,
+	useSyncExternalStore,
+	type ComponentType,
+	type ReactNode,
+} from "react";
+import { panelsHistoryOf, previousPanelIndex } from "../core/panels-stack.ts";
+import { usePanelsStack } from "../react/hooks.ts";
+import { panelSwipeStore } from "../react/panel-swipe.ts";
+
+const PanelErrorContext = createContext<ErrorRouteComponent>(ErrorComponent);
+
+function PanelErrorFallback(props: ErrorComponentProps) {
+	const Fallback = useContext(PanelErrorContext);
+	// A render-time notFound belongs to TanStack's enclosing not-found
+	// boundary, not the ordinary panel/view error fallback.
+	if (isNotFound(props.error)) {
+		throw props.error;
+	}
+	return createElement(Fallback, props);
+}
 
 export interface PanelStaticData {
 	panel: string;
@@ -49,7 +80,7 @@ export interface VkViewProps {
 	view: AnyRoute;
 	/** VKUI nav id of the View. Defaults to the story key (the defineView key). */
 	nav?: string;
-	/** Native swipe-back pop; defaults to `window.history.back()`. */
+	/** In-app panel swipe; defaults to router.history.go() to the previewed panel. */
 	onSwipeBack?: () => void;
 }
 
@@ -68,6 +99,13 @@ export interface VkViewProps {
  * the route's `pendingComponent` renders instead of the component.
  */
 export function VkView({ view, nav, onSwipeBack }: VkViewProps) {
+	const router = useRouter();
+	const swipeStore = panelSwipeStore(router);
+	const swipeEnabled = useSyncExternalStore(
+		swipeStore.subscribe,
+		swipeStore.getSnapshot,
+		swipeStore.getSnapshot,
+	);
 	useMatchSummaries();
 	const matchedRouteIds = useRouterState({
 		select: state => state.matches.map(match => match.routeId),
@@ -105,15 +143,37 @@ export function VkView({ view, nav, onSwipeBack }: VkViewProps) {
 	const activeChild =
 		view.children.find((child: AnyRoute) => child.id === activeRouteId) ?? view.children[0];
 	const activePanel = activeChild ? panelIdOf(activeChild) : "";
+	const viewActive = matchedRouteIds.includes(view.id);
+	const failures = useRouterState({
+		select: state => state.matches.filter(match => match.status === "error"),
+	});
+	const resetKey = useRouterState({
+		select: state =>
+			`${state.location.href}:${state.status}:${state.matches.map(match => match.updatedAt).join(",")}`,
+	});
 
-	const history = usePanelsHistory(activePanel);
+	const stack = usePanelsStack(viewActive ? activePanel : "");
+	const history = viewActive ? panelsHistoryOf(stack) : [];
 
 	return (
 		<View
 			nav={nav ?? storyKeyOf(view.id)}
 			activePanel={activePanel}
 			history={history}
-			onSwipeBack={onSwipeBack ?? (() => window.history.back())}
+			onSwipeBackStart={() =>
+				!viewActive || !swipeEnabled || previousPanelIndex(stack) === null
+					? "prevent"
+					: undefined
+			}
+			onSwipeBack={
+				onSwipeBack ??
+				(() => {
+					const previous = previousPanelIndex(stack);
+					if (viewActive && previous !== null) {
+						router.history.go(previous - stack.cursor);
+					}
+				})
+			}
 		>
 			{view.children.map((child: AnyRoute) => {
 				const id = panelIdOf(child);
@@ -123,7 +183,19 @@ export function VkView({ view, nav, onSwipeBack }: VkViewProps) {
 				// resolves inside the grace window, the panel keeps painting and
 				// the arriving component mounts without a spinner flash
 				const isPending = stalledRouteIds.includes(String(child.id));
-				const isNotFound = notFoundRouteIds.includes(String(child.id));
+				const isNotFoundRoute = notFoundRouteIds.includes(String(child.id));
+				const failure = failures.find(
+					match => match.routeId === child.id || match.routeId === view.id,
+				);
+				let boundary: AnyRoute | undefined = failure
+					? router.routesById[failure.routeId]
+					: child;
+				while (boundary && !boundary.options.errorComponent) {
+					boundary = boundary.parentRoute;
+				}
+				const ErrorFallback = (boundary?.options.errorComponent ||
+					router.options.defaultErrorComponent ||
+					ErrorComponent) as ErrorRouteComponent;
 				// A LOADED COMPONENT ALWAYS WINS, even while its match is still
 				// pending. The fallback may only appear when the component is
 				// genuinely absent (chunk not merged yet): replacing rendered
@@ -132,11 +204,13 @@ export function VkView({ view, nav, onSwipeBack }: VkViewProps) {
 				// are safe to render in a transient pending render; raw
 				// TanStack data hooks are not. See the AGENTS invariants.)
 				let content: ReactNode;
-				if (isNotFound) {
+				if (isNotFoundRoute) {
 					// parked on a notFound boundary up the tree. The component's
 					// data guards assume a resolvable match and would throw in a
 					// hidden panel; the shell renders the NotFound screen anyway
 					content = null;
+				} else if (failure !== undefined) {
+					content = <RouteError error={failure.error} />;
 				} else if (Component !== undefined) {
 					// A LOADED COMPONENT ALWAYS WINS, even while its match is
 					// still pending. The fallback may only appear when the
@@ -162,12 +236,32 @@ export function VkView({ view, nav, onSwipeBack }: VkViewProps) {
 				}
 				return (
 					<Panel key={id} nav={id}>
-						{content}
+						<PanelErrorContext.Provider value={ErrorFallback}>
+							<CatchBoundary
+								getResetKey={() => `${resetKey}:${failure?.updatedAt ?? ""}`}
+								errorComponent={PanelErrorFallback}
+								onCatch={(error, info) => {
+									if (isNotFound(error)) {
+										throw error;
+									}
+									(boundary?.options.onCatch ?? router.options.defaultOnCatch)?.(
+										error,
+										info,
+									);
+								}}
+							>
+								{content}
+							</CatchBoundary>
+						</PanelErrorContext.Provider>
 					</Panel>
 				);
 			})}
 		</View>
 	);
+}
+
+function RouteError({ error }: { error: unknown }): never {
+	throw error;
 }
 
 /**
