@@ -1,24 +1,28 @@
 ---
-title: "@vkma.dev/vkui-bridge — host theme and adaptivity for VKUI"
+title: "Host theme and adaptivity for VKUI"
 description: "React glue between the bridge and VKUI: host theme, insets and adaptivity in one provider."
 sidebar:
     order: 0
     label: "Overview"
 ---
 
-`@vkma.dev/vkui-bridge` is React glue between [`@vkma.dev/bridge`](/en/bridge/) and [`@vkontakte/vkui`](https://github.com/VKCOM/VKUI). The provider streams the host's theme, safe-area insets and adaptivity from bridge events into a ready `ConfigProvider` shell.
+`@vkma.dev/vkui-bridge` applies VK host settings to your VKUI interface. Wrap the app in `VKBridgeConfigProvider` to update its theme, safe-area insets and adaptivity when host settings change.
+
+## Installation
 
 ```sh
 npm install @vkma.dev/vkui-bridge
 # or: pnpm add / yarn add / bun add
-# peers: @vkma.dev/bridge ^0.2.0, @vkontakte/vkui ^8.0.0, react ^18 | ^19
 ```
+
+The package works with [`@vkma.dev/bridge`](/en/bridge/) version `^0.2.0`, VKUI 8 and React 18 or 19. The [create-app](/en/create-app/) `vkui` and `router` presets already include the provider.
 
 ## Use
 
-`main.tsx` of a VK Mini App:
+Add the provider to your app entry point:
 
 ```tsx
+// src/main.tsx
 import bridge from "@vkma.dev/bridge";
 import { VKBridgeConfigProvider } from "@vkma.dev/vkui-bridge";
 import { StrictMode } from "react";
@@ -26,7 +30,7 @@ import { createRoot } from "react-dom/client";
 import { App } from "./App";
 import "@vkontakte/vkui/dist/vkui.css";
 
-// Tell the host the app is ready: folds the host preloader, enables history.
+// Tell the host the app is ready.
 void bridge.send("VKWebAppInit");
 
 createRoot(document.getElementById("root")!).render(
@@ -38,24 +42,26 @@ createRoot(document.getElementById("root")!).render(
 );
 ```
 
-`VKBridgeConfigProvider` composes `ConfigProvider` → `AdaptivityProvider` → `AppRoot(mode="full")` with bridge-computed defaults: the theme from `VKWebAppUpdateConfig` and a `VKWebAppGetConfig` bootstrap, insets from `VKWebAppUpdateInsets`, the `"vkcom"` platform on `desktop_web`. Any prop the app passes explicitly wins over the computed value. The full prop-to-source table is in [the provider](/en/vkui-bridge/provider/), the sources' logic in [the hooks](/en/vkui-bridge/hooks/).
+The provider already includes `ConfigProvider`, `AdaptivityProvider` and `AppRoot` with `mode="full"`. You do not need to add them again to configure the app root. Keep the `VKWebAppInit` call in your app code. The provider does not send it for you.
 
-## Hooks
+## Choosing how to connect
 
-Every hook reads the default bridge instance.
+| Task                                                              | What to use                                 |
+| ----------------------------------------------------------------- | ------------------------------------------- |
+| Connect VKUI to host settings                                     | `VKBridgeConfigProvider`, as shown above    |
+| Set a custom theme or other `ConfigProvider` settings             | [Provider props](/en/vkui-bridge/provider/) |
+| Configure `AppRoot` yourself or read host settings in a component | [Hooks](/en/vkui-bridge/hooks/)             |
 
-- **`useBridgeAppearance()`** returns `ColorSchemeType | undefined`. Streams `VKWebAppUpdateConfig` and bootstraps with `VKWebAppGetConfig`. Outside a mini app it returns `undefined` — VKUI resolves the theme itself.
-- **`useBridgeInsets()`** returns `SafeAreaInsets | undefined`. Reads `VKWebAppUpdateInsets` and the insets field of the config. A `bottom` beyond 150 becomes `0` — the virtual-keyboard clamp.
-- **`useBridgeAdaptivity()`** returns `{ type, viewportWidth, viewportHeight }`. `type` is the host verdict (`adaptive`, `force_mobile`, `force_mobile_compact`, or `null`) plus the viewport at the last change.
+The provider and hooks use the default `@vkma.dev/bridge` instance. You cannot pass a separate instance through props.
 
 ## Compatibility
 
-The provider and the hooks copy the semantics of [`@vkontakte/vk-bridge-react`](https://www.npmjs.com/package/@vkontakte/vk-bridge-react) one to one.
+Theme, inset and adaptivity handling follows [`@vkontakte/vk-bridge-react`](https://www.npmjs.com/package/@vkontakte/vk-bridge-react), but uses `@vkma.dev/bridge` for data.
 
 ## Next
 
-- [Hooks](/en/vkui-bridge/hooks/) — the three hooks' signatures and limitations.
-- [Provider](/en/vkui-bridge/provider/) — `VKBridgeConfigProvider` and overrides.
+- [Provider settings](/en/vkui-bridge/provider/)
+- [Hooks and their return values](/en/vkui-bridge/hooks/)
 
 ## Links
 

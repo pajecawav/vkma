@@ -6,49 +6,38 @@ sidebar:
     label: "Presets"
 ---
 
-There are three presets. Every one builds on the same base template: React + Vite + `@vkma.dev/bridge`, the devtools plugin and deploy; a preset overlay adds dependencies and replaces some of the sources. Pick by what you need from the UI kit and navigation. The [structure](/en/create-app/structure/) of the generated app differs exactly here.
+Choose a preset by UI library and navigation requirements. All presets include React, TypeScript, Vite, the bridge, devtools, deployment settings and a tunnel that is off by default.
 
 ## base
 
 React + Vite + `@vkma.dev/bridge`, no UI kit.
 
-- `src/App.tsx` — a bridge demo: a typed `send("VKWebAppGetUserInfo")` and a subscription to host events via `bridge.subscribe` (it returns its own off function, a ready `useEffect` cleanup).
-- `src/main.tsx` sends `VKWebAppInit` (folds the host preloader) and mounts `<App />` in `StrictMode`.
-- Styling is a single `src/App.css`; no UI framework.
-
-Take it when you bring your own UI stack (Tailwind, another kit) or want the smallest possible starting point.
+Choose this if you use your own component library or write the interface yourself. Start in `src/App.tsx`, which demonstrates fetching user information and subscribing to bridge events. Styles are in `src/App.css`.
 
 ## vkui
 
 `base` + VKUI 8, `@vkontakte/icons` and `@vkma.dev/vkui-bridge`.
 
-- `src/main.tsx` imports `@vkontakte/vkui/dist/vkui.css` and wraps the app in `<VKBridgeConfigProvider>` from `@vkma.dev/vkui-bridge`: the host theme, safe-area insets and adaptivity stream in from bridge events.
-- `src/App.tsx` — the shell from the VKUI navigation guide: `SplitLayout` with a `Cell` sidebar on desktop, `Epic` + `Tabbar` on mobile. The active story lives in `useState`.
-- Three stories in `src/views/`: `ProfileView`, `FeedView`, `MoreView`.
+Choose this for a VKUI interface without URL routing. It uses sidebar navigation on desktop and tabs on phones. Navigation stays in React state and does not change the URL.
 
-Take it when you want the native VKUI look and story switching without URL routing: navigation stays in local state.
+Edit navigation in `src/App.tsx` and screens in `src/views/`. The provider for the host's theme, insets and adaptivity is already connected.
 
 ## router
 
 The default preset: `base` + `@vkma.dev/router` on TanStack Router + VKUI.
 
-- `src/app.tsx` — the app tree: `createApp` with three views, a `settings` modal and a `logout` popout; the router runs on `createVkHistory` (hash mode), `routeMasks` keep a modal from writing its own path into the URL.
-- `src/shell.tsx` — the same `Epic` + `Tabbar` shell, but the active story comes from the router (`useActiveStory`), and tabs are `createVkLink` wrappers with `replace`, so Back never walks the tab bar.
-- `src/panels/<story>/` — `defineView("feed")` hubs and panels like `feedView.panel("post/$id", {}, () => import("./post.ui"))`: lazy chunks and typed path params.
-- `src/overlays.tsx` — the global modal and popout, openable from any panel.
-- `src/main.tsx` wires history to the host: `createBridgeSync` reports the app location, `createSwipeBackManager` enables native swipe-back.
+Choose this for panel navigation, back history and links to individual screens. The template includes modal and popout examples and synchronizes navigation with the VK host.
 
-Take it for everything else: panels with a back stack, deep links, modals and popouts as URLs. When in doubt, this is the safe default.
+Routes are in `src/panels/`, shared navigation in `src/shell.tsx`, and modals and popouts in `src/overlays.tsx`. See [router](/en/router/) for API usage.
 
 ## Comparison
 
-|                              | base   | vkui                     | router                                     |
-| ---------------------------- | ------ | ------------------------ | ------------------------------------------ |
-| UI kit                       | —      | VKUI 8                   | VKUI 8                                     |
-| Navigation                   | manual | Epic/Tabbar, `useState`  | Epic/Tabbar, URL history                   |
-| URL: panels, modals, popouts | —      | —                        | yes                                        |
-| `<VKBridgeConfigProvider>`   | —      | in `main.tsx`            | in `main.tsx`                              |
-| Extra dependencies           | —      | vkui, icons, vkui-bridge | router, tanstack, vkui, icons, vkui-bridge |
+|                            | base         | vkui                    | router                   |
+| -------------------------- | ------------ | ----------------------- | ------------------------ |
+| UI kit                     | None         | VKUI 8                  | VKUI 8                   |
+| Navigation                 | manual       | Epic/Tabbar, `useState` | Epic/Tabbar, URL history |
+| Links to individual panels | No           | No                      | Yes                      |
+| `<VKBridgeConfigProvider>` | Not included | Connected               | Connected                |
 
 ## Scaffolding a preset
 
@@ -62,4 +51,4 @@ npm create @vkma.dev/app my-app -- --preset router   # also the no-flag default
 
 All invocation forms and the remaining flags are covered in the [CLI](/en/create-app/cli/).
 
-Next: the [structure of the generated app](/en/create-app/structure/).
+See [App structure](/en/create-app/structure/) for file locations and run commands.

@@ -1,145 +1,96 @@
 ---
-title: "Migrating from vk-mini-apps-router to @vkma.dev/router"
-description: "Moving an app off @vkontakte/vk-mini-apps-router: the API mapping and rules."
+title: "Migrating from vk-mini-apps-router"
+description: "Migrate routes, navigation, overlays and data hooks."
 sidebar:
     order: 5
     label: "Migration"
 ---
 
-The new router is feature-compatible with `@vkontakte/vk-mini-apps-router`, but the API differs: TanStack code-based routes, typed navigation through the registered tree, and VKUI rendered by the package's hosts. Below is the mapping, piece by piece.
+`@vkma.dev/router` is not a drop-in replacement for `@vkontakte/vk-mini-apps-router`. Migrate routes and panels first, followed by navigation, overlays and host integration.
 
-## Install and set up
+## Routes and setup
 
-```ts
-// old
-import { createHashRouter, RouterProvider } from "@vkontakte/vk-mini-apps-router";
-const router = createHashRouter(routes);
+1. Install the dependencies from the [setup guide](/en/router/).
+2. Declare views with `defineView` and panels with `view.panel`.
+3. Create an app with `createApp`, then pass its `routeTree` and `routeMasks` to TanStack's `createRouter`.
+4. Replace `RouterProvider` with the component from `@tanstack/react-router`.
+5. Connect bridge synchronization and back-gesture management.
 
-// new
-import { RouterProvider, createRouter } from "@tanstack/react-router";
-import { createApp, createVkHistory, NotFound } from "@vkma.dev/router/preset";
+Replace the flat list with `view` and `panel` fields with panels declared inside a view:
 
-const app = createApp({
-    views: {
-        main: {
-            panels: {
-                index: { path: "/", component: HomePanel },
-                list: { path: "/list", component: ListPanel },
-            },
-        },
-    },
-});
+```tsx
+import { defineView } from "@vkma.dev/router/preset";
+import { HomePanel, ItemPanel } from "./screens";
 
-const router = createRouter({
-    routeTree: app.routeTree,
-    history: createVkHistory(),
-    defaultNotFoundComponent: NotFound,
-});
+export const mainView = defineView("main");
+export const homePanel = mainView.panel("index", { component: HomePanel });
+export const itemPanel = mainView.panel("item/$id", { component: ItemPanel });
 ```
 
-`createVkHistory()` replaces all three old factories:
+Use `$id` rather than `:id` for path parameters. Panel paths must be unique across the app. Declaration order determines VKUI animation direction.
+
+| Old factory             | New `createRouter` setup                                   |
+| ----------------------- | ---------------------------------------------------------- |
+| `createHashRouter`      | `history: createVkHistory().history`                       |
+| `createHashParamRouter` | `history: createVkHistory({ mode: "hash-param" }).history` |
+| `createBrowserRouter`   | Omit `history`                                             |
+
+Both hash modes read links written in the other hash format. For browser history, configure your server to return the app for nested paths.
+
+## Navigation and links
+
+In components, use `useNavigator()` from `@vkma.dev/router/preset`. Pass a declared panel instead of an object containing a panel name:
 
 ```ts
-createVkHistory(); // = old createHashRouter (#/path, default)
-createVkHistory({ mode: "hash-param" }); // = old createHashParamRouter (#?path=…)
-// old createBrowserRouter = TanStack's default history (omit `history`)
-```
-
-Both hash modes resolve deep links written by the other, so old links keep working.
-
-The inline `views: Record<string, ViewOptions>` form above is for small apps: it yields the typed `app.panels` map. Real apps should prefer `defineView` hubs, see [views and panels](/en/router/views-and-panels/).
-
-## Route config and builder functions
-
-```ts
-// old: flat objects with view/panel metadata
-const routes = [{ path: "/", panel: "home", view: "main" }, /* … */];
-
-// new: the tree IS the config; panel order = the navigation flow
-// (the panel order sets the VKUI animation direction)
-createApp({
-    views: {
-        main: {
-            panels: {
-                index: { component: HomePanel },          // path "/"
-                list: { path: "/list", component: ListPanel },
-                item: { path: "/item/$id", component: Item, lazy: routeId => import(/* … */) },
-            },
-        },
-    },
-});
-```
-
-Raw TanStack options (`loader`, `beforeLoad`, `validateSearch`, …) pass through on every node.
-
-## Navigation
-
-```ts
-// old
-const routeNavigator = useRouteNavigator();
-routeNavigator.push({ panel: "persik", params: { id } });
-routeNavigator.back();
-
-// new (TanStack-typed via the registered tree)
 const navigator = useNavigator();
-navigator.push({ to: "/item/$id", params: { id } });
-navigator.back(); // also backToFirst(), replace()
+void navigator.push(itemPanel, { id: "1" });
+navigator.back();
 ```
 
-## Modals
+Use `replace` to replace the current entry. Use `backToFirst` to return to the start of history.
+
+Replace `RouterLink` with `createVkLink(Component)` and pass `page={itemPanel}` with its parameters. See the [panel guide](/en/router/views-and-panels/) for an example.
+
+String paths and TanStack `Link` remain available, but in a `createApp` tree they do not check parameters in the same way as declared panel references.
+
+## Modals and popouts
+
+Declare panel modals in `modals` and global modals with `defineGlobalModal`. The modal component must use `ModalPageSurface` or `ModalCardSurface`.
 
 ```ts
-// old: modal ids in the config, showModal writes history.state
-createModal("persik_modal", "/persik_modal");
-routeNavigator.showModal("persik_modal");
-routeNavigator.hideModal();
-
-// new: modals are child routes of their panel; chains are sibling routes.
-// Navigation to a modal replaces the entry when another modal is open;
-// the host closes the old sheet before opening the new one.
-createPanel("/item/$id", { component: Item, modals: { details: DetailsModal } });
-navigator.showModal({ to: "/item/$id/details", params: { id } });
+void navigator.showModal(itemPanel.modals.details, { params: { id: "1" } });
 navigator.hideModal();
 ```
 
-Deep links into modal paths work; `?modal=<id>` global modals open from any panel via `navigator.showGlobalModal(id)` (the URL is masked back to the panel path). Details in [modals and popouts](/en/router/modals-and-popouts/).
+This example assumes `itemPanel` declares a `details` modal. Pass `app.routeMasks` to `createRouter` to keep the panel's address in the browser when opening a modal.
 
-## Popouts
+Popouts are no longer passed to the navigator as React elements. Register the component in the panel's or app's `popouts` and pass serializable data only:
 
 ```ts
-// old: React elements through the navigator
-routeNavigator.showPopout(<Alert onClose={() => routeNavigator.hidePopout()} />);
-
-// new: id + serializable props in history.state, components in a registry
-// (back closes the popout, props are restored on back/forward)
-createApp({ popouts: { confirm: ConfirmAlert } });
-navigator.showPopout("confirm", { itemId: 42 });
+navigator.showPopout(itemPanel.popouts.confirm, { itemId: "1" });
 navigator.hidePopout();
 ```
 
-The popout component receives `onClose` from the host. Wire it to your VKUI component's `onClosed`.
+The component receives `onClose` from the router. For VKUI 8's `Alert`, pass it as `onClosed` to remove the dialog after its animation. See [modals and popouts](/en/router/modals-and-popouts/) for full declarations and examples.
 
 ## Hooks
 
-| Old                                            | New                                                                                                                                          |
-| ---------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
-| `useParams({ panel: id })`                     | `usePanelParams(panelHandle.routeId)` (freeze-safe during back animations)                                                                   |
-| `useSearchParams`                              | `usePanelSearch` / TanStack `useSearch` + `validateSearch`                                                                                   |
-| `useMetaParams`                                | `location.state` (`useRouterState`)                                                                                                          |
-| `useActiveVkuiLocation` / `useGetPanelForView` | not needed — `VkView` drives VKUI directly; position via VKUI `useNavId`                                                                     |
-| `useFirstPageCheck`                            | `!router.history.canGoBack()`                                                                                                                |
-| `useHistoryManager`                            | an internal function; tell us if you need it                                                                                                 |
-| `useBlocker` / `routeNavigator.block`          | `navigator.block(onLeave)` — the callback gets `{ currentLocation, nextLocation, action }` (back/forward/go = POP); or TanStack `useBlocker` |
-| `useEnableSwipeBack`                           | `useEnableSwipeBack(enabled, panelRef)` — per-panel override; hard opt-out `createSwipeBackManager({ enabled: false })`                      |
-| `RouterLink`                                   | TanStack `Link` (import from `@tanstack/react-router`)                                                                                       |
+| Old API                                        | Replacement                                                                 |
+| ---------------------------------------------- | --------------------------------------------------------------------------- |
+| `useParams({ panel: id })`                     | `usePanelParams(panelHandle)`                                               |
+| `useSearchParams`                              | `usePanelSearch(panelHandle)` and `validateSearch` in the panel declaration |
+| `useMetaParams`                                | `location.state` through `useRouterState`                                   |
+| `useActiveVkuiLocation` / `useGetPanelForView` | Render with `VkView`; get the active view with `useActiveStory(app)`        |
+| `useFirstPageCheck`                            | `!router.history.canGoBack()`                                               |
+| `useBlocker` / `routeNavigator.block`          | `navigator.block(callback)` or TanStack `useBlocker`                        |
+| `useEnableSwipeBack`                           | `useEnableSwipeBack(enabled, panelHandle)`                                  |
 
-## Deep links and inflate
+Use the package's data hooks inside panels rather than the corresponding TanStack hooks directly. They retain the departing panel's data during back animations.
 
-A deep link restores the exact screen, including modals. On a cold start onto a non-first panel, the panel flow before it is replayed automatically (the replacement for the old `hierarchy` + `inflate` search param). Disable it with `createApp({ inflate: false })`.
+## Deep links and the app shell
 
-## Not carried over
+The default `AppRootShell` restores preceding panel history when a deep link opens. Pass `inflate: false` to `createApp` to disable this. In a custom shell, `useInflate` performs this work.
 
-- `Root`/`Epic` multi-story routing: render `VkView` per story inside your own `Epic` (the builders already work per view).
-- `interval`/`throttled` RouterProvider props: unnecessary, since panels stay mounted during transitions in the static-children model.
+For an app with several tabs, compose your own `Epic` with a `VkView` for each view. See the [panel guide](/en/router/views-and-panels/) for an example.
 
-History and swipe-back are covered in [history and the host](/en/router/history/).
+The old `RouterProvider` props `interval` and `throttled` are not carried over. Before releasing, test navigation, deep links, back navigation from overlays and system gestures on your target devices.

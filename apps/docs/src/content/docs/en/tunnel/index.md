@@ -1,21 +1,25 @@
 ---
-title: "@vkma.dev/tunnel — public HTTPS tunnels to a local server"
+title: "A public HTTPS address for a local server"
 description: "A public HTTPS address for a local dev server, to open a build on a phone without deploying."
 sidebar:
     order: 0
     label: "Overview"
 ---
 
-`@vkma.dev/tunnel` gives a local dev server a public HTTPS address. You can open your build on a phone or hand the link to a colleague, and nothing gets deployed. The package has three entry points: a Vite plugin, the `vkma-tunnel` CLI and a Node API. It has two providers:
+`@vkma.dev/tunnel` gives your local server a public HTTPS address. Open it on your phone, share it with a colleague or add it to your VK mini app settings. No deployment is needed.
 
-| Provider                                         | Address                                                      | What it needs                                                              |
-| ------------------------------------------------ | ------------------------------------------------------------ | -------------------------------------------------------------------------- |
-| [`opentunnel`](/en/tunnel/opentunnel/) (default) | stable, `https://<id>.opentunnel.xyz`                        | nothing: no account, the key stays on your machine                         |
-| [`cloudflared`](/en/tunnel/cloudflared/)         | one-time `*.trycloudflare.com`, or stable on your own domain | the `cloudflared` executable, plus a Cloudflare account for the stable one |
+Anyone with the link can access the server. The default provider has no authentication. Do not expose a server containing data that others must not see.
 
 ## Quick start
 
-The Vite plugin takes no options:
+You need Node.js 22.18 or later. Install the package in your project:
+
+```sh
+npm install -D @vkma.dev/tunnel
+# or: pnpm add -D / yarn add -D / bun add -D
+```
+
+Add `vkmaTunnel()` to the plugin list in your existing Vite config:
 
 ```ts
 // vite.config.ts
@@ -27,37 +31,59 @@ export default {
 ```
 
 ```sh
-npm install -D @vkma.dev/tunnel
-# or: pnpm add -D / yarn add -D / bun add -D
 npm run dev
 ```
 
-The plugin reads the dev server's actual listening port, starts the tunnel and prints its URL next to Vite's own lines:
+Open the HTTPS address from the terminal on your phone. The plugin detects Vite's port:
 
 ```text
   ➜  Local:   http://localhost:5173/
   ➜  tunnel  →  https://4bznf5jcbkct.opentunnel.xyz  (profile my-app · localhost:5173)
 ```
 
-The plugin works the same with `vite preview`. You can open a production build on a phone without deploying it.
+On the first run, certificate issuance can take several minutes. Wait for the address to appear. OpenTunnel uses the same URL on subsequent runs.
 
-Requests reach Vite without changes to your config. The package rewrites the `Host` header to an address Vite always accepts. HMR works through the tunnel. If the tunnel dies, the dev server keeps running and a red line appears in the terminal.
+Code changes update through HMR. To view a finished build, run `npm run build`, then `npm run preview`. The plugin also works with `vite preview`.
 
-Options (all optional): `enabled`, `config`, `provider`, `profile`, `qr`, `open`, `keepAlive`, `hostRewrite`, and a provider's section, `opentunnel` or `cloudflared`, with the keys it has in the config file. The plugin tunnels the server it is attached to.
+Stopping Vite closes the tunnel. If the tunnel connection drops, the local dev server keeps running.
 
-## Worth knowing
+## A server without Vite
 
-- The URL is public. Anyone who has the link reaches your dev server. `opentunnel` and the Cloudflare Quick Tunnel have no authentication. If a URL leaks, run `vkma-tunnel reset`.
-- Stopping Vite closes the tunnel. This happens on Ctrl+C, on `q` and on SIGTERM. The service releases the route at once. Without it the next run would hit a `route_conflict` error.
-- Vite answers "Blocked request" to a foreign `Host` header. By default the package rewrites the header for you. Turn the rewrite off only if your server needs the real public `Host`. Then pass `hostRewrite: false` (`--no-host-rewrite` in the CLI) and add the address to `server.allowedHosts`. A new `opentunnel` profile gets its address only after the server has started. It then needs one more restart, and the plugin says so.
+Start your local server, then open a second terminal in the project directory:
+
+```sh
+npx vkma-tunnel --port 3000
+```
+
+Replace `3000` with your server's port. Do not run the plugin and CLI at the same time for one profile. See the [CLI reference](/en/tunnel/cli/) for all commands. To control a tunnel from a script, use [`createTunnel`](/en/tunnel/node-api/).
+
+## Choosing a provider
+
+| Provider                                           | Address                               | What you need                                               |
+| -------------------------------------------------- | ------------------------------------- | ----------------------------------------------------------- |
+| [OpenTunnel](/en/tunnel/opentunnel/), the default  | Stable `https://<id>.opentunnel.xyz`  | No account                                                  |
+| [Cloudflare Quick Tunnel](/en/tunnel/cloudflared/) | New `*.trycloudflare.com` on each run | Installed `cloudflared`                                     |
+| [Cloudflare with a token](/en/tunnel/cloudflared/) | Stable address on your domain         | `cloudflared`, a Cloudflare account and a configured tunnel |
+
+Use Quick Tunnel for a one-time check. Choose a stable URL for your VK app settings.
+
+## If the tunnel does not work
+
+| Problem                                                                       | What to do                                                                                                            |
+| ----------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
+| The first run keeps showing `waiting-certificate…`                            | Wait for certificate issuance, which can take several minutes                                                         |
+| The route is occupied or the connection is recovering after a network failure | Check for another running tunnel and follow the [OpenTunnel instructions](/en/tunnel/opentunnel/#dropped-connections) |
+| Vite returns `403 Blocked request`                                            | Check the [Host header settings](/en/tunnel/config/#host-header)                                                      |
+
+To stop providing access, stop the tunnel. To change a stable OpenTunnel address, [reset its profile](/en/tunnel/opentunnel/#profiles). This does not change a Cloudflare tunnel's address.
 
 ## Next
 
-- [OpenTunnel](/en/tunnel/opentunnel/) — the default provider: a stable address and the profile.
-- [Cloudflare Tunnel](/en/tunnel/cloudflared/) — a one-time address without an account or a stable domain.
-- [CLI](/en/tunnel/cli/) — the `vkma-tunnel` commands and flags.
-- [Configuration](/en/tunnel/config/) — the `vkma-tunnel.config.*` file and the priority of settings.
-- [Node API](/en/tunnel/node-api/) — `createTunnel` for scripts and builds.
+- [Plugin options and configuration](/en/tunnel/config/)
+- [OpenTunnel profiles and stable addresses](/en/tunnel/opentunnel/)
+- [Cloudflare Tunnel setup](/en/tunnel/cloudflared/)
+- [CLI commands](/en/tunnel/cli/)
+- [Node API](/en/tunnel/node-api/)
 
 ## Links
 

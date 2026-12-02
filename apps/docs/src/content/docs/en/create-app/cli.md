@@ -6,7 +6,7 @@ sidebar:
     label: "CLI"
 ---
 
-The invocation shape is `create <path> [flags]`. On a TTY the CLI asks for whatever is missing; without one it runs entirely on flags.
+Pass a project directory and the flags you need. In a regular terminal, the generator asks for missing settings. For scripts and CI, pass them explicitly.
 
 ## Running it
 
@@ -19,9 +19,9 @@ The package is `@vkma.dev/create-app`, but every manager runs it its own way:
 | yarn    | `yarn create @vkma.dev/app my-app --preset router`   |
 | bun     | `bunx @vkma.dev/create-app my-app --preset router`   |
 
-npm needs `--` before flags. Otherwise it swallows them as its own options (npm strips the separator before it reaches the CLI). pnpm, yarn and bunx pass flags through; a bare `--` that still lands in argv is silently dropped together with everything after it, so don't add one to those forms.
+npm requires `--` before flags. Do not add this separator for pnpm, yarn or bunx.
 
-`my-app` is the positional argument: the project directory, relative to the current one. Interactively, with no path given the CLI asks for it (defaulting to `.`, the current directory); without a TTY the scaffold goes into the current directory.
+`my-app` sets the directory relative to the current one. Use `.` to create the project in the current directory.
 
 ## Flags
 
@@ -34,37 +34,27 @@ npm needs `--` before flags. Otherwise it swallows them as its own options (npm 
 | `-V`, `--version` | Print the version of `@vkma.dev/create-app`           |
 | `-h`, `--help`    | Print help                                            |
 
-The `--flag=value` form works too: `--preset=base`, `--pm=pnpm`. An unknown flag, a second positional argument or a valueless `--preset` fails with the usage text.
+The `--flag=value` form is supported, for example `--preset=base`. An unknown flag or missing required value causes an error.
 
-`--pm` is detected from `npm_config_user_agent` by default: the invoking command reports itself (`pnpm create …` → pnpm). When detection fails, a TTY run asks (pnpm is the recommendation); a non-TTY run exits with a request to pass `--pm` explicitly.
+By default, the generator uses the package manager you launched it with. Pass `--pm` to choose another.
 
 ## Interactive mode
 
-On a TTY the CLI asks in order:
+Run the command without flags to choose a preset and confirm dependency installation and Git initialization. The default preset, `router`, includes VKUI and URL navigation.
 
-1. the project directory (placeholder `.`);
-2. the preset — a list with descriptions, cursor on `router`;
-3. the package manager, if the environment did not reveal one;
-4. whether to install dependencies (runs `<pm> install`);
-5. whether to init git (`git init --quiet`).
-
-A non-empty directory triggers a confirmation prompt. An unknown preset or manager is an error listing the valid ones.
+If the directory is not empty, the generator asks for confirmation. Use an empty directory for a new project to avoid overwriting your files.
 
 ## Non-interactive mode (CI)
 
-Without a TTY there are no questions, and some flags become required:
-
-- `--preset` is required;
-- `--pm` is required when detection failed;
-- a non-empty directory aborts without writing anything (a TTY run would confirm instead).
+To run without prompts, specify the preset and package manager:
 
 ```sh
 npm create @vkma.dev/app my-app -- \
   --preset base --pm npm --no-install --no-git
 ```
 
-After scaffolding the CLI prints next steps: `cd` into the directory, `<pm> install` too when `--no-install` was passed, then the dev command in your manager's shape (`npm run dev`, `pnpm dev`, `bun run dev`) and the deploy hint: set `appId` in `vkma-deploy.config.ts`, authorize once with `npx vkma-deploy login`, then run `deploy`, see [deploy](/en/deploy/).
+`--no-install` and `--no-git` skip dependency installation and Git initialization. Omit them if you need those actions.
 
-The last lines are the tunnel hint: `@vkma.dev/tunnel` is wired in but off. Enable it explicitly, with `enabled: true` on `vkmaTunnel()` in `vite.config.ts` or with the `tunnel` script in your manager's shape, in a second terminal while the dev server runs, see the [app structure](/en/create-app/structure/).
+Without an interactive terminal, `--preset` is required. You can omit `--pm` if the generator detects the package manager from the invoking command. A non-empty directory causes this run to fail without writing files.
 
-What exactly gets generated is covered in the [app structure](/en/create-app/structure/).
+See [App structure](/en/create-app/structure/) for scripts to run, tunnel and publish the app.

@@ -8,14 +8,14 @@ sidebar:
 
 ## File discovery
 
-Discovery walks up from the current directory; at each level the first file found wins (the closest file matters more than the file type). Config files are not merged: a single file is used.
+The CLI checks the current directory, then its parents. It uses the first config it finds and does not merge multiple files. Within one directory, the new format takes precedence over the legacy format:
 
 1. `vkma-deploy.config.{ts,mts,js,mjs,json}` (preferred)
 2. `vk-hosting-config.json` (legacy format, [below](#legacy-vk-hosting-configjson))
 
 `--config <path>` points at an explicit file, skipping discovery (the `init` command does not support it).
 
-TypeScript configs work with zero extra dependencies thanks to native type stripping on Node >= 22.18:
+A TypeScript config requires Node.js 22.18 or later:
 
 ```ts
 // vkma-deploy.config.ts
@@ -36,6 +36,7 @@ JSON configs get editor autocomplete via `$schema`:
     "$schema": "https://unpkg.com/@vkma.dev/deploy/schema/vkma-deploy.config.schema.json",
     "appId": 42,
     "staticPath": "./build",
+    "endpoints": { "mobile": "index.html", "web": "index.html" },
 }
 ```
 
@@ -59,15 +60,15 @@ JSON configs get editor autocomplete via `$schema`:
 | `oauthClientId`   | integer                                 | `6670517`                                     | OAuth client for the device flow                                                   |
 | `queueTimeoutSec` | integer                                 | `600`                                         | Hosting queue deadline, seconds                                                    |
 
-An `endpoints` block with no platform is a config error: VK never processes a task without `endpoint_*` params. The queue stays silent forever. A missing entry file for a configured platform is caught in preflight.
+Set at least one platform in `endpoints`. Entry files must exist in the build directory, or the CLI stops publication.
 
 ## Validation
 
-The new format is strict: an unknown or misspelled field fails validation naming the key instead of publishing the build with default values (a frequent typo being `static_path` inside a `vkma-deploy.config.*`). `$schema` is whitelisted in JSON files for autocomplete; TS configs get their types from `defineDeployConfig` and never carry `$schema`.
+Unknown fields cause an error. For example, the new config uses `staticPath`, not `static_path`. Use `defineDeployConfig` for TypeScript suggestions or add `$schema` in JSON.
 
 ## Legacy vk-hosting-config.json
 
-The legacy file is mapped automatically; every unrecognized or unsupported field produces a warning. Nothing is dropped silently.
+The CLI reads the legacy file without manual migration. Unsupported fields produce warnings:
 
 | Legacy field      | Maps to         | Note                                   |
 | ----------------- | --------------- | -------------------------------------- |
@@ -88,4 +89,12 @@ The legacy file is mapped automatically; every unrecognized or unsupported field
 
 ## Precedence and inspection
 
-Application order: CLI flags > env vars > config > defaults. To see what a deploy will actually use: `vkma-deploy config` prints the resolved config with each value's source and all warnings; `accessToken` stays hidden in the output.
+CLI flags override environment variables, followed by the config and defaults.
+
+Check the resolved settings before publishing:
+
+```sh
+npx vkma-deploy config
+```
+
+The command shows the source of each value and any warnings. The token stays hidden.

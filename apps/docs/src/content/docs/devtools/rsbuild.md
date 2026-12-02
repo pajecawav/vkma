@@ -6,16 +6,17 @@ sidebar:
     label: "Rsbuild-адаптер"
 ---
 
-Rsbuild-приложению Vite не нужен. Адаптер живёт в точке входа `@vkma.dev/devtools/rsbuild`:
+Для проекта на Rsbuild установите адаптер и его зависимости. Vite устанавливать не нужно:
 
 ```sh
 npm install -D @vkma.dev/devtools @vkma.dev/bridge devframe
 # или: pnpm add -D / yarn add -D / bun add -D
 ```
 
-Необязательная зависимость — `@rsbuild/core` >= 1.0. Подключите плагин в `rsbuild.config.ts`:
+В существующем проекте с `@rsbuild/core` версии 1.0 или новее добавьте плагин в `rsbuild.config.ts`:
 
 ```ts
+// rsbuild.config.ts
 import { defineConfig } from "@rsbuild/core";
 import { pluginReact } from "@rsbuild/plugin-react";
 import { vkmaDevtoolsRsbuild } from "@vkma.dev/devtools/rsbuild";
@@ -25,18 +26,13 @@ export default defineConfig({
 });
 ```
 
-Строка `vkma devtools → …` печатается при старте dev-сервера рядом с адресами приложения.
+Запустите dev-сервер и откройте адрес панели из терминала. При первом подключении подтвердите браузер одноразовым кодом.
 
 ## Отличия от плагина для Vite
 
-Адрес и авторизация те же, что у плагина для Vite: панель на `/__vkma/`, подтверждение по одноразовому коду при первом подключении. Соединение переживает рестарты dev-сервера, история не теряется.
+Доступны та же [панель](/devtools/panel/) на `/__vkma/`, плавающая кнопка, подмена импортов моста и [MCP](/devtools/mcp/).
 
-Всё остальное — то же, что у [Vite-плагина](/devtools/vite/):
-
-- **Панель `/__vkma/`** с теми же данными ([обзор](/devtools/panel/)).
-- **Подмена импортов `@vkontakte/vk-bridge` на `@vkma.dev/bridge`** для всего графа модулей.
-- **Плавающая кнопка (FAB)** на странице приложения с теми же положениями.
-- **[MCP-сервер](/devtools/mcp/)** с теми же режимами доверия.
+Rsbuild-адаптер не поддерживает опции `hub` и `bridge`. Для подключения с телефона учитывайте, что WebSocket-соединение использует отдельный порт. Он также должен быть доступен с устройства.
 
 ## Опции
 
@@ -58,9 +54,9 @@ vkmaDevtoolsRsbuild({
 | `mcp`            | `boolean` или объект `McpRouteOptions`            | `false`         | MCP-инструменты на `<base>__mcp`                                                                           |
 | `allowedOrigins` | `false` или список origin                         | `false`         | Проверка `Origin` у WebSocket-соединений                                                                   |
 
-Отличия от плагина для Vite: нет `hub` (встроение в Vite DevTools) и нет `bridge` (дополнительные настройки соединения).
+Если приложение напрямую использует `@vkma.dev/bridge`, задайте `alias: false`. Выбор положения кнопки в панели сохраняется и имеет приоритет над `fabPosition`.
 
 ## Дальше
 
-- [Панель](/devtools/panel/) — timeline, execute, клиенты.
-- [MCP](/devtools/mcp/) — трафик моста и execute для AI-агентов.
+- [Работа с панелью](/devtools/panel/)
+- [Подключение MCP](/devtools/mcp/)

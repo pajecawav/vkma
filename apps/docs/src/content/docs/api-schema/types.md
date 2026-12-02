@@ -6,17 +6,17 @@ sidebar:
     label: "Типы"
 ---
 
-Типы и константы живут в корневом модуле `@vkma.dev/api-schema`. Zod и valibot для них не нужны, необязательной зависимости-валидатора не появится.
+Импортируйте типы параметров и ответов из `@vkma.dev/api-schema`. Устанавливать Zod или Valibot для этого не нужно.
 
 ```ts
-import { API_VERSION, AppsApp, AppsGetCatalogParams, MessagesMessage } from "@vkma.dev/api-schema";
+import type { AppsGetCatalogParams } from "@vkma.dev/api-schema";
 
 const params: AppsGetCatalogParams = { count: 10 };
 ```
 
 ## Именование
 
-Имена собираются по правилам [`VKCOM/api-schema-typescript`](https://github.com/VKCOM/api-schema-typescript):
+Имя типа содержит раздел VK API и название объекта или метода:
 
 | Что               | Пример                                                       |
 | ----------------- | ------------------------------------------------------------ |
@@ -25,11 +25,11 @@ const params: AppsGetCatalogParams = { count: 10 };
 | Ответ             | `apps.getCatalog` → `AppsGetCatalogResponse`                 |
 | Расширенный ответ | `apps.getFriendsList` → `AppsGetFriendsListExtendedResponse` |
 
-Обёртка `{ response: T }` из VK-схемы снимается: тип — сам ответ, а не `{ response: … }`. Свойства объектов сохраняют snake_case из схемы (`first_name`, `last_name`). Трансляции в camelCase нет.
+Тип ответа описывает данные внутри поля `response`, без обёртки `{ response: T }`. Имена свойств сохраняются в формате VK API, например `first_name` и `last_name`.
 
 ## EnumNames
 
-Определения с `enum` + `enumNames` получают константу, доступную во время выполнения, с суффиксом `EnumNames`, соответствие человекочитаемого имени значению `enum`:
+Для перечислений с именованными значениями доступны константы с суффиксом `EnumNames`. Используйте их вместо числовых значений:
 
 ```ts
 import { AdsAdApprovedEnumNames } from "@vkma.dev/api-schema";
@@ -48,20 +48,19 @@ import { API_VERSION } from "@vkma.dev/api-schema"; // "5.199"
 
 ## MethodMap
 
-`MethodMap` типизирует каждый задокументированный метод по точечному имени: поле `params` есть всегда, `response` — только там, где VK документирует ответ (например, у `account.ban` ответа в схеме нет). Методы с несколькими вариантами ответа (расширенные и другие) получают объединение типов (union):
+`MethodMap` позволяет найти типы по имени метода, например `MethodMap["apps.getCatalog"]["params"]`.
+
+Поле `params` есть у каждого метода. Поле `response` есть только для методов с описанным в схеме ответом. При нескольких вариантах ответа оно содержит объединение типов. Учитывайте отсутствие `response`, если пишете общий API-клиент:
 
 ```ts
 import type { MethodMap } from "@vkma.dev/api-schema";
 
-// "apps.getFriendsList" → response:
-//   AppsGetFriendsListExtendedResponse | AppsGetFriendsListResponse
+type Response<M extends keyof MethodMap> = MethodMap[M] extends { response: infer R } ? R : void;
 
 type Call = <M extends keyof MethodMap>(
     method: M,
     params: MethodMap[M]["params"],
-) => Promise<MethodMap[M]["response"]>;
+) => Promise<Response<M>>;
 ```
 
-Такая карта — основа типизированного API-клиента без кодогенерации в вашем проекте. Ответы, задокументированные для методов, которых схема не объявляет, в карту не попадают.
-
-Версия для проверки во время выполнения — `MethodSchemas` в [валидаторах](/api-schema/validators/).
+Типы не проверяют фактический ответ сервера. Для проверки данных используйте [`MethodSchemas`](/api-schema/validators/).

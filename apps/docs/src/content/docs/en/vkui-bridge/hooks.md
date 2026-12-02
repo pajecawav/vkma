@@ -6,7 +6,9 @@ sidebar:
     label: "Hooks"
 ---
 
-Three hooks stream the host's verdict out of bridge events: the theme, safe-area insets and adaptivity. Every hook reads the default `@vkma.dev/bridge` instance.
+Use hooks when you configure VKUI providers yourself or want to read host settings in a component. For standard setup, use [`VKBridgeConfigProvider`](/en/vkui-bridge/).
+
+Import the hooks from `@vkma.dev/vkui-bridge`. They use the default bridge instance. Call them inside a React component or another hook.
 
 ## useBridgeAppearance
 
@@ -14,9 +16,11 @@ Three hooks stream the host's verdict out of bridge events: the theme, safe-area
 function useBridgeAppearance(): ColorSchemeType | undefined;
 ```
 
-The host's theme: streamed from `VKWebAppUpdateConfig` and bootstrapped with a `VKWebAppGetConfig` round trip. Returns a `ColorSchemeType` (`"light"` | `"dark"`) or `undefined`.
+Returns `"light"` or `"dark"`. Returns `undefined` before data arrives and outside a WebView or iframe.
 
-Outside a mini app the hook returns `undefined`. VKUI resolves the theme itself. The legacy `space_gray` and `vkcom_dark` schemes come back as `"dark"`, everything else as `"light"`.
+The hook requests `VKWebAppGetConfig` on mount and updates the theme through `VKWebAppUpdateConfig`. Pass its result to `ConfigProvider.colorScheme`. When it is `undefined`, VKUI chooses the theme.
+
+For legacy scheme names, `space_gray` and `vkcom_dark` map to `"dark"`. Other names map to `"light"`.
 
 ## useBridgeInsets
 
@@ -24,9 +28,9 @@ Outside a mini app the hook returns `undefined`. VKUI resolves the theme itself.
 function useBridgeInsets(): SafeAreaInsets | undefined;
 ```
 
-Safe-area insets for `AppRoot.safeAreaInsets`. Reads `VKWebAppUpdateInsets` events and the `insets` field of the config. Outside a mini app it returns `undefined`. VKUI itself decides what to do with the absence.
+Returns insets for `AppRoot.safeAreaInsets`. Returns `undefined` until an event with insets arrives.
 
-A `bottom` beyond 150 becomes `0`: without the clamp the virtual keyboard would land in the safe area on every input focus.
+The hook reads `VKWebAppUpdateInsets` and the `insets` field of `VKWebAppUpdateConfig`. A `bottom` value greater than 150 becomes `0` so the virtual keyboard height does not increase the app's bottom inset.
 
 ## useBridgeAdaptivity
 
@@ -40,27 +44,43 @@ interface BridgeAdaptivity {
 function useBridgeAdaptivity(): BridgeAdaptivity;
 ```
 
-The host's adaptivity verdict: streamed from `VKWebAppUpdateConfig`, bootstrapped with `VKWebAppGetConfig`, holding the last received values.
+Returns the adaptivity mode and viewport dimensions reported by the host. The initial value is:
 
-An unknown adaptivity directive becomes `null`, non-finite viewports become `0`.
+```json
+{ "type": null, "viewportWidth": 0, "viewportHeight": 0 }
+```
 
-For `AdaptivityProvider`, feed the value through the transformer:
+The hook requests `VKWebAppGetConfig` on mount and receives changes through `VKWebAppUpdateConfig`. Data without `viewport_width` or `viewport_height` does not change the result. An unknown mode becomes `null`. A non-numeric or infinite dimension becomes `0`.
 
-```ts
-import { transformVKBridgeAdaptivity } from "@vkma.dev/vkui-bridge";
+Use `transformVKBridgeAdaptivity` to pass the result to `AdaptivityProvider`:
 
-const adaptivityProps = transformVKBridgeAdaptivity(useBridgeAdaptivity());
+```tsx
+import { transformVKBridgeAdaptivity, useBridgeAdaptivity } from "@vkma.dev/vkui-bridge";
+import { AdaptivityProvider } from "@vkontakte/vkui";
+import type { ReactNode } from "react";
+
+function HostAdaptivity({ children }: { children: ReactNode }) {
+    const adaptivity = useBridgeAdaptivity();
+
+    return (
+        <AdaptivityProvider {...transformVKBridgeAdaptivity(adaptivity)}>
+            {children}
+        </AdaptivityProvider>
+    );
+}
 ```
 
 ## Resolver functions
 
-The hooks' logic is exported separately, for tests and non-React consumers:
+To transform events you have already received without React, use these functions:
 
-- `resolveAppearance(data)` — `BridgeConfigData` → the theme, with the legacy scheme mapping;
-- `resolveAdaptivity(data)` — the directive → `BridgeAdaptivity` (unknown ones become `null`);
-- `resolveInsets(event)` — both inset sources with the keyboard clamp;
-- `transformVKBridgeAdaptivity(adaptivity)` — the bridge vocabulary → `AdaptivityProvider` props.
+| Function                                  | Return value                                                       |
+| ----------------------------------------- | ------------------------------------------------------------------ |
+| `resolveAppearance(data)`                 | The theme from `BridgeConfigData`, including legacy scheme names   |
+| `resolveAdaptivity(data)`                 | A `BridgeAdaptivity` object from `BridgeConfigData`                |
+| `resolveInsets(event)`                    | Insets from a bridge event, or `null` if it has no applicable data |
+| `transformVKBridgeAdaptivity(adaptivity)` | `AdaptivityProvider` props from `BridgeAdaptivity`                 |
 
-The shared payload type is `BridgeConfigData` (the overlap of the config-shaped payloads: `VKWebAppUpdateConfig`, the `VKWebAppGetConfig` result, `VKWebAppUpdateInsets`): `scheme`, `appearance`, `insets`, `adaptivity`, `viewport_width`, `viewport_height`. Each field is optional, since host platforms ship different subsets.
+`BridgeConfigData` describes `scheme`, `appearance`, `insets`, `adaptivity`, `viewport_width` and `viewport_height`. All fields are optional because the available data depends on the platform.
 
-The provider assembled from these hooks is described in [the provider](/en/vkui-bridge/provider/).
+These functions do not subscribe to events or send host requests.

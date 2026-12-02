@@ -1,5 +1,5 @@
 ---
-title: "vkmaDevtools: Vite plugin, bridge alias, FAB"
+title: "Connecting devtools to Vite"
 description: "vkmaDevtools in vite.config: the /__vkma/ panel, the bridge alias and the FAB in one line."
 sidebar:
     order: 1
@@ -13,9 +13,10 @@ npm install -D @vkma.dev/devtools @vkma.dev/bridge devframe @devframes/vite
 # or: pnpm add -D / yarn add -D / bun add -D
 ```
 
-Add the plugin to `vite.config.ts`:
+Add `vkmaDevtools()` to the plugin list in your existing `vite.config.ts`:
 
 ```ts
+// vite.config.ts
 import { vkmaDevtools } from "@vkma.dev/devtools";
 
 export default {
@@ -23,13 +24,11 @@ export default {
 };
 ```
 
-Run `vite dev`. Next to the app URL the terminal prints `vkma devtools → http://localhost:5173/__vkma/`. What lives inside the panel is covered in [its tour](/en/devtools/panel/).
+Start the dev server and open the panel URL from the terminal, usually `http://localhost:5173/__vkma/`. A floating button is also available on the app page. On the first connection, approve the browser with the code from the terminal.
 
 ## What the plugin does
 
-- **The `/__vkma/` panel.** On the dev server's own port. No extra server is started. `/__vkma` without a trailing slash 308-redirects to `/__vkma/`.
-- **The bridge alias.** Imports of `@vkontakte/vk-bridge`, from dependencies too, resolve to `@vkma.dev/bridge` with a built-in tap, so the panel sees all of the app's traffic without touching the app's code.
-- **The FAB.** A floating button on the app page opens the same panel as an overlay.
+The plugin shows bridge traffic in the [panel](/en/devtools/panel/). If the app uses `@vkontakte/vk-bridge`, it replaces that package with `@vkma.dev/bridge` in the dev build, including imports from dependencies. Production builds are unchanged.
 
 ## Options
 
@@ -54,7 +53,7 @@ vkmaDevtools({
 | `hub`            | `boolean`                                         | `false`         | Mount the panel as a [Vite DevTools](#vite-devtools-dock) dock instead of a standalone page |
 | `bridge`         | object                                            | —               | Extra connection settings for the panel and the dev server. Rarely needed                   |
 
-The plugin runs in dev only (`apply: "serve"`) and leaves production builds untouched.
+The button position selected in the panel is saved for the dev server's origin and overrides `fabPosition`.
 
 ## Importing @vkma.dev/bridge directly
 
@@ -64,13 +63,17 @@ If the app imports `@vkma.dev/bridge` itself, the alias is redundant. The panel 
 vkmaDevtools({ alias: false });
 ```
 
-The alias exists for exactly one job: routing someone else's `@vkontakte/vk-bridge` imports through the tap as well.
+Keep `alias: true` if you also need to capture requests from dependencies using `@vkontakte/vk-bridge`.
 
 ## Phones and tunnels
 
-Run `vite --host` and open the app from a phone on your LAN. It becomes another panel client. The first browser connection is confirmed with a one-time code: the code is printed in the dev server terminal (with a one-click link next to it); trusted browsers are remembered. The `Origin` header check on WebSocket connections is open by default, so the one-time code stays the trust boundary. Pass `allowedOrigins: ["http://192.168.1.5:5173"]` to close the `Origin` check as well.
+1. Start Vite with `--host`.
+2. Open the app on your phone using your computer's LAN address.
+3. Approve the new browser with the one-time code from the terminal.
 
-For a public address instead of the LAN, start a tunnel with [`@vkma.dev/tunnel`](/en/tunnel/).
+The phone appears in Clients. Approved browsers are remembered. For a public HTTPS address, use [`@vkma.dev/tunnel`](/en/tunnel/).
+
+By default, `allowedOrigins: false` does not restrict `Origin`, but code approval is still required for a new browser. To restrict page origins as well, set, for example, `allowedOrigins: ["http://192.168.1.5:5173"]`.
 
 ## Vite DevTools dock
 
@@ -85,9 +88,9 @@ export default {
 };
 ```
 
-Vite DevTools then owns the panel; the plugin keeps the bridge alias and the FAB. [MCP](/en/devtools/mcp/) is available at `/__devtools/__mcp` and the `mcp` option is ignored. Without `hub: true` nothing changes, with or without Vite DevTools present.
+With `hub: true`, the panel opens inside Vite DevTools and [MCP](/en/devtools/mcp/) is available at `/__devtools/__mcp`. The plugin's `mcp` option does not apply in this mode.
 
 ## Next
 
-- [The panel](/en/devtools/panel/) — timeline, execute, clients.
-- [MCP](/en/devtools/mcp/) — bridge traffic and execute for AI agents.
+- [Using the panel](/en/devtools/panel/)
+- [Connecting MCP](/en/devtools/mcp/)

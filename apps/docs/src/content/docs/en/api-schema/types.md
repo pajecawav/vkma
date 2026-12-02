@@ -6,17 +6,17 @@ sidebar:
     label: "Types"
 ---
 
-Types and constants live in the root entry `@vkma.dev/api-schema`. No zod or valibot is needed for them, and no validator peer appears in your dependencies.
+Import parameter and response types from `@vkma.dev/api-schema`. You do not need to install Zod or Valibot.
 
 ```ts
-import { API_VERSION, AppsApp, AppsGetCatalogParams, MessagesMessage } from "@vkma.dev/api-schema";
+import type { AppsGetCatalogParams } from "@vkma.dev/api-schema";
 
 const params: AppsGetCatalogParams = { count: 10 };
 ```
 
 ## Naming
 
-Names follow the rules of [`VKCOM/api-schema-typescript`](https://github.com/VKCOM/api-schema-typescript):
+Type names contain the VK API section and object or method name:
 
 | What              | Example                                                      |
 | ----------------- | ------------------------------------------------------------ |
@@ -25,11 +25,11 @@ Names follow the rules of [`VKCOM/api-schema-typescript`](https://github.com/VKC
 | Response          | `apps.getCatalog` → `AppsGetCatalogResponse`                 |
 | Extended response | `apps.getFriendsList` → `AppsGetFriendsListExtendedResponse` |
 
-The `{ response: T }` wrapper from the VK schema is unwrapped: the type is the response itself, not `{ response: … }`. Object properties keep the schema's snake_case (`first_name`, `last_name`). There is no camelCase translation.
+Response types describe the data inside the `response` field, without the `{ response: T }` wrapper. Property names keep the VK API format, such as `first_name` and `last_name`.
 
 ## EnumNames
 
-Definitions with `enum` + `enumNames` also get a runtime constant with an `EnumNames` suffix, a mapping from the human-readable name to the enum value:
+Enums with named values have constants ending in `EnumNames`. Use them instead of numeric values:
 
 ```ts
 import { AdsAdApprovedEnumNames } from "@vkma.dev/api-schema";
@@ -48,20 +48,19 @@ The constant carries the VK API version the package was generated from. How this
 
 ## MethodMap
 
-`MethodMap` types every documented method by its dotted name: the `params` slot is always present, `response` only where VK documents one (`account.ban`, for example, has no documented response). Methods with several response variants (extended and friends) get a union:
+Use `MethodMap` to find types by method name, for example `MethodMap["apps.getCatalog"]["params"]`.
+
+Every method has `params`. Only methods with a response described in the schema have `response`. Multiple response variants form a union. Account for missing `response` when writing a generic API client:
 
 ```ts
 import type { MethodMap } from "@vkma.dev/api-schema";
 
-// "apps.getFriendsList" → response:
-//   AppsGetFriendsListExtendedResponse | AppsGetFriendsListResponse
+type Response<M extends keyof MethodMap> = MethodMap[M] extends { response: infer R } ? R : void;
 
 type Call = <M extends keyof MethodMap>(
     method: M,
     params: MethodMap[M]["params"],
-) => Promise<MethodMap[M]["response"]>;
+) => Promise<Response<M>>;
 ```
 
-That map is the backbone of a typed API client without codegen in your project. Responses documented for methods the schema never declares are not part of the map.
-
-Its runtime counterpart for validation is `MethodSchemas`, see [validators](/en/api-schema/validators/).
+Types do not validate the actual server response. Use [`MethodSchemas`](/en/api-schema/validators/) to validate data.

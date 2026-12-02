@@ -6,20 +6,28 @@ sidebar:
     label: "CLI"
 ---
 
-The binary is `vkma-deploy`; without installing run `npx @vkma.dev/deploy` (or `pnpm dlx` / `yarn dlx` / `bunx`).
+After installing the package, run `npx vkma-deploy`. Without a local installation, use `npx @vkma.dev/deploy`.
 
 ## Commands
 
 | Command                           | What it does                                                                         |
 | --------------------------------- | ------------------------------------------------------------------------------------ |
-| `vkma-deploy [deploy] [flags]`    | Deploy (the default command): config → archive → upload → queue                      |
-| `vkma-deploy init`                | Create `vkma-deploy.config.ts`; a wizard on a TTY, flags otherwise                   |
+| `vkma-deploy [deploy] [flags]`    | Publish a finished build                                                             |
+| `vkma-deploy init`                | Create `vkma-deploy.config.ts`                                                       |
 | `vkma-deploy login`               | Authorize via the browser, store the token locally                                   |
 | `vkma-deploy logout`              | Remove stored credentials                                                            |
 | `vkma-deploy config`              | Print the resolved config: each value's source plus warnings; the token stays hidden |
 | `vkma-deploy completions <shell>` | Shell completion script: `bash`, `zsh`, `fish`                                       |
 
-`init` refuses to touch an existing config and points you at the file to edit. Values are imported from a legacy `vk-hosting-config.json` in the current directory (the token is never copied into the new file); only what is still missing gets prompted for. `init` flags: `--app-id <id>` (required without a TTY), `--static-path <dir>` (default `./dist`), `--endpoints <mobile,mvk,web>` (default: all three, each pointing at `index.html`).
+`init` does not overwrite an existing config. If the current directory contains `vk-hosting-config.json`, it imports settings without copying the token.
+
+To create a config without prompts:
+
+```sh
+npx vkma-deploy init --app-id 42 --static-path ./dist --endpoints mobile,web
+```
+
+Without an interactive terminal, `--app-id` is required. `--static-path` defaults to `./dist`. `--endpoints` defaults to `mobile,mvk,web`, each using `index.html`.
 
 ## Deploy flags
 
@@ -44,31 +52,31 @@ The binary is `vkma-deploy`; without installing run `npx @vkma.dev/deploy` (or `
 
 ## Interactivity
 
-By default the CLI never prompts for missing values. That default is CI-safe. `--interactive` (TTY only) asks only for values nothing else provides; precedence is flag > env > config > prompt, and prompted values are never written back into your config. `--interactive` cannot rescue a config missing `appId`/`staticPath`. Resolution fails before any prompt.
+In a terminal, the CLI shows a deployment plan. Press Enter to continue or `n` to cancel. `--yes` skips this confirmation.
 
-Prompted unconditionally, TTY only (skipped with the `CI` env var, non-TTY stdin, and `--json`/`--quiet`):
+Add `--interactive` to prompt for missing settings. Answers are not saved to the config. Required config fields must still be valid before the command runs.
 
-- **The VK confirmation code** (queue event 205): VK sends a code for some deploys. An empty answer or Ctrl+C aborts with exit `130`, never a fake success. In CI the run fails fast. Supply the code programmatically via the library API (`confirmCode`).
-- **The deploy plan + `Deploy? (Y/n)`**: the app (its id and name), environments, URL switching, test group, bundle, endpoints. The name comes from one read-only `apps.get` before the plan; when VK returns no title, the lookup fails, or there is no token yet, the `name` row is simply gone — the deploy itself is unaffected. Enter proceeds; `n` cancels with exit `130` before anything is uploaded.
+VK may request a confirmation code. Enter it in the terminal or cancel with Ctrl+C. CI and `--json`/`--quiet` modes never prompt, so a code request causes an error.
 
 ## URL policy
 
-Switching production/dev URLs to the new version is always explicit, and VK's server default never decides silently:
+Publishing a build and switching app URLs to it are separate settings. Use `--update-prod` or `--no-update-prod` for production and the corresponding `--update-dev` flags for dev.
 
-- **Set** via a flag or a config field — used as given, no questions asked.
-- **Unset on a TTY** — the CLI asks right before the plan: `Enter` accepts the shown default (yes), `n` pins "do not switch". Declining an update prompt does not cancel the deploy; only `n` on `Deploy?` does.
-- **Unset in a non-interactive run** (non-TTY, `CI`, `--json`/`--quiet`) — fails with `E_UPDATE_FLAG_REQUIRED` (exit `1`) naming the flag to pass. This includes `--yes`: automation must pin its URL policy.
-- **Unset with `--yes` or `--dry-run` on a TTY** — the flags stay unset and VK's server default applies (the plan says `server default`).
+| When a URL update setting is missing   | Behavior                                            |
+| -------------------------------------- | --------------------------------------------------- |
+| Regular terminal run                   | The CLI asks whether to switch the URL              |
+| CI, no terminal, `--json` or `--quiet` | `E_UPDATE_FLAG_REQUIRED`, exit code `1`             |
+| `--yes` or `--dry-run` in a terminal   | VK's default, shown as `server default` in the plan |
 
-Prompted answers never overwrite values that a flag, env var, or config file already provided.
+Explicit flags and `updateProd`/`updateDev` config fields take precedence over prompts. Declining a URL update does not cancel publication. In CI, set both policies explicitly, even with `--yes`.
 
 ## Terminal status
 
-`--status` enables OSC 7501 reports (the Program Status Protocol): a compatible terminal (Rex, Ghostty) shows what the CLI is doing outside the log. `working` while zipping and uploading (with percentages), `blocked` on prompts and the phone confirmation (queue event 203), `done` with the deployed version, `error` with the failure message, `idle` after Ctrl+C. Reports are written to a TTY only, `--json` output stays escape-free, and the text passes the same secret masking as every printed line.
+`--status` lets a compatible terminal show progress and pending confirmation through OSC 7501. It is off by default and does not add control sequences to JSON output.
 
 ## login and logout
 
-`login` runs the OAuth device flow: it opens the browser (TTY only), waits for approval and stores the token at `$XDG_CONFIG_HOME/vkma/deploy/credentials.json` with mode `0600`. The token is never printed. `appId` comes from the config, `VKMA_APP_ID`, or a prompt via `--interactive`. The first run also reads the token saved by the official `@vkontakte/vk-miniapps-deploy`, so migrating needs no re-login.
+`login` authorizes you through the browser and stores the token at `$XDG_CONFIG_HOME/vkma/deploy/credentials.json` with mode `0600`. Set the app ID in the config or `VKMA_APP_ID` first. If the official `@vkontakte/vk-miniapps-deploy` token is already saved, you do not need to log in again.
 
 `logout` removes the stored token; if the official tool's token is still installed, the CLI warns that the fallback remains usable.
 
@@ -84,5 +92,5 @@ Prompted answers never overwrite values that a flag, env var, or config file alr
 
 ## Next
 
-- [Configuration](/en/deploy/config/) — every field and the legacy format.
-- [Env and CI](/en/deploy/env-and-ci/) — env vars, non-interactive deploys, proxies.
+- [Configuration](/en/deploy/config/)
+- [Environment variables and CI](/en/deploy/env-and-ci/)

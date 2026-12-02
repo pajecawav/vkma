@@ -6,33 +6,47 @@ sidebar:
     label: "OpenTunnel"
 ---
 
-`opentunnel` is the default provider. It forwards TLS without reading it, so the key never leaves your machine, no account is needed and HTTPS needs no setup.
+OpenTunnel is the default provider. It needs no account and issues HTTPS certificates automatically. Follow the [quick start](/en/tunnel/) to use it with Vite.
 
 ## A stable address
 
-The address does not change between runs. The package stores the identity per profile, by default the project directory's name. A directory name without Latin letters or digits becomes `project-<hash>`, so two such projects do not share an address. A URL wired into the VK app settings therefore keeps working.
+The address `https://<id>.opentunnel.xyz` stays the same between runs of one profile. You can add it to your VK mini app settings.
 
-The identity lives in `$XDG_DATA_HOME/vkma/tunnel/<profile>.json` with mode `0600`.
+By default, the profile uses the project directory's name. For a name without Latin letters or digits, the package creates a profile named `project-<hash>`.
+
+Profile data is stored on your machine at `$XDG_DATA_HOME/vkma/tunnel/<profile>.json` with mode `0600`. Deleting this file loses the previous address.
 
 ## The first run
 
-On the first run the package waits for the certificate to be issued. On the hosted service this can take several minutes, and the terminal shows progress lines (`waiting-certificate…`).
+Certificate issuance can take several minutes. While the terminal shows `waiting-certificate…`, wait for it to finish. Do not reset the profile to speed up startup.
 
 ## Profiles
 
 ```sh
-vkma-tunnel --profile my-app        # another profile, another address
-vkma-tunnel list                    # what is stored
-vkma-tunnel reset --profile my-app  # delete the identity
+npx vkma-tunnel --profile my-app
 ```
 
-After `reset` the old URL stops working, and the next run issues a new one. `reset --all` deletes the identities of every profile.
+An explicit profile name keeps your choice of address when you rename the directory. Use a different name for another project.
 
-A profile belongs to one provider. When `cloudflared` in token mode owns a profile, `opentunnel` refuses to run under it, and the other way round. Pick another `--profile`.
+To list saved profiles:
+
+```sh
+npx vkma-tunnel list
+```
+
+To change the address, stop the tunnel and delete the selected profile's data:
+
+```sh
+npx vkma-tunnel reset --profile my-app
+```
+
+The next run issues a new URL. Update old links and the address in your VK app settings. `reset --all` deletes data for every profile.
+
+A profile created for Cloudflare token mode cannot be used for OpenTunnel. Choose another name with `--profile` to keep the existing settings.
 
 ## Your own address and server
 
-The provider's settings live in the `opentunnel` section of the [config](/en/tunnel/config/), and in the CLI they carry the `--opentunnel-` prefix:
+Put settings in the `opentunnel` section of the [config](/en/tunnel/config/). Corresponding CLI flags are also available:
 
 | Setting | Flag                 | Meaning                                                                                                                        |
 | ------- | -------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
@@ -41,16 +55,18 @@ The provider's settings live in the `opentunnel` section of the [config](/en/tun
 
 ## Speed
 
-With `opentunnel` TLS ends on your machine, not at the service's server. Every request travels from the service's server through a relay to your machine, so on a long path an answer takes hundreds of milliseconds. That is how the provider works. When speed matters, use [Cloudflare Tunnel](/en/tunnel/cloudflared/).
+Requests pass through the OpenTunnel service, so responses can be slower than on your local server. If latency interferes with debugging, try [Cloudflare Tunnel](/en/tunnel/cloudflared/) and compare it on your network.
 
 ## Dropped connections
 
-When the network fails halfway, the connection to the service drops without a close from its side, and the service keeps the route bound to the old session for a while. The terminal shows `route held by another bridge (@), taking over…`. The connection recovers by itself, so wait it out.
+If the terminal reports `route held by another bridge (@), taking over…`, check whether another tunnel is running with the same profile. For example, a CLI in a second terminal and the Vite plugin may be using one address. Stop the extra process or set a different profile.
 
-To keep the connection from idling, the CLI and the plugin send a small request through the tunnel every 20 seconds. Turn it off with `--no-keepalive` or with `keepAlive: false`.
+If no other process is running and the message appeared after a network failure, wait for automatic reconnection. There is no need to reset the profile.
+
+By default, the CLI and plugin send a small request every 20 seconds to keep the connection active. Disable these requests with `--no-keepalive` or `keepAlive: false`.
 
 ## Next
 
-- [Overview](/en/tunnel/) — the quick start with the Vite plugin.
-- [Cloudflare Tunnel](/en/tunnel/cloudflared/) — the second provider, faster on a long path.
-- [Configuration](/en/tunnel/config/) — the `opentunnel` section of the config file.
+- [Quick start with Vite](/en/tunnel/)
+- [Cloudflare Tunnel](/en/tunnel/cloudflared/)
+- [Configuration](/en/tunnel/config/)

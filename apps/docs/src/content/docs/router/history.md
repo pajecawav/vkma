@@ -6,53 +6,74 @@ sidebar:
     label: "История и хост"
 ---
 
-Мини-приложение живёт в iframe внутри WebView: у него нет собственной адресной строки, а «назад» — это системный жест или кнопка хоста. Пакет берёт на себя три вещи: где хранить URL, как сообщать его хосту и когда включать нативный жест «назад» (swipe-back).
+Выберите формат адресов приложения, затем подключите синхронизацию с хостом и управление жестом возврата. Создавайте эти подключения один раз после создания роутера, а не при каждом рендере компонента.
 
 ## Режимы истории
 
-`createVkHistory` из ядра пакета:
+`createVkHistory` возвращает объект с полем `history`. Именно это поле передаётся в `createRouter`:
 
 ```ts
-createVkHistory(); // "hash" (по умолчанию): #/meeting/7
-createVkHistory({ mode: "hash-param" }); // #?path=/meeting/7
-// "browser": опусти history в createRouter — TanStack возьмёт свою
+import { createVkHistory } from "@vkma.dev/router";
+
+const vkHistory = createVkHistory();
+// В createRouter передайте history: vkHistory.history.
 ```
 
-- **`hash`** — хэш и есть локация. Актуально, когда хост не даёт управлять path.
-- **`hash-param`** — путь передаётся в hash-параметре `path` (имя меняется через `pathParam`). Чужие hash-параметры сохраняются, `location.search` не трогается.
-- **`browser`** — обычная история браузера; просто не передавайте `history` в `createRouter`.
+| Режим                | Пример адреса           | Как включить                              |
+| -------------------- | ----------------------- | ----------------------------------------- |
+| `hash`, по умолчанию | `#/meeting/7`           | `createVkHistory()`                       |
+| `hash-param`         | `#?path=%2Fmeeting%2F7` | `createVkHistory({ mode: "hash-param" })` |
+| История браузера     | `/meeting/7`            | Не передавайте `history` в `createRouter` |
 
-Глубокая ссылка, написанная в другом режиме, тоже разрешается, поэтому ссылки из старых рассылок продолжают работать. Блокеры и popstate работают как в обычном TanStack.
+`hash-param` сохраняет остальные параметры hash и не меняет `location.search`. Имя параметра `path` можно заменить через `pathParam`. Для обычной истории браузера сервер должен возвращать приложение и по вложенным адресам.
+
+Оба hash-режима читают ссылки другого hash-формата, чтобы старые ссылки продолжали работать.
 
 ## Синхронизация с хостом
 
-`createBridgeSync` связывает историю и хост в обе стороны:
+Для режима `hash`:
 
 ```ts
+import bridge from "@vkma.dev/bridge";
 import { createBridgeSync } from "@vkma.dev/router";
+import { router } from "./app";
 
-createBridgeSync({ history: router.history, bridge });
+const sync = createBridgeSync({ history: router.history, bridge });
 ```
 
-- Каждый зафиксированный шаг истории отправляется хосту как `VKWebAppSetLocation` с `replace_state: true`. Ссылка для отправки и кнопка «назад» хоста отражают состояние приложения. Локация старта отправляется один раз при создании.
-- Входящие `VKWebAppChangeFragment` и `VKWebAppLocationChanged` (прыжок, инициированный хостом) превращаются в `history.replace(href)`. Эхо собственной локации игнорируется, цикл не возникает.
-- Хост обрабатывает «назад» через `VKWebAppClose`: `ChangeFragment` не означает возврат к предыдущему фрагменту.
+Приложение сообщает текущий адрес хосту через `VKWebAppSetLocation` и принимает изменения от хоста. Смена фрагмента хостом заменяет текущий экран, а не выполняет возврат.
 
-Вызывайте `createBridgeSync` после создания роутера, а не рядом с его объявлением на уровне модуля: иначе цикл импортов падает с ошибкой доступа до инициализации.
+Для `hash-param` сохраните и экспортируйте `vkHistory` из файла настройки роутера. Передайте его функции преобразования:
+
+```ts
+import bridge from "@vkma.dev/bridge";
+import { createBridgeSync } from "@vkma.dev/router";
+import { router, vkHistory } from "./app";
+
+const sync = createBridgeSync({
+    history: router.history,
+    bridge,
+    serializePayload: location =>
+        vkHistory.serializePayload(`${location.pathname}${location.search}${location.hash}`),
+    parsePayload: vkHistory.parsePayload,
+});
+```
+
+Для отключения подписок вызовите `sync.destroy()`, например при удалении приложения со страницы.
 
 ## Swipe-back
 
-`createSwipeBackManager` управляет нативным жестом:
+Подключите управление жестом возврата:
 
 ```ts
 import { createSwipeBackManager } from "@vkma.dev/router";
 
-createSwipeBackManager({ history: router.history, bridge });
+const swipeBack = createSwipeBackManager({ history: router.history, bridge });
 ```
 
-Автоматическое правило: жест включён, пока приложение может вернуться в своей истории, и выключен на первой записи. Там системный «назад» должен закрывать приложение.
+Жест включён, пока в истории есть предыдущий экран, и выключен на первой записи. На первом экране системный возврат должен закрывать мини-приложение.
 
-Полный отказ (приложение само управляет жестом): `createSwipeBackManager({ enabled: false })` отключает жест всегда, независимо от настроек ниже.
+Чтобы отключить жест для всего приложения, передайте `enabled: false` вместе с `history` и `bridge`. При завершении работы вызовите `swipeBack.destroy()`.
 
 ## Настройка жеста для одной панели
 
@@ -60,6 +81,8 @@ createSwipeBackManager({ history: router.history, bridge });
 useEnableSwipeBack(false, panel);
 ```
 
-Передайте `false` для поверхностей, где жест мешает (рисование, перетаскивание), и обязательно вторым аргументом ссылку на панель. Без неё настройка применяется не к той панели. Настройка действует, пока панель активна, и снимается при уходе с неё. `true` включает жест даже на первой записи истории. Системный «назад» тогда закрывает приложение.
+Вызовите хук внутри компонента панели, например экрана рисования или перетаскивания. Передайте ссылку на эту панель вторым аргументом. Настройка действует только пока она активна.
+
+Значение `true` включает жест даже на первой записи истории. В этом случае системный возврат может закрыть приложение.
 
 Оверлеи поверх истории описаны в [модальных окнах и popout](/router/modals-and-popouts/).

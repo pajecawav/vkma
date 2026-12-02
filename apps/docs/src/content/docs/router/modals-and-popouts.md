@@ -1,24 +1,33 @@
 ---
-title: "Модальные окна и popout: оверлеи как маршруты"
-description: "Оверлеи как маршруты: showModal, useModalProps и порядок открытия и закрытия."
+title: "Модальные окна и popout"
+description: "Объявление окон, передача параметров, закрытие и поведение истории."
 sidebar:
     order: 3
     label: "Модальные окна и popout"
 ---
 
-Модальное окно — не команда поверх истории, а дочерний маршрут своей панели. Открытое модальное окно видно в URL, переживает перезагрузку, закрывается системным «назад» и восстанавливается глубокой ссылкой.
+Используйте модальное окно для экрана, который должен открываться по ссылке. Используйте popout для временного диалога, например подтверждения через `Alert`.
+
+Модальные окна имеют маршруты, но при открытии из приложения видимый URL можно оставить на панели. Popout хранится только в истории браузера и не открывается по отдельной ссылке.
 
 ## Объявление
 
-Модальные окна объявляются в опциях панели, которой они принадлежат:
+Добавьте окна в опции панели. Например, в файле объявления `plansView`:
 
 ```tsx
+import { modalProps } from "@vkma.dev/router/preset";
+import { lazy } from "react";
+import { DeleteMeetingPopout } from "./delete.ui";
+
 export const meetingPanel = plansView.panel(
     "meeting/$id",
     {
         modals: {
             edit: lazy(() => import("./edit.ui")),
-            share: lazy(() => import("./share.ui")),
+            share: {
+                component: lazy(() => import("./share.ui")),
+                props: modalProps<{ note?: string }>(),
+            },
             attendees: {
                 component: lazy(() => import("./attendees.ui")),
                 modals: { invite: lazy(() => import("./invite.ui")) }, // вложенные
@@ -30,7 +39,7 @@ export const meetingPanel = plansView.panel(
 );
 ```
 
-Запись `{ component, modals }` делает вложенные модальные окна дочерними маршрутами самого модального окна. Объявление рекурсивно. Окна одной цепочки — соседние маршруты панели.
+Вложенный объект `modals` добавляет следующий уровень окон. `modalProps` описывает тип данных, которые можно передать при открытии. Он не задаёт значения по умолчанию.
 
 Передайте `routeMasks` в роутер, иначе открытие модального окна запишет его путь в адресную строку:
 
@@ -44,86 +53,105 @@ export const router = createRouter({
 
 ## Компонент модального окна
 
-Хост владеет навигацией и порядком открытия и закрытия; компонент рендерит собственную поверхность:
+В файле компонента используйте `ModalPageSurface` или `ModalCardSurface`. Они подключают закрытие и анимацию к роутеру:
 
 ```tsx
+// src/panels/plans/share.ui.tsx
 import { ModalCardSurface, useModalProps, useNavigator } from "@vkma.dev/router/preset";
+import { Button } from "@vkontakte/vkui";
+import type { ReactElement } from "react";
+import { meetingPanel } from "./plans.panel";
 
 export default function ShareMeetingCard(): ReactElement {
-    const { note } = useModalProps<{ note?: string }>() ?? {};
+    const { note } = useModalProps(meetingPanel.modals.share) ?? {};
     const navigator = useNavigator();
 
     return (
         <ModalCardSurface
             title="Поделиться встречей"
             description={note ?? "Выберите получателя"}
-            actions={/* … */}
+            actions={<Button onClick={() => navigator.hideModal()}>Закрыть</Button>}
         />
     );
 }
 ```
 
-`ModalPageSurface` и `ModalCardSurface` принимают заголовок, размер и оформление обычными пропсами. Содержимое модального окна контекстуально, а не декларативно. Панельные хуки (`usePanelParams(meetingPanel)`) работают и внутри модального окна: оно читает параметры панели-владельца.
+Заголовок, размер и оформление задаются пропсами выбранного компонента. Для доступа к параметрам панели внутри окна используйте `usePanelParams(meetingPanel)`.
 
 ## Открытие и пропсы
 
 ```tsx
 const navigator = useNavigator();
 
-void navigator.showModal({ to: "/meeting/$id/edit", params: { id }, props: { note: "…" } });
+void navigator.showModal(meetingPanel.modals.share, {
+    params: { id: "1" },
+    props: { note: "Выберите получателя" },
+});
 navigator.hideModal();
 ```
 
-`props` должны быть сериализуемыми (structured clone): они передаются в `history.state` и читаются через `useModalProps()`. Пропсы переживают перезагрузку и back/forward. Уходящее модальное окно удерживает последние пропсы, пока анимируется наружу.
+Передавайте в `props` данные, которые можно сохранить через structured clone. Функции и React-элементы не подходят. Эти данные доступны через `useModalProps` и сохраняются при перемещении по истории, но не передаются в скопированной ссылке.
 
-Глобальное модальное окно открывается с любой панели и адресуется через `?modal=<id>`:
+Глобальное окно доступно с любой панели. Объявите его отдельно:
 
 ```tsx
-void navigator.showGlobalModal("create", { props: { prefill: "…" } });
+// src/overlays.tsx
+import { defineGlobalModal, ModalPageSurface } from "@vkma.dev/router/preset";
+import type { ReactElement } from "react";
+
+function SettingsModal(): ReactElement {
+    return <ModalPageSurface>Настройки</ModalPageSurface>;
+}
+
+export const settingsModal = defineGlobalModal("settings", { component: SettingsModal });
 ```
 
-Объявите его в `createApp({ modals: { create: CreateMeetingModal } })`. URL маскируется обратно до пути панели, поэтому глубокая ссылка `?modal=create` тоже работает. `hideModal()` на первой записи истории (модальное окно по глубокой ссылке) заменяет запись на панель.
+Добавьте `settingsModal` в `createApp({ views: [plansView], modals: { settings: settingsModal } })` и открывайте через `navigator.showGlobalModal(settingsModal)`. Для прямого открытия по ссылке используйте `?modal=settings`.
+
+`hideModal()` возвращает на панель. Если окно открыто по глубокой ссылке на первой записи истории, роутер заменяет текущую запись панелью.
 
 ## Порядок открытия и закрытия
 
-Два правила, которые хост гарантирует:
+| Переход                             | Что делает возврат                             |
+| ----------------------------------- | ---------------------------------------------- |
+| Между соседними окнами одной панели | Возвращает на панель, предыдущее окно заменено |
+| Из родительского окна во вложенное  | Возвращает к родительскому окну                |
 
-- **Соседние окна заменяют запись.** Переход от одного модального окна к другому в пределах одной панели делает replace. Стека модальных окон нет, «назад» возвращает на панель (как в старом роутере).
-- **Вложенные добавляют запись.** Цель, путь которой начинается с `fullPath` открытого окна, добавляется в историю: back отматывает ровно один уровень перед показом родителя.
-
-Каждая смена цели последовательна: предыдущее окно получает `open=false`, его `onClosed` завершает выход, и только потом цель получает `open=true`. Двух открытых окон не бывает. Смена цели во время выхода отменяет выход: VKUI разворачивает переход на лету.
-
-Глубокая ссылка на вложенное модальное окно разворачивает всю цепочку предков, панель плюс каждый уровень снаружи внутрь, чтобы back шёл по естественному стеку.
+Новое окно открывается после закрытия предыдущего. Не управляйте `open`, `onClose` и `onClosed` у `ModalPageSurface` или `ModalCardSurface` самостоятельно.
 
 ## Popout
 
-Popout — временный слой без маршрута: `ScreenSpinner`, `Alert`. Идентификатор и сериализуемые пропсы пишутся в `history.state`, компоненты берутся из реестров: сначала реестр текущей панели (`PanelOptions.popouts`), затем глобальный `createApp({ popouts })`. Конфликт id между ними — ошибка в консоли в режиме разработки.
+Объявите компонент popout в `popouts` панели или приложения. Для примера выше доступна типизированная ссылка `meetingPanel.popouts.delete`:
 
 ```tsx
-void navigator.showPopout("delete", { id: "m1" });
+navigator.showPopout(meetingPanel.popouts.delete, { id: "1" });
 navigator.hidePopout();
 ```
 
-Хост передаёт `onClose`. Передайте его в `onClosed` VKUI-компонента:
+Роутер передаёт компоненту функцию `onClose` для удаления popout. В `Alert` VKUI 8 передайте её в `onClosed`, чтобы дождаться анимации закрытия:
 
 ```tsx
-export function DeleteMeetingPopout({ id, onClose }: { id?: string; onClose: () => void }) {
+// src/panels/plans/delete.ui.tsx
+import { Alert } from "@vkontakte/vkui";
+import type { ReactElement } from "react";
+
+export function DeleteMeetingPopout({
+    id,
+    onClose,
+}: {
+    id: string;
+    onClose: () => void;
+}): ReactElement {
     return (
         <Alert
+            title={`Встреча ${id}`}
             onClosed={onClose}
-            actions={[
-                {
-                    title: "Удалить",
-                    action: () => {
-                        /* … */ onClose();
-                    },
-                },
-            ]}
+            actions={[{ title: "Отмена", mode: "cancel" }]}
         />
     );
 }
 ```
 
-Back закрывает popout, back/forward восстанавливает его пропсы. В history state пишутся только id и данные, никогда не React-элементы.
+Возврат закрывает popout. Пропсы должны быть сериализуемыми. Если popout с таким именем есть и у панели, и у приложения, используйте разные имена, чтобы избежать конфликта.
 
 Режимы URL и синхронизация с хостом описаны в [истории](/router/history/).

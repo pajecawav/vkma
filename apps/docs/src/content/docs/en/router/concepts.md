@@ -1,62 +1,60 @@
 ---
-title: "Router concepts: URL-driven navigation, four layers"
-description: "The URL-driven model, the four package layers, and additivity over TanStack Router."
+title: "Router concepts"
+description: "Views, panels, screen addresses, choosing imports and data hooks."
 sidebar:
     order: 1
     label: "Concepts"
 ---
 
-All navigation state lives in the URL: which view, panel, modal and popout are open is written down as TanStack Router routes. The host's back button, a reload and a deep link restore the screen with no separate navigation store.
+A panel defines a screen with its own address. A `View` groups panels for back navigation. A modal belongs to a panel route or opens globally. A popout has no separate route and stores its state in browser history.
+
+URL data can be shared in a link. Props stored in `history.state` are not included in that link.
 
 Coming from the old `@vkontakte/vk-mini-apps-router`? Start with the [migration page](/en/router/migration/).
 
-## Four layers
+## Choosing imports
 
-One package, four subpath exports. The layers point strictly downward:
+For a VKUI app, use `@vkma.dev/router/preset`. It provides panel declarations, the navigator, hooks and router components.
 
-| Import                    | Layer                                                                              |
-| ------------------------- | ---------------------------------------------------------------------------------- |
-| `@vkma.dev/router`        | React-free core: `createVkHistory`, `createBridgeSync`, `createSwipeBackManager`   |
-| `@vkma.dev/router/react`  | data hooks with freeze semantics: `usePanelParams` and friends, `usePanelsHistory` |
-| `@vkma.dev/router/vkui`   | VKUI hosts: `VkView`, `Modals`, `Popouts`, `NotFound`, `ModalPageSurface`          |
-| `@vkma.dev/router/preset` | `createApp` + `defineView`/`definePanel`, `useNavigator`, `createVkLink`, sugar    |
+| Import                    | When to use it                                          |
+| ------------------------- | ------------------------------------------------------- |
+| `@vkma.dev/router/preset` | Configure a VKUI app with `createApp` and `defineView`  |
+| `@vkma.dev/router`        | History and bridge integration without React components |
+| `@vkma.dev/router/react`  | Data hooks for custom route setup                       |
+| `@vkma.dev/router/vkui`   | Individual VKUI integration components                  |
 
-Two rules keep the layers clean:
-
-- VKUI never leaks below `/vkui` — the core runs in any React setup, with or without VKUI.
-- The bridge is a structural `{ send, subscribe }`: both `@vkma.dev/bridge` and `@vkontakte/vk-bridge` fit; there is a hard dependency on neither.
-
-Import from `/preset` when you build a VKUI app. The layer re-exports everything below it. The lower subpaths matter when you consume only part of the package.
+Host synchronization supports both `@vkma.dev/bridge` and `@vkontakte/vk-bridge`.
 
 ## The package adds to TanStack
 
-`@tanstack/react-router` is not a dependency of the package, install it yourself. The package re-invents nothing on top of TanStack. Route options (`loader`, `beforeLoad`, `validateSearch`, `lazy`, `pendingComponent`, …) pass into the routes untouched: everything TanStack Router does keeps working here. Its documentation applies to data and validation. The [bridge](/en/bridge/) and router packages answer different questions.
+Install `@tanstack/react-router` alongside the package. Use its `loader`, `beforeLoad`, `validateSearch` and `pendingComponent` options for data loading and search validation.
+
+Pass declared panel and modal references to type-check navigation. String paths are available as an alternative, but do not provide the same parameter checking in a tree created with `createApp`.
 
 ## Navigation tools
 
-Everything the old router drove with string ids converges into two tools:
-
-- `useNavigator()` — push/replace/back/backToFirst, `showModal`/`showGlobalModal`/`hideModal`, `showPopout`/`hidePopout` and `block`. The hook subscribes to no router state, so using the hook triggers no re-renders and the navigator object has a stable identity.
-- `createVkLink(CellButton)` — turns any component into a typed link: the targets are the same Page objects `navigator.push` accepts.
+| Tool                      | Purpose                                                      |
+| ------------------------- | ------------------------------------------------------------ |
+| `useNavigator()`          | Navigate, go back, open and close overlays, block navigation |
+| `createVkLink(Component)` | Link to a panel with parameter checking                      |
 
 Both take panel handles instead of strings, see [views and panels](/en/router/views-and-panels/).
 
 ## Panels stay mounted
 
-The `/vkui` layer renders every panel of a view as an always-mounted VKUI `View` child. Two consequences look like bugs but are inherent VKUI behavior:
+Do not assume a hidden panel is unmounted. Check whether it is active before performing actions intended only for the open screen.
 
-- VKUI infers the animation direction from the declaration order of the children: a push that skips panels back animates BACK;
-- `replace` still animates.
+Panel declaration order determines VKUI animation direction. Declare panels from the initial screen to detail screens. `replace` changes the history entry but does not disable animation.
 
 Details in [views and panels](/en/router/views-and-panels/).
 
 ## Data hooks during the back animation
 
-A panel stays mounted during the back animation while its route no longer matches. Raw TanStack hooks (`useParams`, `useLoaderData`) throw at that moment. Use the package hooks: `usePanelParams`, `usePanelSearch`, `usePanelLoaderData`. They never throw and retain the last value while the panel stays mounted.
+In panel components, use `usePanelParams`, `usePanelSearch` and `usePanelLoaderData` instead of the corresponding TanStack hooks directly. During back navigation, a route may be inactive while its panel is still animating. The package hooks retain its last data and do not throw because the route is no longer active.
 
 ## Next
 
-- [Views and panels](/en/router/views-and-panels/) — `defineView`, animation order, loaders.
-- [Modals and popouts](/en/router/modals-and-popouts/) — overlays as routes.
-- [History and the host](/en/router/history/) — URL modes, `VKWebAppSetLocation`, swipe-back.
-- [Migration](/en/router/migration/) — from `@vkontakte/vk-mini-apps-router`.
+- [Panels and data](/en/router/views-and-panels/)
+- [Modals and popouts](/en/router/modals-and-popouts/)
+- [History and the host](/en/router/history/)
+- [Migration](/en/router/migration/)

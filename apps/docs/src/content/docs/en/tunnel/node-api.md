@@ -6,7 +6,7 @@ sidebar:
     label: "Node API"
 ---
 
-`createTunnel` starts a tunnel from code: from a script, from a server on Express, from a build task. It does what the CLI does, but a program drives it.
+Use `createTunnel` in a script or server app when you need to start and stop a tunnel from code. The local HTTP server must already be running.
 
 ## Creating a tunnel
 
@@ -14,36 +14,53 @@ sidebar:
 // tunnel.mts
 import { createTunnel } from "@vkma.dev/tunnel";
 
-const tunnel = await createTunnel({ port: 5173 });
-console.log(tunnel.primaryUrl); // https://<id>.opentunnel.xyz
+const controller = new AbortController();
+process.once("SIGINT", () => controller.abort());
 
-for await (const event of tunnel.events) {
-    if (event.type === "reconnecting") console.warn("the tunnel is reconnecting");
-    // the loop ends when the tunnel stops
-}
+const tunnel = await createTunnel({
+    port: 5173,
+    signal: controller.signal,
+    onEvent(event) {
+        if (event.type === "reconnecting") console.warn("Tunnel reconnecting");
+    },
+});
 
-await tunnel.closed; // resolves after close(), rejects on a fatal error
+console.log(tunnel.primaryUrl);
+await tunnel.closed;
 ```
 
-`createTunnel(options)` returns a promise. It resolves once the tunnel is up. `tunnel.close()` closes the tunnel.
+The `createTunnel` promise returns a tunnel object after connecting. In this example, Ctrl+C aborts the signal and stops the tunnel. To stop it explicitly, call `await tunnel.close()`.
+
+`tunnel.closed` settles when the tunnel stops and rejects on a fatal error.
 
 ## Options
 
-`options` takes the fields of the [config](/en/tunnel/config/) (`provider`, `port`, `host`, `profile` and the provider's section) and, besides them:
+`port` is required. You can also pass `provider`, `host`, `profile` and a provider section with the same fields as the [config](/en/tunnel/config/).
 
-| Option        | Meaning                                                                                                                       |
-| ------------- | ----------------------------------------------------------------------------------------------------------------------------- |
-| `signal`      | an `AbortSignal`, aborting it stops the tunnel                                                                                |
-| `onEvent`     | a function that receives every tunnel event                                                                                   |
-| `onProgress`  | a function that receives the stage of the connection                                                                          |
-| `onWarning`   | a function that receives warnings                                                                                             |
-| `keepAlive`   | the periodic request against an idle connection, `true` by default                                                            |
-| `hostRewrite` | the proxy that rewrites the `Host` header, on by default                                                                      |
-| `dataDir`     | the directory that stores identities                                                                                          |
-| `cwd`         | the working directory for config discovery, the default profile name and a relative `cloudflared.binary`                      |
-| `pid`         | the process id written into the profile record; it names the rival process in a route-conflict hint. `process.pid` by default |
+`createTunnel` does not discover or load a config file automatically. Pass settings explicitly.
 
-The handle's `hostname`, `urls` and `primaryUrl` follow the provider.
+| Option        | Meaning                                                                            |
+| ------------- | ---------------------------------------------------------------------------------- |
+| `signal`      | an `AbortSignal`, aborting it stops the tunnel                                     |
+| `onEvent`     | a function that receives every tunnel event                                        |
+| `onProgress`  | a function that receives the stage of the connection                               |
+| `onWarning`   | a function that receives warnings                                                  |
+| `keepAlive`   | the periodic request against an idle connection, `true` by default                 |
+| `hostRewrite` | Rewrite the `Host` header, enabled by default                                      |
+| `dataDir`     | Profile storage directory                                                          |
+| `cwd`         | Directory used for the default profile name and relative `cloudflared.binary` path |
+| `pid`         | Process ID for conflict diagnostics, defaults to `process.pid`                     |
+
+## Address and status
+
+| Field or method | Purpose                            |
+| --------------- | ---------------------------------- |
+| `primaryUrl`    | Public URL of the selected route   |
+| `hostname`      | Public hostname without a protocol |
+| `urls`          | URLs for all routes                |
+| `status()`      | Current connection state           |
+
+Read the address again after `url-changed`. This matters for Cloudflare Quick Tunnel, where reconnection can change the URL.
 
 ## Events
 
@@ -62,6 +79,6 @@ Some events, `route-conflict` for one, reach `onEvent` before the `createTunnel`
 
 ## Next
 
-- [CLI](/en/tunnel/cli/) — the same from the terminal.
-- [Overview](/en/tunnel/) — the Vite plugin.
-- [Configuration](/en/tunnel/config/) — the fields that `options` takes.
+- [Running from the terminal](/en/tunnel/cli/)
+- [Connecting to Vite](/en/tunnel/)
+- [Provider settings](/en/tunnel/config/)

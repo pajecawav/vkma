@@ -11,6 +11,8 @@ sidebar:
 ```ts
 import bridge from "@vkma.dev/bridge";
 
+const controller = new AbortController();
+
 await bridge.send("VKWebAppGetUserInfo", undefined, {
     timeout: 5000,
     signal: controller.signal,
@@ -28,7 +30,7 @@ await bridge.send("VKWebAppGetUserInfo", undefined, {
 
 ## timeout
 
-Отклонение — `Error` с именем `TimeoutError` и сообщением вида `VK Bridge send "VKWebAppGetUserInfo" timed out after 5000ms`:
+Если время ожидания истекло, `send` отклоняется с `Error`, у которого `name` равен `"TimeoutError"`:
 
 ```ts
 try {
@@ -42,39 +44,30 @@ try {
 
 ## signal
 
-Отмена через `AbortController` покрывает закрытие окна, уход с экрана, потерю сети:
+Вызовите `abort()`, когда ответ больше не нужен, например при уходе с экрана:
 
 ```ts
 const controller = new AbortController();
-const user = bridge.send("VKWebAppGetUserInfo", undefined, { signal: controller.signal });
-controller.abort(); // промис отклоняется сразу
-```
+const request = bridge.send("VKWebAppGetUserInfo", undefined, { signal: controller.signal });
+controller.abort();
 
-Отклонение — `Error` с именем `AbortError`. Сигнал, для которого уже вызван `abort()`, отклоняет вызов до отправки: вызов не попадает ни в транспорт, ни в [журнал событий](/bridge/tap/).
-
-## Опоздавший ответ
-
-`timeout` и `abort` срабатывают для любого вызова. После отклонения ожидание снято: когда ответ всё же приходит, промис уже завершён, и ответ приходит как обычное событие, в `subscribe` и в журнал событий с `kind: "event"`. Второго отклонения не будет.
-
-## Повторы
-
-Встроенных повторов нет. Промис заканчивается на первом исходе. Оберните сами:
-
-```ts
-import bridge, { type UserInfo } from "@vkma.dev/bridge";
-
-async function getUserInfoWithRetry(attempts = 2): Promise<UserInfo> {
-    for (let i = 0; i <= attempts; i++) {
-        try {
-            return await bridge.send("VKWebAppGetUserInfo", undefined, { timeout: 3000 });
-        } catch (error) {
-            if (i === attempts || (error instanceof Error && error.name === "AbortError")) {
-                throw error;
-            }
-        }
+try {
+    await request;
+} catch (error) {
+    if (error instanceof Error && error.name === "AbortError") {
+        console.log("Ожидание отменено");
     }
-    throw new Error("unreachable");
 }
 ```
 
-Учитывайте, что хост мог получить и выполнить первый вызов. Повтор выполняет метод повторно. Для неидемпотентных методов (платежи, посты) решайте на стороне хоста, а не повторами.
+При отмене `send` отклоняется с `Error`, у которого `name` равен `"AbortError"`. Если сигнал уже отменён, мост не отправит запрос.
+
+## Опоздавший ответ
+
+Таймаут и отмена прекращают ожидание, но не отменяют действие, которое уже выполняет хост. Поздний ответ не изменит результат промиса. Он поступит в `subscribe` и [журнал событий](/bridge/tap/) как событие с `kind: "event"`.
+
+## Повторы
+
+Мост не повторяет запросы автоматически. Повторный `send` снова вызывает метод хоста.
+
+Не повторяйте платежи, публикации и другие действия с побочными эффектами только из-за таймаута. Хост мог выполнить первый запрос, даже если ответ не пришёл. Сначала проверьте результат действия.
