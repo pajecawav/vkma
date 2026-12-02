@@ -53,6 +53,7 @@ export class DevtoolsStore {
 	>();
 	private readonly listeners = new Set<() => void>();
 
+	/** Bounded synchronous notifications, after mutations/trim. No event queue. */
 	public onChange(listener: () => void): () => void {
 		if (this.listeners.size >= 32) {
 			throw new Error("Too many store observers");
@@ -69,7 +70,10 @@ export class DevtoolsStore {
 		}
 	}
 
-	public retentionOf(clientId: string) {
+	/** Only current registry entries have metadata; old client ids never accumulate. */
+	public retentionOf(
+		clientId: string,
+	): Readonly<{ sessionId: string; startSeq: number; droppedThrough: number }> | undefined {
 		return this.retention.get(clientId);
 	}
 
@@ -112,7 +116,7 @@ export class DevtoolsStore {
 			this.retention.set(info.clientId, {
 				sessionId: info.sessionId,
 				startSeq: this.seq,
-				droppedThrough: this.seq,
+				droppedThrough: 0,
 			});
 		}
 		this.clients.set(info.clientId, {
@@ -176,6 +180,7 @@ export class DevtoolsStore {
 				}
 				if (!status.online && !keepOnline.has(status.clientId)) {
 					this.clients.delete(status.clientId);
+					this.retention.delete(status.clientId);
 					overflow--;
 				}
 			}

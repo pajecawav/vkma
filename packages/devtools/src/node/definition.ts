@@ -8,7 +8,7 @@ import {
 	type WireEvent,
 } from "../shared/protocol.ts";
 import { ExecResponders } from "./exec-responders.ts";
-import { McpQueries, mcpSchemas } from "./mcp-query.ts";
+import { McpQueries, mcpSchemas, validate } from "./mcp-query.ts";
 import { bounded, redact } from "./mcp-redact.ts";
 import { DevtoolsStore } from "./store.ts";
 import { EmbeddedSubscriptions } from "./subscriptions.ts";
@@ -311,48 +311,21 @@ export const vkmaDevframe = defineDevframe({
 			description:
 				"Execute a VK Bridge method (e.g. VKWebAppGetUserInfo) on a connected mini app client and await its result. Client ids come from vkma:mcp-list-clients. Mutates the running app's bridge state, not files. Never automatically retry; output is redacted and bounded.",
 			safety: "action",
-			inputSchema: {
-				type: "object",
-				properties: {
-					clientId: {
-						type: "string",
-						description: "Target client id from vkma:mcp-list-clients",
-					},
-					name: {
-						type: "string",
-						description: "VK Bridge method name, e.g. VKWebAppGetUserInfo",
-					},
-					params: {
-						type: "object",
-						description: "Optional VK Bridge method params",
-					},
-				},
-				required: ["clientId", "name"],
-				additionalProperties: false,
-			},
+			inputSchema: mcpSchemas.execute,
 			examples: [
 				{
 					args: [{ clientId: "c3f…", name: "VKWebAppGetUserInfo" }],
 					description: "Fetch the current user on the given client",
 				},
 			],
-			handler: async (input: {
-				clientId?: unknown;
-				name?: unknown;
-				params?: Record<string, unknown>;
-			}) => {
-				// Plain tools bypass RPC args validation, so guard the required
-				// fields here; `params` passes through unchecked (the page-side
-				// execute reports VK's own rejection).
-				if (typeof input?.clientId !== "string" || typeof input?.name !== "string") {
-					throw new Error("vkma:mcp-execute: string `clientId` and `name` are required");
-				}
+			handler: async (input: unknown) => {
+				const value = validate(input, mcpSchemas.execute);
 				return bounded(
 					redact(
 						await runExecute({
-							clientId: input.clientId,
-							name: input.name,
-							params: input.params,
+							clientId: value.clientId as string,
+							name: value.name as string,
+							params: value["params"] as Record<string, unknown> | undefined,
 						}),
 					),
 				);

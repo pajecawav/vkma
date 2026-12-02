@@ -4,7 +4,7 @@ import { McpQueries } from "./mcp-query.ts";
 import { bounded, bytes, redact, RESPONSE_BYTES, safeUrl } from "./mcp-redact.ts";
 import { DevtoolsStore } from "./store.ts";
 
-export const client = (clientId = "a", sessionId = "s"): ClientInfo => ({
+const client = (clientId = "a", sessionId = "s"): ClientInfo => ({
 	clientId,
 	sessionId,
 	connectedAt: Date.now(),
@@ -15,7 +15,7 @@ export const client = (clientId = "a", sessionId = "s"): ClientInfo => ({
 	bridge: true,
 	launchParams: { vk_app_id: "1", sign: "private", unknown: "private" },
 });
-export const event = (
+const event = (
 	overrides: Partial<WireEvent> = {},
 ): Omit<WireEvent, "seq" | "clientId" | "runId"> => ({
 	id: 1,
@@ -26,7 +26,7 @@ export const event = (
 	payload: { text: "Hello.*", access_token: "private" },
 	...overrides,
 });
-export function fixture() {
+function fixture() {
 	const store = new DevtoolsStore();
 	store.touchClient(client());
 	const mcp = new McpQueries(store);
@@ -42,6 +42,58 @@ const result = (value: unknown) =>
 
 describe("MCP bounded queries", () => {
 	afterEach(() => vi.useRealTimers());
+	it("does not copy unexpected source fields or search raw/over-budget payloads", () => {
+		const { store, mcp } = fixture();
+		const raw = { ...event(), unexpectedCredential: "private" };
+		store.pushEvents("a", [raw]);
+		expect(JSON.stringify(mcp.query({ clientId: "a", includePayload: true }))).not.toContain(
+			"private",
+		);
+		expect(store.snapshotEvents()[0]).toHaveProperty("unexpectedCredential", "private");
+		store.pushEvents("a", [
+			event({
+				payload: Object.fromEntries(
+					Array.from({ length: 40 }, (_, i) => [`field${i}`, "needle".repeat(90)]),
+				),
+			}),
+		]);
+		expect(result(mcp.query({ clientId: "a", query: "needle" })).events).toEqual([]);
+	});
+	it("keeps retention metadata bounded to registered clients", () => {
+		const { store } = fixture();
+		for (let i = 0; i < 80; i++) {
+			store.touchClient({
+				...client(`offline-${i}`),
+				connectedAt: i,
+				lastSeenAt: Date.now() - 20_000,
+			});
+		}
+		expect(store.listClients()).toHaveLength(24);
+		expect(store.retentionOf("offline-0")).toBeUndefined();
+		store.deleteClients(["offline-79"]);
+		expect(store.retentionOf("offline-79")).toBeUndefined();
+	});
+	it("keeps large registry previews from obscuring client discovery", () => {
+		const { store, mcp } = fixture();
+		for (let i = 0; i < 24; i++) {
+			store.touchClient({
+				...client(i === 0 ? "a" : `client-${i}`),
+				lastSeenAt: Date.now() + 1,
+				launchParams: Object.fromEntries(
+					Array.from({ length: 40 }, (_, n) => [`vk_test_${n}`, "ü".repeat(512)]),
+				),
+			});
+		}
+		const listed = mcp.list({});
+		expect(listed).toMatchObject({
+			status: "ok",
+			clients: expect.arrayContaining([
+				expect.objectContaining({ clientId: "a", truncated: true }),
+			]),
+		});
+		expect((listed as { clients: unknown[] }).clients).toHaveLength(24);
+		expect(bytes(listed)).toBeLessThanOrEqual(RESPONSE_BYTES);
+	});
 	it("waits for retained/future matches, ignoring nonmatches and other clients", async () => {
 		vi.useFakeTimers();
 		const { store, mcp } = fixture();
@@ -104,6 +156,45 @@ describe("MCP bounded queries", () => {
 		await vi.advanceTimersByTimeAsync(1);
 		expect(await next).toMatchObject({ status: "timeout" });
 	});
+	it("rechecks after subscription, pages wait matches and releases observers on deletion", async () => {
+		vi.useFakeTimers();
+		const { store, mcp } = fixture();
+		const subscribe = store.onChange.bind(store);
+		vi.spyOn(store, "onChange").mockImplementationOnce(listener => {
+			// A row arriving between the first read and subscription must not vanish.
+			store.pushEvents("a", [event()]);
+			return subscribe(listener);
+		});
+		const input = { clientId: "a", runId: store.runId, sessionId: "s", afterSeq: 0 };
+		expect(await mcp.wait(input)).toMatchObject({ status: "matched" });
+		expect(vi.getTimerCount()).toBe(0);
+		store.pushEvents("a", [event(), event()]);
+		expect(await mcp.wait({ ...input, limit: 1 })).toMatchObject({
+			nextAfterSeq: 1,
+			events: [{ seq: 1 }],
+		});
+		expect(await mcp.wait({ ...input, afterSeq: 1, limit: 1 })).toMatchObject({
+			nextAfterSeq: 2,
+		});
+		const waiting = mcp.wait({ ...input, afterSeq: 3 });
+		store.deleteClients(["a"], Date.now() + 16_000);
+		expect(await waiting).toEqual({ status: "unknown-client" });
+		expect(vi.getTimerCount()).toBe(0);
+	});
+	it("detects same-timestamp session resets and foreign-run cursors", () => {
+		const { store, mcp } = fixture();
+		store.pushEvents("a", [event(), event()]);
+		const page = result(mcp.query({ clientId: "a", limit: 1 }));
+		const next = fixture();
+		expect(next.mcp.query({ clientId: "a", limit: 1, cursor: page.cursor })).toEqual({
+			status: "reset",
+		});
+		const previous = store.getClient("a")!;
+		store.touchClient({ ...previous, sessionId: "next" });
+		expect(mcp.query({ clientId: "a", limit: 1, cursor: page.cursor })).toEqual({
+			status: "reset",
+		});
+	});
 	it("inspects same-client requests with duration, context and error responses", () => {
 		const { store, mcp } = fixture();
 		store.touchClient(client("b"));
@@ -148,6 +239,32 @@ describe("MCP bounded queries", () => {
 		);
 		expect(mcp.request({ clientId: "a", requestSeq: 2 })).toEqual({ status: "history-loss" });
 	});
+	it("pairs successful responses only after the send in the current session", () => {
+		const { store, mcp } = fixture();
+		store.pushEvents("a", [
+			event({ ts: 20 }),
+			event({ kind: "response", reqId: 1, ts: 15, ok: true }),
+		]);
+		expect(mcp.request({ clientId: "a", requestSeq: 1 })).toMatchObject({
+			status: "answered",
+			response: { ok: true },
+			durationMs: null,
+		});
+		store.touchClient({ ...store.getClient("a")!, sessionId: "new" });
+		store.pushEvents("a", [
+			event({ kind: "response", reqId: 1 }),
+			event(),
+			event({ kind: "response", reqId: 1, ts: 25, ok: true }),
+		]);
+		expect(mcp.request({ clientId: "a", requestSeq: 1 })).toEqual({
+			status: "missing-request",
+		});
+		expect(mcp.request({ clientId: "a", requestSeq: 4 })).toMatchObject({
+			status: "answered",
+			response: { seq: 5 },
+			durationMs: 15,
+		});
+	});
 	it("bounds request detail and context even with huge nested payloads", () => {
 		const { store, mcp } = fixture();
 		store.pushEvents(
@@ -156,7 +273,7 @@ describe("MCP bounded queries", () => {
 				event({
 					id,
 					payload: Object.fromEntries(
-						Array.from({ length: 40 }, (_, i) => [i, "ü".repeat(512)]),
+						Array.from({ length: 12 }, (_, i) => [i, "z".repeat(500)]),
 					),
 				}),
 			),
@@ -169,6 +286,7 @@ describe("MCP bounded queries", () => {
 		});
 		expect(bytes(response)).toBeLessThanOrEqual(RESPONSE_BYTES);
 		expect(response).toHaveProperty("request.seq", 15);
+		expect(response).toHaveProperty("contextTruncated", true);
 	});
 	it("combines filters with literal redacted search and omits payloads by default", () => {
 		const { store, mcp } = fixture();
@@ -253,13 +371,28 @@ describe("MCP bounded queries", () => {
 			nested: { ID_TOKEN: "private" },
 			url: client().url,
 		};
-		value.cycle = value;
+		value["cycle"] = value;
 		const copy = JSON.stringify(redact(value));
 		expect(copy).not.toContain("private");
 		expect(copy).not.toContain("user:pass");
 		expect(copy).toContain("[circular]");
-		expect(value.Authorization).toBe("private");
+		expect(redact({ big: 1n, map: new Map([["access_token", "private"]]) })).toEqual({
+			big: "[unserializable]",
+			map: "[unserializable]",
+		});
+		expect(value["Authorization"]).toBe("private");
 		expect(safeUrl(client().url)).not.toContain("code=");
+		expect(
+			JSON.stringify(
+				redact({
+					apiKey: "private",
+					refreshToken: "private",
+					url: "wss://user:private@example.com",
+					nestedUrl:
+						"https://example.com?referrer=https%3A%2F%2Fuser%3Aprivate%40nested.test",
+				}),
+			),
+		).not.toContain("private");
 		expect(bytes(bounded("x".repeat(RESPONSE_BYTES)))).toBeLessThanOrEqual(RESPONSE_BYTES);
 		const { store, mcp } = fixture();
 		store.pushEvents(

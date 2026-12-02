@@ -3,11 +3,17 @@ import { isLaunchParamKey } from "../shared/protocol.ts";
 export const RESPONSE_BYTES = 64 * 1024;
 const MASK = "[redacted]";
 const CUT = "[truncated]";
+const URL_PATTERN = /[a-z][a-z0-9+.-]*:\/\/[^\s"'<>]+/gi;
 const sensitive = (key: string) =>
-	/(?:sign|token|secret|password|authorization|cookie|credential|auth_key|sid|hash)/i.test(key);
+	/(?:sign|token|secret|password|passwd|passphrase|authorization|cookie|credential|auth[_-]?key|api[_-]?key|session[_-]?(?:id|key)|bearer|sid|hash)/i.test(
+		key,
+	);
 
 /** URL query values are opt-in, unlike arbitrary object fields. */
-export function safeUrl(value: string): string {
+export function safeUrl(value: string, depth = 0): string {
+	if (depth > 3) {
+		return MASK;
+	}
 	try {
 		const url = new URL(value);
 		if (!["https:", "http:"].includes(url.protocol)) {
@@ -20,7 +26,14 @@ export function safeUrl(value: string): string {
 		url.search = "";
 		for (const [key, val] of params) {
 			if (isLaunchParamKey(key)) {
-				url.searchParams.append(key, sensitive(key) ? MASK : val.slice(0, 256));
+				url.searchParams.append(
+					key,
+					sensitive(key)
+						? MASK
+						: val
+								.slice(0, 256)
+								.replace(URL_PATTERN, nested => safeUrl(nested, depth + 1)),
+				);
 			}
 		}
 		return url.toString().slice(0, 2048);
@@ -39,8 +52,10 @@ export function redact(value: unknown): unknown {
 		}
 		if (typeof item === "string") {
 			return (
-				item.replace(/https?:\/\/[^\s"'<>]+/gi, safeUrl).slice(0, 512) +
-				(item.length > 512 ? CUT : "")
+				item
+					.slice(0, 4096)
+					.replace(URL_PATTERN, url => safeUrl(url))
+					.slice(0, 512) + (item.length > 512 ? CUT : "")
 			);
 		}
 		if (item === null || typeof item === "boolean") {
@@ -62,11 +77,15 @@ export function redact(value: unknown): unknown {
 				.map(v => visit(v, depth + 1))
 				.concat(item.length > 40 ? [CUT] : []);
 		}
+		const prototype: unknown = Object.getPrototypeOf(item);
+		if (prototype !== null && prototype !== Object.prototype) {
+			return "[unserializable]";
+		}
 		const out: Record<string, unknown> = Object.create(null);
 		let count = 0;
 		for (const key of Object.keys(item)) {
 			if (++count > 40 || remaining < 0) {
-				out.$truncated = true;
+				out["$truncated"] = true;
 				break;
 			}
 			const descriptor = Object.getOwnPropertyDescriptor(item, key);
@@ -87,5 +106,12 @@ export function bytes(value: unknown): number {
 
 /** Last-resort hard bound, including metadata/execute results. */
 export function bounded(value: unknown): unknown {
-	return bytes(value) <= RESPONSE_BYTES ? value : { status: "output-truncated", truncated: true };
+	try {
+		const json = JSON.stringify(value);
+		return Buffer.byteLength(json) <= RESPONSE_BYTES
+			? (JSON.parse(json) as unknown)
+			: { status: "output-truncated", truncated: true };
+	} catch {
+		return { status: "unserializable-output" };
+	}
 }

@@ -16,7 +16,7 @@ VK Mini Apps developers running their mini app on a local dev server (Vite). The
 
 ## Product Purpose
 
-Show the full VK Bridge dialogue (outgoing `send`, incoming events, launch params) of a mini app under development, live, in one timeline — and let the developer inject bridge events (`execute`) into the running app without the VK environment. Success: the developer never needs the chrome extension or console logging to understand what the app sends and receives.
+Show the full VK Bridge dialogue (outgoing `send`, incoming events, launch params) of a mini app under development, live, in one timeline — and let the developer call real bridge methods (`execute`) on a selected running client. Execute does not inject synthetic responses or replace the VK environment. Success: the developer never needs the chrome extension or console logging to understand what the app sends and receives.
 
 ## Positioning
 
@@ -38,6 +38,8 @@ A devframe-based devtools page (`/__vkma`, like `/__unocss` for UnoCSS) embedded
 - Auth always on (devframe interactive OTP); `allowedOrigins` widened by the plugin for LAN/tunnel.
 - v0.1 ships as a Vite plugin only; other bundlers use manual alias/import later. React is an optional peer dependency of the package.
 - Decided: ring buffer keeps the last 500 events per node; FAB is a shadow-DOM button + overlay iframe. On viewports ≤560px the overlay is a full-bleed sheet: it covers the button and closes from the panel header (× or Escape).
+- Agent debugging: opt-in MCP exposes five flat tools: `vkma:mcp-list-clients`, `vkma:mcp-query-events`, `vkma:mcp-get-request`, `vkma:mcp-wait-for-events` (read) and `vkma:mcp-execute` (action). The former `vkma:mcp-state` dump is removed. Agents choose a client explicitly, search bounded oldest-first snapshot pages, inspect a send by global sequence and wait without polling with pinned run/session watermarks. All tools respect embedded scope before reading or acting. Execute calls the real bridge once, with no automatic retries.
+- MCP is a debugging view of the shared 500-row/~8 MiB ring, not a recording or a source of confirmed request timeouts: an unanswered observed send is not a timeout. History loss, expired cursors, resets, unknown clients and wait timeouts have explicit outcomes. Responses are JSON-safe and at most 64 KiB, with opt-in bounded event payload previews and MCP-only recursive credential/URL redaction. Search sees only redacted previews. Arbitrary free-text secrets cannot be reliably scrubbed; there is no raw bypass, persistence, replay or mock surface. Panel data and auth policy are unchanged.
 
 ## Brand Commitments
 

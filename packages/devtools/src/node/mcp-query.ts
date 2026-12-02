@@ -17,12 +17,18 @@ const filters = {
 	name: text,
 	ok: { type: "boolean" },
 	query: text,
-	since: { type: "number", minimum: 0 },
-	until: { type: "number", minimum: 0 },
+	since: { type: "number", minimum: 0, maximum: Number.MAX_SAFE_INTEGER },
+	until: { type: "number", minimum: 0, maximum: Number.MAX_SAFE_INTEGER },
 	limit: { ...integer(100, 30), minimum: 1 },
 	includePayload: { type: "boolean", default: false },
 };
 export const mcpSchemas = {
+	execute: {
+		type: "object",
+		properties: { clientId: text, name: text, params: { type: "object" } },
+		required: ["clientId", "name"],
+		additionalProperties: false,
+	},
 	wait: {
 		type: "object",
 		properties: {
@@ -58,7 +64,29 @@ export const mcpSchemas = {
 	},
 };
 
-type Input = Record<string, unknown>;
+type Input = Record<string, unknown> &
+	Partial<
+		Record<
+			| "clientId"
+			| "kind"
+			| "name"
+			| "ok"
+			| "query"
+			| "since"
+			| "until"
+			| "limit"
+			| "includePayload"
+			| "runId"
+			| "sessionId"
+			| "requestSeq"
+			| "contextBefore"
+			| "contextAfter"
+			| "afterSeq"
+			| "timeoutMs"
+			| "cursor",
+			unknown
+		>
+	>;
 /** Plain tools do not receive RPC validation. Keep runtime checks aligned with the advertised schema. */
 export function validate(
 	input: unknown,
@@ -80,13 +108,13 @@ export function validate(
 		}
 	>;
 	for (const key of schema.required ?? []) {
-		if (value[key] === undefined) {
+		if (!Object.hasOwn(value, key) || value[key] === undefined) {
 			throw new Error(`Missing ${key}`);
 		}
 	}
 	for (const [key, val] of Object.entries(value)) {
 		const rule = properties[key];
-		if (!rule) {
+		if (!Object.hasOwn(properties, key) || !rule) {
 			throw new Error(`Unknown field ${key}`);
 		}
 		if (rule.type === "object") {
@@ -155,21 +183,34 @@ export class McpQueries {
 		const clients = this.store
 			.listClients()
 			.filter(c => scope === undefined || c.clientId === scope)
-			.map(c => ({
-				clientId: c.clientId,
-				sessionId: c.sessionId,
-				online: c.online,
-				bridge: c.bridge,
-				platform: redact(c.platform),
-				url: safeUrl(c.url),
-				launchParams: redact(
-					Object.fromEntries(
-						Object.entries(c.launchParams ?? {}).filter(([key]) =>
-							isLaunchParamKey(key),
+			.map(c => {
+				const item = {
+					clientId: c.clientId,
+					sessionId: c.sessionId,
+					online: c.online,
+					bridge: c.bridge,
+					platform: redact(c.platform),
+					url: safeUrl(c.url),
+					launchParams: redact(
+						Object.fromEntries(
+							Object.entries(c.launchParams ?? {}).filter(([key]) =>
+								isLaunchParamKey(key),
+							),
 						),
 					),
-				),
-			}));
+				};
+				let truncated = false;
+				if (bytes(item) > 2000) {
+					item.launchParams = { $truncated: true };
+					truncated = true;
+				}
+				if (bytes(item) > 2000) {
+					item.url = "[truncated]";
+					item.platform = "[truncated]";
+					truncated = true;
+				}
+				return Object.assign(item, truncated ? { truncated: true } : {});
+			});
 		return bounded({
 			status: "ok",
 			runId: this.store.runId,
@@ -179,15 +220,31 @@ export class McpQueries {
 	}
 
 	protected row(event: WireEvent, includePayload: boolean): Record<string, unknown> {
-		const { payload, ...metadata } = event;
+		// Explicit projection: source rows are untrusted; spreading an event
+		// would bypass redaction for unexpected fields outside `payload`.
+		const metadata = {
+			id: typeof event.id === "number" ? event.id : null,
+			ts: typeof event.ts === "number" ? event.ts : null,
+			clientId: event.clientId,
+			seq: event.seq,
+			runId: event.runId,
+			direction:
+				event.direction === "in" || event.direction === "out"
+					? event.direction
+					: "[invalid]",
+			kind: ["send", "response", "event"].includes(event.kind) ? event.kind : "[invalid]",
+			reqId: typeof event.reqId === "number" ? event.reqId : undefined,
+			ok: typeof event.ok === "boolean" ? event.ok : undefined,
+		};
+		const name = typeof event.name === "string" ? redact(event.name) : "[invalid]";
 		const row = {
 			...metadata,
-			name: redact(event.name),
-			...(includePayload ? { payload: redact(payload) } : {}),
+			name,
+			...(includePayload ? { payload: redact(event.payload) } : {}),
 		};
 		return bytes(row) <= 8192
 			? row
-			: { ...metadata, name: redact(event.name), payload: "[truncated]", truncated: true };
+			: { ...metadata, name, payload: "[truncated]", truncated: true };
 	}
 
 	protected matches(event: WireEvent, input: Input): boolean {
@@ -206,12 +263,13 @@ export class McpQueries {
 		if (typeof input.until === "number" && event.ts > input.until) {
 			return false;
 		}
-		return (
-			input.query === undefined ||
-			JSON.stringify([redact(event.name), redact(event.payload)])
-				.toLowerCase()
-				.includes((input.query as string).toLowerCase())
-		);
+		if (input.query === undefined) {
+			return true;
+		}
+		const preview = this.row(event, true);
+		return JSON.stringify([preview["name"], preview["payload"]])
+			.toLowerCase()
+			.includes((input.query as string).toLowerCase());
 	}
 
 	public request(input: unknown, scope?: string): unknown {
@@ -265,7 +323,10 @@ export class McpQueries {
 			incompleteHistory: retention.droppedThrough > retention.startSeq,
 		};
 		let contextTruncated = false;
-		while (bytes({ ...base, context, contextTruncated }) > RESPONSE_BYTES - 128) {
+		while (
+			context.length > 0 &&
+			bytes({ ...base, context, contextTruncated }) > RESPONSE_BYTES - 128
+		) {
 			context = context.slice(0, -1);
 			contextTruncated = true;
 		}
@@ -288,7 +349,7 @@ export class McpQueries {
 		if (Number(value.afterSeq) > this.store.lastSeq) {
 			throw new Error("afterSeq exceeds the current watermark");
 		}
-		const check = (): unknown | undefined => {
+		const check = (): unknown => {
 			const targetFailure = this.target(clientId, scope);
 			if (targetFailure) {
 				return targetFailure;
@@ -412,15 +473,10 @@ export class McpQueries {
 				return { status: "expired" };
 			}
 		}
-		const rows = this.store
+		const retained = this.store
 			.snapshotEvents()
-			.filter(
-				e =>
-					e.clientId === clientId &&
-					e.seq > retention.startSeq &&
-					e.seq > examined &&
-					e.seq <= upper,
-			);
+			.filter(e => e.clientId === clientId && e.seq > retention.startSeq && e.seq <= upper);
+		const rows = retained.filter(e => e.seq > examined);
 		const events: Record<string, unknown>[] = [];
 		let used = 0;
 		for (const event of rows) {
@@ -443,7 +499,8 @@ export class McpQueries {
 			runId: this.store.runId,
 			sessionId: retention.sessionId,
 			lastSeq: upper,
-			retainedFromSeq: rows[0]?.seq ?? null,
+			retainedFromSeq: retained[0]?.seq ?? null,
+			retainedThroughSeq: retained.at(-1)?.seq ?? null,
 			droppedThrough: retention.droppedThrough,
 			incompleteHistory: retention.droppedThrough > retention.startSeq,
 			events,
@@ -467,20 +524,30 @@ export class McpQueries {
 	}
 	private decode(value: string): Cursor {
 		const [body, signature, extra] = value.split(".");
-		if (
-			!body ||
-			extra !== undefined ||
-			signature !== createHmac("sha256", this.secret).update(body).digest("base64url")
-		) {
+		if (!body || extra !== undefined || !signature || !/^[\w-]{43}$/.test(signature)) {
 			throw new Error("Invalid cursor");
 		}
 		try {
 			const cursor = JSON.parse(Buffer.from(body, "base64url").toString()) as Cursor;
 			if (
 				cursor.v !== 1 ||
+				typeof cursor.runId !== "string" ||
+				typeof cursor.sessionId !== "string" ||
+				typeof cursor.clientId !== "string" ||
+				typeof cursor.fingerprint !== "string" ||
 				!Number.isSafeInteger(cursor.upper) ||
 				!Number.isSafeInteger(cursor.examined) ||
+				cursor.examined < 0 ||
 				cursor.examined > cursor.upper
+			) {
+				throw new Error();
+			}
+			// A foreign run can only produce `reset`, never a read. Its signing
+			// key died with that process; current-run cursors must authenticate.
+			if (
+				cursor.runId === this.store.runId &&
+				(signature !== createHmac("sha256", this.secret).update(body).digest("base64url") ||
+					cursor.upper > this.store.lastSeq)
 			) {
 				throw new Error();
 			}
