@@ -23,6 +23,20 @@ const filters = {
 	includePayload: { type: "boolean", default: false },
 };
 export const mcpSchemas = {
+	request: {
+		type: "object",
+		properties: {
+			clientId: text,
+			requestSeq: { ...integer(Number.MAX_SAFE_INTEGER), minimum: 1 },
+			runId: text,
+			sessionId: text,
+			contextBefore: integer(10, 2),
+			contextAfter: integer(10, 2),
+			includePayload: { type: "boolean", default: true },
+		},
+		required: ["clientId", "requestSeq"],
+		additionalProperties: false,
+	},
 	list: { type: "object", properties: {}, additionalProperties: false },
 	query: {
 		type: "object",
@@ -185,6 +199,64 @@ export class McpQueries {
 				.toLowerCase()
 				.includes((input.query as string).toLowerCase())
 		);
+	}
+
+	public request(input: unknown, scope?: string): unknown {
+		const value = validate(input, mcpSchemas.request);
+		const clientId = value.clientId as string;
+		const failure = this.target(clientId, scope);
+		if (failure) {
+			return failure;
+		}
+		const retention = this.store.retentionOf(clientId)!;
+		if (
+			(value.runId !== undefined && value.runId !== this.store.runId) ||
+			(value.sessionId !== undefined && value.sessionId !== retention.sessionId)
+		) {
+			return { status: "reset" };
+		}
+		const requestSeq = value.requestSeq as number;
+		const rows = this.store
+			.snapshotEvents()
+			.filter(e => e.clientId === clientId && e.seq > retention.startSeq);
+		const index = rows.findIndex(e => e.seq === requestSeq);
+		if (index === -1) {
+			return {
+				status:
+					requestSeq > retention.startSeq && requestSeq <= retention.droppedThrough
+						? "history-loss"
+						: "missing-request",
+			};
+		}
+		const request = rows[index]!;
+		if (request.kind !== "send") {
+			return { status: "wrong-kind" };
+		}
+		const response = rows
+			.slice(index + 1)
+			.find(e => e.kind === "response" && e.reqId === request.id);
+		const payload = value.includePayload !== false;
+		// Detail is bounded separately so a large payload cannot consume context's budget.
+		const detail = (e: WireEvent) => this.row(e, payload);
+		const before = rows.slice(Math.max(0, index - Number(value.contextBefore ?? 2)), index);
+		const after = rows.slice(index + 1, index + 1 + Number(value.contextAfter ?? 2));
+		let context = [...before, ...after].map(detail);
+		const base = {
+			status: response ? "answered" : "unanswered-observed",
+			runId: this.store.runId,
+			sessionId: retention.sessionId,
+			lastSeq: this.store.lastSeq,
+			request: detail(request),
+			response: response ? detail(response) : null,
+			durationMs: response && response.ts >= request.ts ? response.ts - request.ts : null,
+			incompleteHistory: retention.droppedThrough > retention.startSeq,
+		};
+		let contextTruncated = false;
+		while (bytes({ ...base, context, contextTruncated }) > RESPONSE_BYTES - 128) {
+			context = context.slice(0, -1);
+			contextTruncated = true;
+		}
+		return bounded({ ...base, context, contextTruncated });
 	}
 
 	public query(input: unknown, scope?: string): unknown {

@@ -272,6 +272,15 @@ export const vkmaDevframe = defineDevframe({
 				mcp.list(input, embedded.scopeOf(ctx.rpc.getCurrentRpcSession()?.meta)),
 		});
 		ctx.agent.registerTool({
+			id: VKMA_RPC.mcpGetRequest,
+			description:
+				"Inspect a send by global requestSeq from query-events. Returns its paired same-client response, duration and bounded context. Pass runId/sessionId to detect stale targets. unanswered-observed means no retained response, not a confirmed timeout.",
+			safety: "read",
+			inputSchema: mcpSchemas.request,
+			handler: input =>
+				mcp.request(input, embedded.scopeOf(ctx.rpc.getCurrentRpcSession()?.meta)),
+		});
+		ctx.agent.registerTool({
 			id: VKMA_RPC.mcpQueryEvents,
 			description:
 				"Search one client's retained bridge events, oldest first. Use literal query, exact name/kind/ok and inclusive timestamp bounds; payload previews opt in. Continue with the same filters and cursor; expired/reset requires a fresh query. History is bounded, not a recording.",

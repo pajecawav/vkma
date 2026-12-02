@@ -41,6 +41,72 @@ const result = (value: unknown) =>
 	};
 
 describe("MCP bounded queries", () => {
+	it("inspects same-client requests with duration, context and error responses", () => {
+		const { store, mcp } = fixture();
+		store.touchClient(client("b"));
+		store.pushEvents("a", [event({ kind: "event" }), event({ id: 8, ts: 10 })]);
+		store.pushEvents("b", [event({ kind: "response", reqId: 8, ts: 15 })]);
+		expect(mcp.request({ clientId: "a", requestSeq: 2 })).toMatchObject({
+			status: "unanswered-observed",
+			response: null,
+		});
+		store.pushEvents("a", [event({ kind: "response", reqId: 8, ts: 20, ok: false })]);
+		expect(
+			mcp.request({ clientId: "a", requestSeq: 2, contextBefore: 1, contextAfter: 1 }),
+		).toMatchObject({
+			status: "answered",
+			request: { seq: 2 },
+			response: { seq: 4, ok: false },
+			durationMs: 10,
+			context: [{ seq: 1 }, { seq: 4 }],
+		});
+		expect(mcp.request({ clientId: "a", requestSeq: 4 })).toEqual({ status: "wrong-kind" });
+		expect(mcp.request({ clientId: "a", requestSeq: 3 })).toEqual({
+			status: "missing-request",
+		});
+		expect(mcp.request({ clientId: "a", requestSeq: 2, sessionId: "old" })).toEqual({
+			status: "reset",
+		});
+		expect(mcp.request({ clientId: "a", requestSeq: 2, runId: "old" })).toEqual({
+			status: "reset",
+		});
+		expect(mcp.request({ clientId: "a", requestSeq: 2 }, "b")).toEqual({ status: "forbidden" });
+		expect(mcp.request({ clientId: "unknown", requestSeq: 2 })).toEqual({
+			status: "unknown-client",
+		});
+		expect(() => mcp.request({ clientId: "a", requestSeq: 0 })).toThrow();
+		expect(() => mcp.request({ clientId: "a", requestSeq: 2, contextAfter: 11 })).toThrow();
+		expect(JSON.stringify(mcp.request({ clientId: "a", requestSeq: 2 }))).not.toContain(
+			"private",
+		);
+		store.pushEvents(
+			"a",
+			Array.from({ length: 501 }, () => event()),
+		);
+		expect(mcp.request({ clientId: "a", requestSeq: 2 })).toEqual({ status: "history-loss" });
+	});
+	it("bounds request detail and context even with huge nested payloads", () => {
+		const { store, mcp } = fixture();
+		store.pushEvents(
+			"a",
+			Array.from({ length: 30 }, (_, id) =>
+				event({
+					id,
+					payload: Object.fromEntries(
+						Array.from({ length: 40 }, (_, i) => [i, "ü".repeat(512)]),
+					),
+				}),
+			),
+		);
+		const response = mcp.request({
+			clientId: "a",
+			requestSeq: 15,
+			contextBefore: 10,
+			contextAfter: 10,
+		});
+		expect(bytes(response)).toBeLessThanOrEqual(RESPONSE_BYTES);
+		expect(response).toHaveProperty("request.seq", 15);
+	});
 	it("combines filters with literal redacted search and omits payloads by default", () => {
 		const { store, mcp } = fixture();
 		store.pushEvents("a", [event(), event({ kind: "response", ok: false, ts: 11 })]);

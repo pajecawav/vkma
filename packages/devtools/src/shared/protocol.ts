@@ -57,6 +57,7 @@ export const VKMA_RPC = {
 	/** Flat agent tools; panel RPC names and payloads stay unchanged. */
 	mcpListClients: "vkma:mcp-list-clients",
 	mcpQueryEvents: "vkma:mcp-query-events",
+	mcpGetRequest: "vkma:mcp-get-request",
 	mcpExecute: "vkma:mcp-execute",
 } as const;
 
