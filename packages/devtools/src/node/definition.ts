@@ -272,6 +272,15 @@ export const vkmaDevframe = defineDevframe({
 				mcp.list(input, embedded.scopeOf(ctx.rpc.getCurrentRpcSession()?.meta)),
 		});
 		ctx.agent.registerTool({
+			id: VKMA_RPC.mcpWaitForEvents,
+			description:
+				"Wait without polling for one client's retained or future events after a sequence watermark. Pin runId/sessionId from list-clients. Query filters apply; timeout is not a bridge request timeout. Use nextAfterSeq to continue; reset/history-loss requires refreshing state. Maximum 30 seconds, 32 concurrent waits.",
+			safety: "read",
+			inputSchema: mcpSchemas.wait,
+			handler: input =>
+				mcp.wait(input, embedded.scopeOf(ctx.rpc.getCurrentRpcSession()?.meta)),
+		});
+		ctx.agent.registerTool({
 			id: VKMA_RPC.mcpGetRequest,
 			description:
 				"Inspect a send by global requestSeq from query-events. Returns its paired same-client response, duration and bounded context. Pass runId/sessionId to detect stale targets. unanswered-observed means no retained response, not a confirmed timeout.",

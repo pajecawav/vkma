@@ -76,7 +76,11 @@ export class DevtoolsStore {
 	/** @returns true if the registry changed (caller broadcasts). */
 	public touchClient(info: ClientInfo): boolean {
 		const existing = this.clients.get(info.clientId);
-		if (existing && existing.lastSeenAt === info.lastSeenAt) {
+		if (
+			existing &&
+			existing.lastSeenAt === info.lastSeenAt &&
+			existing.sessionId === info.sessionId
+		) {
 			return false;
 		}
 		if (existing === undefined && this.clients.size >= REGISTRY_CAP) {
@@ -132,6 +136,10 @@ export class DevtoolsStore {
 				return true;
 			}
 			this.eventsBytes -= approxBytes(event);
+			const retention = this.retention.get(clientId);
+			if (retention && event.seq > retention.startSeq) {
+				retention.droppedThrough = Math.max(retention.droppedThrough, event.seq);
+			}
 			return false;
 		});
 		this.changed();

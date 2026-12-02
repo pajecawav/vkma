@@ -23,6 +23,18 @@ const filters = {
 	includePayload: { type: "boolean", default: false },
 };
 export const mcpSchemas = {
+	wait: {
+		type: "object",
+		properties: {
+			...filters,
+			runId: text,
+			sessionId: text,
+			afterSeq: integer(Number.MAX_SAFE_INTEGER),
+			timeoutMs: integer(30_000, 10_000),
+		},
+		required: ["clientId", "runId", "sessionId", "afterSeq"],
+		additionalProperties: false,
+	},
 	request: {
 		type: "object",
 		properties: {
@@ -125,6 +137,7 @@ interface Cursor {
 
 export class McpQueries {
 	private readonly secret = randomBytes(32);
+	private waiters = 0;
 	public constructor(protected readonly store: DevtoolsStore) {}
 
 	protected target(clientId: string, scope?: string) {
@@ -257,6 +270,119 @@ export class McpQueries {
 			contextTruncated = true;
 		}
 		return bounded({ ...base, context, contextTruncated });
+	}
+
+	public wait(input: unknown, scope?: string): Promise<unknown> {
+		const value = validate(input, mcpSchemas.wait);
+		const clientId = value.clientId as string;
+		const failure = this.target(clientId, scope);
+		if (failure) {
+			return Promise.resolve(failure);
+		}
+		if (
+			value.runId !== this.store.runId ||
+			value.sessionId !== this.store.getClient(clientId)!.sessionId
+		) {
+			return Promise.resolve({ status: "reset" });
+		}
+		if (Number(value.afterSeq) > this.store.lastSeq) {
+			throw new Error("afterSeq exceeds the current watermark");
+		}
+		const check = (): unknown | undefined => {
+			const targetFailure = this.target(clientId, scope);
+			if (targetFailure) {
+				return targetFailure;
+			}
+			const retention = this.store.retentionOf(clientId)!;
+			if (value.runId !== this.store.runId || value.sessionId !== retention.sessionId) {
+				return { status: "reset" };
+			}
+			if (retention.droppedThrough > Math.max(Number(value.afterSeq), retention.startSeq)) {
+				return { status: "history-loss" };
+			}
+			const events: Record<string, unknown>[] = [];
+			let used = 0;
+			let nextAfterSeq = Number(value.afterSeq);
+			for (const event of this.store.snapshotEvents()) {
+				if (
+					event.clientId !== clientId ||
+					event.seq <= retention.startSeq ||
+					event.seq <= Number(value.afterSeq) ||
+					!this.matches(event, value)
+				) {
+					continue;
+				}
+				const row = this.row(event, value.includePayload === true);
+				if (
+					events.length >= Number(value.limit ?? 30) ||
+					used + bytes(row) > RESPONSE_BYTES - 2048
+				) {
+					break;
+				}
+				used += bytes(row);
+				events.push(row);
+				nextAfterSeq = event.seq;
+			}
+			return events.length > 0
+				? bounded({
+						status: "matched",
+						runId: this.store.runId,
+						sessionId: retention.sessionId,
+						lastSeq: this.store.lastSeq,
+						nextAfterSeq,
+						events,
+					})
+				: undefined;
+		};
+		const immediate = check();
+		if (immediate !== undefined) {
+			return Promise.resolve(immediate);
+		}
+		if (this.waiters >= 32) {
+			return Promise.resolve({ status: "waiter-limit" });
+		}
+		this.waiters++;
+		return new Promise(resolve => {
+			let done = false;
+			let unsubscribe = () => {};
+			let timer: ReturnType<typeof setTimeout> | undefined;
+			const finish = (result: unknown) => {
+				if (done) {
+					return;
+				}
+				done = true;
+				unsubscribe();
+				clearTimeout(timer);
+				this.waiters--;
+				resolve(result);
+			};
+			const recheck = () => {
+				const result = check();
+				if (result !== undefined) {
+					finish(result);
+				}
+			};
+			// Subscribe, arm, recheck synchronously: no snapshot/subscription gap.
+			try {
+				unsubscribe = this.store.onChange(recheck);
+			} catch {
+				finish({ status: "waiter-limit" });
+				return;
+			}
+			timer = setTimeout(
+				() =>
+					finish({
+						status: "timeout",
+						runId: this.store.runId,
+						sessionId: value.sessionId,
+						lastSeq: this.store.lastSeq,
+						nextAfterSeq: this.store.lastSeq,
+						events: [],
+					}),
+				Number(value.timeoutMs ?? 10_000),
+			);
+			recheck();
+		});
 	}
 
 	public query(input: unknown, scope?: string): unknown {

@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import type { ClientInfo, WireEvent } from "../shared/protocol.ts";
 import { McpQueries } from "./mcp-query.ts";
 import { bounded, bytes, redact, RESPONSE_BYTES, safeUrl } from "./mcp-redact.ts";
@@ -41,6 +41,69 @@ const result = (value: unknown) =>
 	};
 
 describe("MCP bounded queries", () => {
+	afterEach(() => vi.useRealTimers());
+	it("waits for retained/future matches, ignoring nonmatches and other clients", async () => {
+		vi.useFakeTimers();
+		const { store, mcp } = fixture();
+		const input = {
+			clientId: "a",
+			runId: store.runId,
+			sessionId: "s",
+			afterSeq: 0,
+			name: "wanted",
+		};
+		const waiting = mcp.wait(input);
+		store.touchClient(client("b"));
+		store.pushEvents("b", [event({ name: "wanted" })]);
+		store.pushEvents("a", [event()]);
+		store.pushEvents("a", [event({ name: "wanted" })]);
+		expect(await waiting).toMatchObject({
+			status: "matched",
+			nextAfterSeq: 3,
+			events: [{ seq: 3 }],
+		});
+		expect(await mcp.wait(input)).toMatchObject({ status: "matched" });
+		expect(vi.getTimerCount()).toBe(0);
+	});
+	it("cleans waiters on timeout/reset/history loss and rejects future watermarks", async () => {
+		vi.useFakeTimers();
+		const { store, mcp } = fixture();
+		const input = { clientId: "a", runId: store.runId, sessionId: "s", afterSeq: 0 };
+		const timed = mcp.wait({ ...input, timeoutMs: 12 });
+		await vi.advanceTimersByTimeAsync(12);
+		expect(await timed).toMatchObject({ status: "timeout" });
+		expect(await mcp.wait({ ...input, runId: "old" })).toEqual({ status: "reset" });
+		expect(await mcp.wait({ ...input, sessionId: "old" })).toEqual({ status: "reset" });
+		const reset = mcp.wait(input);
+		store.touchClient({ ...client("a", "new"), lastSeenAt: Date.now() + 1 });
+		expect(await reset).toEqual({ status: "reset" });
+		const lost = mcp.wait({ ...input, sessionId: "new", name: "never" });
+		store.pushEvents(
+			"a",
+			Array.from({ length: 501 }, () => event()),
+		);
+		expect(await lost).toEqual({ status: "history-loss" });
+		expect(await mcp.wait({ ...input, sessionId: "new" })).toEqual({ status: "history-loss" });
+		expect(vi.getTimerCount()).toBe(0);
+		expect(() => mcp.wait({ ...input, sessionId: "new", afterSeq: 1000 })).toThrow();
+		expect(() => mcp.wait({ ...input, timeoutMs: 30001 })).toThrow();
+		expect(await mcp.wait(input, "b")).toEqual({ status: "forbidden" });
+	});
+	it("caps concurrent waits without leaking observers and handles byte overflow", async () => {
+		vi.useFakeTimers();
+		const { store, mcp } = fixture();
+		const input = { clientId: "a", runId: store.runId, sessionId: "s", afterSeq: 0 };
+		const waits = Array.from({ length: 32 }, () => mcp.wait(input));
+		expect(await mcp.wait(input)).toEqual({ status: "waiter-limit" });
+		store.pushEvents("a", [event({ payload: "x".repeat(9 * 1024 * 1024) })]);
+		expect(
+			(await Promise.all(waits)).every(v => JSON.stringify(v).includes("history-loss")),
+		).toBe(true);
+		expect(vi.getTimerCount()).toBe(0);
+		const next = mcp.wait({ ...input, afterSeq: store.lastSeq, timeoutMs: 1 });
+		await vi.advanceTimersByTimeAsync(1);
+		expect(await next).toMatchObject({ status: "timeout" });
+	});
 	it("inspects same-client requests with duration, context and error responses", () => {
 		const { store, mcp } = fixture();
 		store.touchClient(client("b"));

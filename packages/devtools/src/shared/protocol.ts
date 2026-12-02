@@ -58,6 +58,7 @@ export const VKMA_RPC = {
 	mcpListClients: "vkma:mcp-list-clients",
 	mcpQueryEvents: "vkma:mcp-query-events",
 	mcpGetRequest: "vkma:mcp-get-request",
+	mcpWaitForEvents: "vkma:mcp-wait-for-events",
 	mcpExecute: "vkma:mcp-execute",
 } as const;
 
