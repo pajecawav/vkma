@@ -18,7 +18,7 @@ const isCurrent = (entry: Doc) => entry.id === current.id;
 // A blocking classic script right behind the tree: it folds and opens the
 // groups to the state the reader left them in before the tree can be painted.
 // The page script (a deferred module) would be a frame too late.
-const restore = `try{(${applyNavState.toString()})(document.currentScript.previousElementSibling,(localStorage.getItem("vkma-nav-open")||"").split("\\n"),(localStorage.getItem("vkma-nav-folded")||"").split("\\n"))}catch(e){}`;
+const restore = `try{(${applyNavState.toString()})(document.currentScript.previousElementSibling,(sessionStorage.getItem("vkma-nav-open")||"").split("\\n"),(sessionStorage.getItem("vkma-nav-folded")||"").split("\\n"))}catch(e){}`;
 ---
 
 <nav class:list={["nav", className]} aria-label={s.docs}>

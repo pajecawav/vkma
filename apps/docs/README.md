@@ -56,9 +56,9 @@ The frame follows the same rule. Both sticky columns hang from the header's
 hairline (`top: 57px`, no margin): a sticky box can only move inside its row,
 and the row is short while the article streams in, so a column's natural place
 has to be where it sticks. `.island-nav` is a scroller (`max-height:
-calc(100vh - 57px)`, `overflow-y: auto`): groups a reader opened stay open
-across pages, and a tree taller than the window scrolls inside the column, with
-the wheel passing on to the page past either end. The script behind the markup
+calc(100vh - 57px)`, `overflow-y: auto`): open and folded groups are remembered
+across pages in the same tab, and a tree taller than the window scrolls inside
+the column, with the wheel passing on to the page past either end. The script behind the markup
 restores the sidebar's scroll offset before first paint: from the history
 entry for Back/Forward, and from tab storage on a new page or reload. First
 visits without a saved offset reveal the current page. The list is `--nav-w`

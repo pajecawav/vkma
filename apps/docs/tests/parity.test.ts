@@ -114,7 +114,8 @@ describe("first paint", () => {
 		const navEnd = html.indexOf("</nav>");
 		const afterNav = html.slice(navEnd, html.indexOf("</script>", navEnd));
 		expect(afterNav.startsWith("</nav><script>try{")).toBe(true);
-		expect(afterNav).toContain('localStorage.getItem("vkma-nav-open")');
+		expect(afterNav).toContain('sessionStorage.getItem("vkma-nav-open")');
+		expect(afterNav).toContain('sessionStorage.getItem("vkma-nav-folded")');
 		expect(afterNav).toContain("vkma-nav-scroll:");
 		const groups = html.match(/role="tablist"/g)?.length ?? 0;
 		expect(groups).toBeGreaterThan(0);
