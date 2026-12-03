@@ -4,12 +4,12 @@ import {
 	VKMA_RPC,
 	type ClientInfo,
 	type DevtoolsSnapshot,
-	type DevtoolsState,
 	type ExecResult,
 	type WireEvent,
 } from "../shared/protocol.ts";
 import { ExecResponders } from "./exec-responders.ts";
-import { sanitizeEvent, toMcpJson } from "./serialize.ts";
+import { McpQueries, mcpSchemas, validate } from "./mcp-query.ts";
+import { bounded, redact } from "./mcp-redact.ts";
 import { DevtoolsStore } from "./store.ts";
 import { EmbeddedSubscriptions } from "./subscriptions.ts";
 
@@ -36,6 +36,7 @@ export const vkmaDevframe = defineDevframe({
 		// client id; the node then delivers them only their own traffic via
 		// targeted broadcasts and per-client streams instead of the full feed.
 		const embedded = new EmbeddedSubscriptions();
+		const mcp = new McpQueries(store);
 		// NOTE: we register on the raw ctx.rpc rather than ctx.scope('vkma'):
 		// scoped broadcasts carry no `filter`, and the embedded panel scoping
 		// is built on broadcast filters. Wire names stay `vkma:*` in VKMA_RPC.
@@ -261,32 +262,41 @@ export const vkmaDevframe = defineDevframe({
 			handler: runExecute,
 		});
 
-		// Agent/MCP surface. `jsonSerializable: true` (required for
-		// agent-exposed functions) means every app-provided payload is
-		// sanitized to plain JSON first, and the panel RPCs above keep the
-		// structured-clone wire for Maps/Sets/cycles.
-		ctx.rpc.register({
-			name: VKMA_RPC.mcpState,
-			type: "query",
-			jsonSerializable: true,
-			agent: {
-				description:
-					"Read the VK Bridge devtools state: connected mini app clients (platform, URL, online) and the recent bridge event timeline (last 500 events, newest last). Event payloads are JSON-sanitized.",
-				safety: "read",
-			},
-			handler: (): DevtoolsState => {
-				const events = store.snapshotEvents().map(sanitizeEvent);
-				const clients = store.listClients();
-				const scope = embedded.scopeOf(ctx.rpc.getCurrentRpcSession()?.meta);
-				if (scope === undefined) {
-					return { runId: store.runId, events, clients };
-				}
-				return {
-					runId: store.runId,
-					events: events.filter(event => event.clientId === scope),
-					clients: clients.filter(client => client.clientId === scope),
-				};
-			},
+		ctx.agent.registerTool({
+			id: VKMA_RPC.mcpListClients,
+			description:
+				"Start here: list connected mini app clients, session ids and sequence watermark. URLs and launch params are redacted.",
+			safety: "read",
+			inputSchema: mcpSchemas.list,
+			handler: input =>
+				mcp.list(input, embedded.scopeOf(ctx.rpc.getCurrentRpcSession()?.meta)),
+		});
+		ctx.agent.registerTool({
+			id: VKMA_RPC.mcpWaitForEvents,
+			description:
+				"Wait without polling for one client's retained or future events after a sequence watermark. Pin runId/sessionId from list-clients. Query filters apply; timeout is not a bridge request timeout. Use nextAfterSeq to continue; reset/history-loss requires refreshing state. Maximum 30 seconds, 32 concurrent waits.",
+			safety: "read",
+			inputSchema: mcpSchemas.wait,
+			handler: input =>
+				mcp.wait(input, embedded.scopeOf(ctx.rpc.getCurrentRpcSession()?.meta)),
+		});
+		ctx.agent.registerTool({
+			id: VKMA_RPC.mcpGetRequest,
+			description:
+				"Inspect a send by global requestSeq from query-events. Returns its paired same-client response, duration and bounded context. Pass runId/sessionId to detect stale targets. unanswered-observed means no retained response, not a confirmed timeout.",
+			safety: "read",
+			inputSchema: mcpSchemas.request,
+			handler: input =>
+				mcp.request(input, embedded.scopeOf(ctx.rpc.getCurrentRpcSession()?.meta)),
+		});
+		ctx.agent.registerTool({
+			id: VKMA_RPC.mcpQueryEvents,
+			description:
+				"Search one client's retained bridge events, oldest first. Use literal query, exact name/kind/ok and inclusive timestamp bounds; payload previews opt in. Continue with the same filters and cursor; expired/reset requires a fresh query. History is bounded, not a recording.",
+			safety: "read",
+			inputSchema: mcpSchemas.query,
+			handler: input =>
+				mcp.query(input, embedded.scopeOf(ctx.rpc.getCurrentRpcSession()?.meta)),
 		});
 
 		// The execute twin is a plain agent tool, not an agent-flagged RPC:
@@ -299,50 +309,25 @@ export const vkmaDevframe = defineDevframe({
 			id: VKMA_RPC.mcpExecute,
 			title: "Execute a VK Bridge method",
 			description:
-				"Execute a VK Bridge method (e.g. VKWebAppGetUserInfo) on a connected mini app client and await its result. Client ids come from vkma:mcp-state. Mutates the running app's bridge state, not files.",
+				"Execute a VK Bridge method (e.g. VKWebAppGetUserInfo) on a connected mini app client and await its result. Client ids come from vkma:mcp-list-clients. Mutates the running app's bridge state, not files. Never automatically retry; output is redacted and bounded.",
 			safety: "action",
-			inputSchema: {
-				type: "object",
-				properties: {
-					clientId: {
-						type: "string",
-						description: "Target client id from vkma:mcp-state",
-					},
-					name: {
-						type: "string",
-						description: "VK Bridge method name, e.g. VKWebAppGetUserInfo",
-					},
-					params: {
-						type: "object",
-						description: "Optional VK Bridge method params",
-					},
-				},
-				required: ["clientId", "name"],
-				additionalProperties: false,
-			},
+			inputSchema: mcpSchemas.execute,
 			examples: [
 				{
 					args: [{ clientId: "c3f…", name: "VKWebAppGetUserInfo" }],
 					description: "Fetch the current user on the given client",
 				},
 			],
-			handler: async (input: {
-				clientId?: unknown;
-				name?: unknown;
-				params?: Record<string, unknown>;
-			}) => {
-				// Plain tools bypass RPC args validation, so guard the required
-				// fields here; `params` passes through unchecked (the page-side
-				// execute reports VK's own rejection).
-				if (typeof input?.clientId !== "string" || typeof input?.name !== "string") {
-					throw new Error("vkma:mcp-execute: string `clientId` and `name` are required");
-				}
-				return toMcpJson(
-					await runExecute({
-						clientId: input.clientId,
-						name: input.name,
-						params: input.params,
-					}),
+			handler: async (input: unknown) => {
+				const value = validate(input, mcpSchemas.execute);
+				return bounded(
+					redact(
+						await runExecute({
+							clientId: value.clientId as string,
+							name: value.name as string,
+							params: value["params"] as Record<string, unknown> | undefined,
+						}),
+					),
 				);
 			},
 		});

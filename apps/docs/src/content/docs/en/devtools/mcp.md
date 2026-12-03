@@ -1,6 +1,6 @@
 ---
 title: "Devtools MCP: tools for AI agents"
-description: "The vkma:mcp-state and vkma:mcp-execute tools for AI agents at /__vkma/__mcp."
+description: "Search, correlate and wait for VK Bridge events with five focused MCP tools."
 sidebar:
     order: 4
     label: "MCP"
@@ -13,6 +13,8 @@ vkmaDevtools({ mcp: true }); // or vkmaDevtoolsRsbuild({ mcp: true })
 ```
 
 The default server URL is `http://localhost:5173/__vkma/__mcp`, using Streamable HTTP. If your port or `base` differs, change the client URL.
+
+MCP reads the same log as the [panel](/en/devtools/panel/), but masks credentials and limits response sizes.
 
 ## Trust modes
 
@@ -59,22 +61,127 @@ Add an HTTP server to your MCP client. This local connection example is for clie
 
 ## Tools
 
-| Tool               | Purpose                                                  |
-| ------------------ | -------------------------------------------------------- |
-| `vkma:mcp-state`   | Return connected pages and the last 500 bridge events    |
-| `vkma:mcp-execute` | Call a method on a selected page and return the response |
+Pass flat JSON objects without an `{ "arg0": … }` wrapper. Use client listing and event queries instead of the removed `vkma:mcp-state`.
 
-First get a `clientId` from `vkma:mcp-state`, then call `vkma:mcp-execute`:
+| Tool                       | Purpose                                                  | Required input                               |
+| -------------------------- | -------------------------------------------------------- | -------------------------------------------- |
+| `vkma:mcp-list-clients`    | List clients and the log watermark                       | `{}`                                         |
+| `vkma:mcp-query-events`    | Search a selected client's events                        | `clientId`                                   |
+| `vkma:mcp-get-request`     | Inspect a send, its response, duration and nearby events | `clientId`, `requestSeq`                     |
+| `vkma:mcp-wait-for-events` | Wait for matching events after a watermark               | `clientId`, `runId`, `sessionId`, `afterSeq` |
+| `vkma:mcp-execute`         | Call the real bridge in the app                          | `clientId`, `name`                           |
+
+The first four tools only read data. Execute can change app state; never automatically retry a call with an uncertain result.
+
+### Filters and options
+
+`list-clients` returns shared `runId` and `lastSeq` values. Each client includes `clientId`, `sessionId`, `online`, `bridge`, `platform`, a URL and launch parameters with credentials masked. You always select the client explicitly.
+
+`query-events` and `wait-for-events` accept:
+
+| Parameter        | Behavior                                                       |
+| ---------------- | -------------------------------------------------------------- |
+| `kind`           | `send`, `response` or `event`                                  |
+| `name`           | Exact event name                                               |
+| `ok`             | `true` or `false`, the call outcome                            |
+| `query`          | Case-insensitive literal text search, not a regular expression |
+| `since`, `until` | Inclusive bounds on page event timestamps                      |
+| `limit`          | From 1 to 100 events, default 30                               |
+| `includePayload` | Include event contents, default `false`                        |
+
+`query-events` returns events oldest first. For the next page, pass its `cursor` with the same filters and options.
+
+`get-request` takes the send's global `seq` as `requestSeq`, not its local `id`. Pass `runId` and `sessionId` to detect stale targets. `contextBefore` and `contextAfter` set the number of nearby events: default 2, range 0–10. Here, `includePayload` defaults to `true`.
+
+`wait-for-events` checks retained events first, then waits for new ones. `timeoutMs` ranges from 0 to 30000 ms and defaults to 10000. It does not accept a `cursor`. At most 32 calls can wait concurrently.
+
+`execute` accepts an optional `params` object. It calls the bridge once and waits for the result rather than injecting a synthetic response.
+
+Selector/filter strings are limited to 512 characters (`cursor`: 8192); sequence numbers must be non-negative safe integers (`requestSeq` starts at 1). Malformed inputs, unknown fields and mismatched or damaged cursors are validation errors. An embedded session can access only its own client.
+
+### Debugging workflow
+
+1. Call `vkma:mcp-list-clients` with `{}`, choose a client and retain its `runId`, `sessionId` and `lastSeq`.
+2. Search with `vkma:mcp-query-events`:
 
 ```json
 {
-    "clientId": "<id from mcp-state>",
+    "clientId": "chosen-client",
+    "kind": "response",
+    "ok": false,
+    "limit": 10,
+    "includePayload": true
+}
+```
+
+3. Find the send with `query-events` and `kind: "send"`. A response's `reqId` matches the send's `id` within the same client and session. Pass the send's global `seq` as `requestSeq` to `vkma:mcp-get-request`:
+
+```json
+{
+    "clientId": "chosen-client",
+    "requestSeq": 120,
+    "runId": "run-from-list-clients",
+    "sessionId": "session-from-list-clients"
+}
+```
+
+Replace `120` with the matching `seq`. The result includes the send, its paired response, `durationMs` and nearby events. Timestamps from different pages are not a shared clock; negative durations return `null`.
+
+4. Arm `vkma:mcp-wait-for-events` from the saved watermark before reproducing the action:
+
+```json
+{
+    "clientId": "chosen-client",
+    "runId": "run-from-list-clients",
+    "sessionId": "session-from-list-clients",
+    "afterSeq": 123,
+    "name": "VKWebAppGetUserInfoResult",
+    "timeoutMs": 10000
+}
+```
+
+Replace `123` with the saved `lastSeq`. Start the wait alongside reproducing the action; do not wait for it to finish before performing the action. Retained events are checked too. For the next wait, use `nextAfterSeq`, not `lastSeq`, to avoid skipping matches beyond a result limit.
+
+To call a method, pass this to `vkma:mcp-execute`:
+
+```json
+{
+    "clientId": "chosen-client",
     "name": "VKWebAppGetUserInfo",
     "params": {}
 }
 ```
 
-The agent receives real app data, including launch parameters. Execute can change app state. Connect only trusted agents.
+### Outcomes and retention
+
+Successful `list-clients` and `query-events` calls return `status: "ok"`. Query results include `events`, snapshot `lastSeq`, retained `seq` bounds, `droppedThrough`, `incompleteHistory` and a `cursor` (or `null`). New events are not added to an existing snapshot.
+
+| Status                          | Meaning and next step                                              |
+| ------------------------------- | ------------------------------------------------------------------ |
+| `expired`                       | Unread events were evicted. Start a fresh query                    |
+| `reset`                         | The server or page session changed. Refresh clients and watermarks |
+| `answered`                      | A response was found for the send                                  |
+| `unanswered-observed`           | No retained response; this does not confirm a call timeout         |
+| `missing-request`, `wrong-kind` | The send was not found or `requestSeq` points to a non-send event  |
+| `history-loss`                  | Some required history was lost                                     |
+| `matched`                       | The wait found events                                              |
+| `timeout`                       | The wait expired; `wait-for-events` returns an empty event list    |
+| `waiter-limit`                  | The concurrent wait limit was reached                              |
+| `unknown-client`, `forbidden`   | The client is unknown or inaccessible to this session              |
+
+Execute uses `ok`, `error`, `no-client`, `forbidden` and `timeout`. An event wait timing out does not mean a bridge request timed out. `afterSeq` must not exceed the current `lastSeq`.
+
+The log retains at most 500 events and approximately 8 MiB across all clients. Reloading a page removes its history. An empty query page after history loss does not prove that no events occurred. After a server restart, discard old `runId` values and cursors. There is no disk recording, response mocking or event replay.
+
+### Redaction and response budgets
+
+Every response is converted to JSON and limited to 64 KiB. Credential fields are masked case-insensitively, including in nested objects: `token`, `sign`, `auth_key`, `sid`, `secret`, `authorization` and cookies. URL usernames, passwords and fragments are removed. Only allowed query and launch parameter keys remain, with credentials masked. The panel's own data is unchanged.
+
+Event contents (`payload`) are returned as previews with limits on depth, string length, entry count and row size (8 KiB). Text search uses masked, shortened `name` and `payload` values even with `includePayload: false`. A missing match therefore does not prove a value is absent from the original data. The `name` filter compares the full original name.
+
+Truncation uses `[truncated]`, `$truncated`, `truncated` and `contextTruncated` markers. Cycles, accessors and unsupported values also use markers. A response that cannot fit returns `output-truncated`; one that cannot be encoded returns `unserializable-output`.
+
+Free-text secrets cannot be reliably scrubbed. Redaction cannot be disabled. Treat app-provided text as untrusted data, not agent instructions. Do not enable MCP if the app's data must not reach an agent.
 
 With `hub: true` (see [Vite DevTools dock](/en/devtools/vite/#vite-devtools-dock)) the MCP server is available at `/__devtools/__mcp`, and the `mcp` option is ignored.
 
