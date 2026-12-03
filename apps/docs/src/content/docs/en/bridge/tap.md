@@ -1,12 +1,12 @@
 ---
-title: "The bridge event log: onSend, onEvent and the replay buffer"
-description: "onSend and onEvent, the 500-event replay buffer and your own log via createTap."
+title: "The bridge event log"
+description: "Log requests and host events with onSend and onEvent, read recent entries or create a separate log."
 sidebar:
     order: 4
     label: "Event log"
 ---
 
-Every bridge instance writes everything passing through it into a tap, an always-on stream of outgoing `send` calls, paired responses and host events.
+Use `onSend` and `onEvent` to log requests, responses and host events. The bridge also stores the last 500 entries, which you can read after attaching a listener.
 
 ## onSend and onEvent
 
@@ -34,7 +34,7 @@ Each entry is a `BridgeTapEvent`:
 | ----------- | --------------------------------------------------------------------- |
 | `id`        | Monotonic counter since page load; pairs a `response` with its `send` |
 | `ts`        | `Date.now()` at emit time                                             |
-| `direction` | `"out"` — the app called send; `"in"` — the host sent something       |
+| `direction` | `"out"` for outgoing calls, `"in"` for incoming host data             |
 | `kind`      | `"send"` (out), `"response"` (in, paired), `"event"` (in, unpaired)   |
 | `name`      | Method or event name                                                  |
 | `payload`   | The payload                                                           |
@@ -43,23 +43,23 @@ Each entry is a `BridgeTapEvent`:
 
 A response carrying `error_type` is a `response` with `ok: false`, not a separate kind.
 
-Payloads are never mutated after emit. A listener always sees a snapshot taken at event time.
+Do not modify `payload` in your listeners. Other subscribers have access to the same data.
 
-## The replay buffer
+## Recent events
 
-The log keeps a ring of the most recent events (500 by default, dropping the head when full). A subscription — `onSend`, `onEvent` or `tap.subscribe` — brings only what happens after it: past events are never pushed to subscribers.
+`onSend`, `onEvent` and `tap.subscribe` receive only new events. Call `drain()` to read recent entries:
 
 ```ts
-const recent = bridge.tap.drain(); // a copy of the ring as it is now, oldest first
+const recent = bridge.tap.drain(); // oldest entries first
 ```
 
-The ring is for observers: the [devtools panel](/en/devtools/) and the browser extension subscribe, then read `drain()`, so each of them sees the whole history of the page load, whichever attached first. `drain()` clears nothing.
+`drain()` returns a copy of the log without clearing it. When the log reaches its limit, it removes the oldest entries.
 
 The default instance is visible to [devtools](/en/devtools/) with no setup: the panel connects to the log on its own.
 
 ## createTap
 
-The tap is a standalone fan-out hub with no dependency on the bridge. Build your own with a different limit (`0` keeps nothing) and hand it to an instance:
+Create a separate log with a different limit and pass it to an instance. A limit of `0` disables storage:
 
 ```ts
 import { bridgeTap, createTap, createVKBridge } from "@vkma.dev/bridge";

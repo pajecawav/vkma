@@ -1,58 +1,65 @@
 ---
-title: "Cloudflare Tunnel: a quick URL and a stable domain"
+title: "Cloudflare Tunnel"
 description: "The package's second provider: a one-time URL without an account or a stable domain through a token from the Cloudflare dashboard."
 sidebar:
     order: 2
     label: "Cloudflare Tunnel"
 ---
 
-`cloudflared` is the package's second provider. It needs the [`cloudflared` executable](https://developers.cloudflare.com/tunnel/downloads/) on your `PATH`. The package never downloads it.
+To use Cloudflare, install [cloudflared](https://developers.cloudflare.com/tunnel/downloads/) and add it to `PATH`. `@vkma.dev/tunnel` does not install it automatically.
 
-The provider has two modes. A Quick Tunnel gives a one-time address without an account. A named tunnel with a token gives a stable domain.
+| Mode         | When to use it                            | Requirements                                     |
+| ------------ | ----------------------------------------- | ------------------------------------------------ |
+| Quick Tunnel | A one-time check with a temporary address | No account                                       |
+| Token        | A permanent address in VK app settings    | Cloudflare account, domain and configured tunnel |
 
 ## Quick Tunnel: a URL without an account
 
 ```sh
-vkma-tunnel --provider cloudflared
+npx vkma-tunnel --provider cloudflared
 # or in vite.config.ts: vkmaTunnel({ provider: "cloudflared" })
 ```
 
-- The address is one-time, of the form `https://<random-name>.trycloudflare.com`, and it changes on every start. It suits opening the app from a phone. It does not suit the VK app settings.
-- The address may not answer for up to a minute. The package does not print it until it answers. If a minute has passed, the package prints the address without a check.
-- The package stores nothing. Your `opentunnel` profile and identity are left alone.
-- [Cloudflare limits Quick Tunnels](https://developers.cloudflare.com/tunnel/get-started/quick-tunnels/): 200 in-flight requests, and the rest get a `429`; Server-Sent Events do not work; availability is not guaranteed.
-- Anyone who has the link gets in.
+Open the `https://<name>.trycloudflare.com` address from the terminal. Startup may take about a minute. If the address does not respond yet, wait briefly and try again.
+
+The URL changes on each run and may change on reconnection. OpenTunnel profile data is preserved. In this package mode, anyone with the link can access the server.
+
+[Quick Tunnel limits](https://developers.cloudflare.com/tunnel/get-started/quick-tunnels/): up to 200 in-flight requests, then a `429` response. SSE is not supported and availability is not guaranteed.
 
 ## Token: a stable domain
 
-Create a named tunnel in the [Cloudflare dashboard](https://one.dash.cloudflare.com/). Add a public hostname on your own domain and point it at `http://localhost:<port>`. Pass the token through an environment variable only.
+1. Create a tunnel in the [Cloudflare dashboard](https://one.dash.cloudflare.com/).
+2. Add a public hostname, such as `app.example.com`, and point it at your local server, such as `http://localhost:5173`.
+3. Copy the connection token and pass it through an environment variable:
 
 ```sh
-export TUNNEL_TOKEN=… # the dashboard's token, keep it out of the command's arguments and out of files
-vkma-tunnel --provider cloudflared --cloudflared-mode token --cloudflared-hostname app.example.com
+export TUNNEL_TOKEN="<token from the dashboard>"
+npx vkma-tunnel --provider cloudflared --cloudflared-mode token --cloudflared-hostname app.example.com
 ```
 
 ```ts
 // vite.config.ts
-vkmaTunnel({
-    provider: "cloudflared",
-    cloudflared: { mode: "token", hostname: "app.example.com" },
-});
+import { vkmaTunnel } from "@vkma.dev/tunnel/vite";
+
+export default {
+    plugins: [
+        vkmaTunnel({
+            provider: "cloudflared",
+            cloudflared: { mode: "token", hostname: "app.example.com" },
+        }),
+    ],
+};
 ```
 
-The package also reads the `cloudflared.token` config key. But `vite.config.ts` usually ends up in a repository, so keep the token in `TUNNEL_TOKEN`.
+For the plugin, start Vite with the same `TUNNEL_TOKEN` variable. Do not commit the token, even though the `cloudflared.token` field is supported.
 
-What to keep in mind in token mode:
-
-- The dashboard sets the `Host` header. The dashboard decides where the traffic goes, so the package cannot rewrite `Host`. Open the tunnel's settings. Under _Additional application settings_, open _HTTP_ and set `Host header` to `localhost:<port>`. Vite's `allowedHosts` accepts that `Host`. Or add the hostname to `server.allowedHosts`. When the package cannot rewrite `Host`, it prints a warning.
-- A profile belongs to one provider. The modes that store a record (opentunnel and token mode) refuse to run under another provider's profile. Pick another `--profile`. A Quick Tunnel stores nothing and runs under any profile.
-- The default transport is `http2`. Where UDP 7844 is blocked, `quic` registers and then dies every few seconds. You can enable it only explicitly, with `cloudflared: { protocol: "quic" }`.
+If OpenTunnel already owns the profile, choose another name through `--profile` or the `profile` option. Do not reset a working profile to change providers.
 
 ## The Host header
 
-In Quick Tunnel mode `cloudflared` rewrites `Host` to `localhost:<port>` itself. Vite's `allowedHosts` check passes without changes to your config, and HMR works.
+Quick Tunnel usually needs no additional Vite settings. The package sets a `Host` header accepted by the local server.
 
-If your server needs the real public `Host`, turn the rewrite off with `hostRewrite: false` (`--no-host-rewrite` in the CLI) and allow the suffix. The hostname is new every time, so a single hostname in `allowedHosts` will not help:
+If you disable rewriting with `hostRewrite: false` or `--no-host-rewrite`, allow the temporary-address suffix:
 
 ```ts
 // vite.config.ts
@@ -61,10 +68,14 @@ export default {
 };
 ```
 
-Without that rule Vite answers `403 Blocked request`. With it the page and HMR open.
+In token mode, set the route's `Host header` in Cloudflare to `localhost:5173` or add your public domain to `server.allowedHosts`. Replace 5173 with your port. The package's `hostRewrite` option does not rewrite the header in this mode.
+
+## If the connection drops
+
+The package uses `http2` by default. Do not switch to `quic` if your network blocks UDP. To select that transport explicitly, use `cloudflared: { protocol: "quic" }`.
 
 ## Next
 
-- [OpenTunnel](/en/tunnel/opentunnel/) — the default provider with a stable address.
-- [CLI](/en/tunnel/cli/) — the `--cloudflared-*` flags.
-- [Overview](/en/tunnel/) — the quick start and the rules common to both providers.
+- [OpenTunnel](/en/tunnel/opentunnel/)
+- [CLI flags](/en/tunnel/cli/)
+- [Quick start](/en/tunnel/)

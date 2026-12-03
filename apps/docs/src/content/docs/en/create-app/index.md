@@ -1,18 +1,27 @@
 ---
-title: "@vkma.dev/create-app — VK Mini App project generator"
+title: "Creating a VK Mini App project"
 description: "A VK Mini App project generator: Vite, bridge, devtools and deploy in one command."
 sidebar:
     order: 0
     label: "Overview"
 ---
 
-`@vkma.dev/create-app` scaffolds a VK Mini App in one command: Vite plus the vkma.dev stack, TypeScript strict by default.
+`@vkma.dev/create-app` creates a React, TypeScript and Vite project with the bridge and devtools connected. You need Node.js 22.18 or later.
 
 ```sh
 npm create @vkma.dev/app my-app
 # or: pnpm create @vkma.dev/app my-app · yarn create @vkma.dev/app my-app
 # bun: bunx @vkma.dev/create-app my-app
 ```
+
+Choose a preset in the terminal and confirm dependency installation. Then start the app:
+
+```sh
+cd my-app
+npm run dev
+```
+
+If you chose another package manager, use its run command, such as `pnpm dev`.
 
 ## Presets
 
@@ -22,41 +31,21 @@ npm create @vkma.dev/app my-app
 | `vkui`             | `base` + VKUI 8, Epic/Tabbar navigation on local state                        |
 | `router` (default) | `base` + `@vkma.dev/router` + VKUI, URL-driven views, panels, modals, popouts |
 
-Every generated app ships with:
+See [Presets](/en/create-app/presets/) for help choosing one. For a scripted run, specify `--preset` and `--pm`, as shown in the [CLI reference](/en/create-app/cli/).
 
-- `@vkma.dev/bridge`, the bridge with a built-in devtools tap
-- the devtools vite plugin mounting the `/__vkma/` panel (bridge timeline, clients, execute)
-- `@vkma.dev/deploy`: `vkma-deploy.config.ts`, `npm run deploy`, `npx vkma-deploy login`
-- `@vkma.dev/tunnel`: the plugin in `vite.config.ts`, off by default — enabled explicitly with `enabled: true`, or with `npm run tunnel` in a second terminal
-- TypeScript (strict), `engines`, README, `.gitignore`
+## After creating the project
 
-The `vkui` and `router` presets also ship `@vkma.dev/vkui-bridge`, a preassembled `<VKBridgeConfigProvider>` (host theme, safe-area insets, adaptivity, `vkcom` platform) wired in `main.tsx`.
+- Open `/__vkma/` on the dev server to inspect bridge requests in the [devtools panel](/en/devtools/panel/).
+- To test on a phone, enable the [tunnel](/en/create-app/structure/#viteconfigts). It is off by default.
+- Before [publishing](/en/deploy/), replace `appId: 0` in `vkma-deploy.config.ts` with your app ID and build the project.
 
-## CLI
-
-```
-Usage: npm create @vkma.dev/app [path] [flags]
-
-Flags:
-  --preset <id>   Preset to scaffold (default: router)
-  --pm <id>       Package manager: npm | pnpm | yarn | bun
-  --no-install    Skip installing dependencies
-  --no-git        Skip git init
-  -V, --version   Print the version
-  -h, --help      Print this help
-```
-
-Interactive when attached to a TTY; fully flag-driven otherwise (CI-friendly).
-
-## Keeping templates fresh
-
-Template dependency versions are updated automatically, so every scaffold hands out current ones; your `package.json` gets them as caret ranges.
+The `vkui` and `router` presets already connect the [VKUI provider](/en/vkui-bridge/) to the host's theme, insets and adaptivity.
 
 ## Next
 
-- [Presets](/en/create-app/presets/) — what each one scaffolds and who it is for
-- [CLI](/en/create-app/cli/) — flags, interactive and CI modes
-- [App structure](/en/create-app/structure/) — the file tree, scripts, configs
+- [Choosing a preset](/en/create-app/presets/)
+- [CLI flags and CI runs](/en/create-app/cli/)
+- [Project files and scripts](/en/create-app/structure/)
 
 ## Links
 

@@ -6,30 +6,32 @@ sidebar:
     label: "Методы и окружение"
 ---
 
-Мост работает в четырёх окружениях: web (iframe внутри хоста), Android WebView, iOS WebView и React Native. Транспорт выбирается автоматически при каждом вызове, в порядке Android, iOS, React Native, web.
-
-В web мост общается с хостом через `parent.postMessage` с `targetOrigin` `"*"`, потому что мини-приложение не знает адрес хоста заранее (vk.ru, m.vk.ru, мобильные клиенты).
+Перед вызовом метода проверьте, поддерживает ли его текущий клиент. Проверки окружения помогут отличить мини-приложение внутри хоста от страницы, открытой в обычном браузере.
 
 ## supportsAsync
 
-Проверка поддержки метода зависит от окружения:
-
-- Android и iOS WebView: синхронная проверка по наличию метода у нативного объекта, есть `AndroidBridge[method]` или `messageHandlers[method]`, значит метод поддерживается.
-- В web мост один раз спрашивает хост и запоминает ответ, пока живёт экземпляр. Если хост не ответил, поддержанным считается только `VKWebAppInit`.
+`supportsAsync` возвращает `Promise<boolean>`. Используйте результат, чтобы скрыть недоступное действие или предложить другой способ:
 
 ```ts
-if (await bridge.supportsAsync("VKWebAppShowStoryBox")) {
-    await bridge.send("VKWebAppShowStoryBox", props);
+import bridge from "@vkma.dev/bridge";
+
+if (await bridge.supportsAsync("VKWebAppGetUserInfo")) {
+    const user = await bridge.send("VKWebAppGetUserInfo");
+    console.log(user);
 }
 ```
 
+В web результат проверки сохраняется на время жизни экземпляра. Пока хост не сообщил список методов, поддержанным считается только `VKWebAppInit`.
+
 ## Окружение
 
-Семейство синхронных проверок на экземпляре:
+Все проверки синхронные и возвращают `boolean`:
 
-- `isWebView()` — iOS или Android WebView;
-- `isIframe()` — `window.parent !== window`;
-- `isEmbedded()` — WebView или iframe, т.е. приложение живёт в хосте;
-- `isStandalone()` — наоборот: открыто вне хоста.
+| Метод                   | Когда возвращает `true`                      |
+| ----------------------- | -------------------------------------------- |
+| `bridge.isWebView()`    | Приложение открыто в iOS или Android WebView |
+| `bridge.isIframe()`     | Страница открыта в iframe                    |
+| `bridge.isEmbedded()`   | Приложение открыто в WebView или iframe      |
+| `bridge.isStandalone()` | Страница открыта вне WebView и iframe        |
 
 Проверки окружения не заменяют `supportsAsync`: метод может быть поддержан на платформе, но недоступен в конкретном клиенте.

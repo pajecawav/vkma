@@ -6,14 +6,16 @@ sidebar:
     label: "Extending the catalogue"
 ---
 
-The event catalogue is a set of interfaces in the root of `@vkma.dev/bridge-schema`; extend them with `declare module`, no forks needed.
+If you develop a custom host, add types for its methods and events with `declare module`. These declarations change types only. Your host must handle the requests and send responses.
 
 ## Where the declaration lives
 
-Create an ambient `.d.ts` inside your `tsconfig` include, say `src/bridge-catalogue.d.ts`:
+Create a `.d.ts` file covered by `include` in your `tsconfig.json`. The import at the top tells TypeScript to extend the existing module instead of declaring a new one:
 
 ```ts
 // src/bridge-catalogue.d.ts
+import "@vkma.dev/bridge-schema";
+
 declare module "@vkma.dev/bridge-schema" {
     interface RequestPropsMap {
         MyAppBackendCall: {
@@ -41,15 +43,17 @@ declare module "@vkma.dev/bridge-schema" {
 | `ReceiveDataMap`  | Method name or event name | Types the `send` response and the event data in `subscribe` |
 | `ReceiveEventMap` | Method name               | Wiring: the method's `Result` and `Failed` event names      |
 
-The `ReceiveDataMap` key depends on the event's nature. For a method with a response it is the method name, like the built-in `VKWebAppGetUserInfo: UserInfo`. That is the key `send` resolves the response type by. For an event with no request side it is the event name itself.
+For a request's response, use the method name in `ReceiveDataMap`, such as `VKWebAppGetUserInfo`. For an event without a request, use the event's own name.
 
-The example above is a method with a response: the mini app lives in a non-standard host (your own wrapper, a dev stub) and calls its own `MyAppBackendCall`; the host answers with `MyAppBackendCallResult` / `MyAppBackendCallFailed`.
+In this example, the app calls `MyAppBackendCall`. Your host must respond with `MyAppBackendCallResult` or `MyAppBackendCallFailed`.
 
 ## A push event with no request
 
 The host reports on its own, no `send` involved. Add a single `ReceiveDataMap` entry:
 
 ```ts
+import "@vkma.dev/bridge-schema";
+
 declare module "@vkma.dev/bridge-schema" {
     interface ReceiveDataMap {
         MyAppSyncUpdate: { revision: number };
@@ -57,7 +61,7 @@ declare module "@vkma.dev/bridge-schema" {
 }
 ```
 
-Now it narrows in `subscribe`:
+TypeScript now infers the data type from the event name:
 
 ```ts
 bridge.subscribe(event => {
@@ -81,15 +85,15 @@ const response = await bridge.send("MyAppBackendCall", {
 try {
     await bridge.send("MyAppBackendCall", { path: "/boom" });
 } catch (failed) {
-    // the MyAppBackendCallFailed body — a rejection like any Failed event
+    // failed contains the MyAppBackendCallFailed data.
 }
 ```
 
-The names are plain string literals; the catalogue enforces no naming scheme. Keep the `…Result` / `…Failed` convention for paired events: the `ReceiveEventMap` wiring relies on it.
+Use response event names ending in `Result` and `Failed`, as in the example.
 
 ## Rules
 
-- The augmentation target is the root of `@vkma.dev/bridge-schema`. Declaration merging only applies to the module declaring the interfaces; `@vkma.dev/bridge` merely re-exports the maps. `declare module "@vkma.dev/bridge"` merges nothing.
-- Extend only. TS interface merging cannot alter or remove existing members. A fix to the built-in catalogue (VK changed a payload) ships as a new schema release, not as an augmentation.
+- Extend `@vkma.dev/bridge-schema`, not `@vkma.dev/bridge`.
+- You can add entries but cannot change or remove built-in ones. Corrections to VK event types ship in new package versions.
 
 The catalogue's raw JSON document, when you need it at runtime, is covered in [the catalogue as data](/en/bridge-schema/data/).

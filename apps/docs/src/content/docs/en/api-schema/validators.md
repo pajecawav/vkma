@@ -6,16 +6,16 @@ sidebar:
     label: "Validators"
 ---
 
-Schemas live in two subpaths: `@vkma.dev/api-schema/zod` and `@vkma.dev/api-schema/valibot`. Names are identical in both, carrying a `Schema` suffix.
+Schemas validate VK API request parameters and responses at runtime. Choose the validator you use in your project. Schema names in `/zod` and `/valibot` match and end in `Schema`.
 
 ```sh
-npm install @vkma.dev/api-schema zod      # or valibot — the one you use
+npm install @vkma.dev/api-schema zod
 # or: pnpm add / yarn add / bun add
 ```
 
-Both peers are optional and needed exactly when you import the corresponding subpath: zod ^4, valibot ^1. Types-only consumers importing from the root pull neither.
+For Valibot, replace `zod` with `valibot` in the install command. Zod 4 and Valibot 1 are supported. If you only need types from the package root, you do not need a validator.
 
-## Schemas
+## Zod
 
 ```ts
 import { AppsGetCatalogParamsSchema } from "@vkma.dev/api-schema/zod";
@@ -23,25 +23,39 @@ import { AppsGetCatalogParamsSchema } from "@vkma.dev/api-schema/zod";
 AppsGetCatalogParamsSchema.parse({ count: 10 });
 ```
 
-```ts
-import { BaseObjectSchema } from "@vkma.dev/api-schema/valibot";
-
-BaseObjectSchema.parse({ id: 1, title: "app" });
-```
-
-For trust boundaries (API responses, third-party input) prefer `safeParse`, which throws nothing and returns an issue tree:
+`parse` throws an exception for invalid data. Use `safeParse` to handle validation errors without `try/catch`:
 
 ```ts
+import { MessagesSendParamsSchema } from "@vkma.dev/api-schema/zod";
+
 const result = MessagesSendParamsSchema.safeParse(input);
 
 if (!result.success) {
-    // result.error — issues with paths to the invalid fields
+    console.error(result.error.issues);
+}
+```
+
+Here, `input` contains the data to validate.
+
+## Valibot
+
+Valibot schemas do not have `.parse()` or `.safeParse()` methods. Pass the schema as the first argument to a function from `valibot`:
+
+```ts
+import { BaseObjectSchema } from "@vkma.dev/api-schema/valibot";
+import { parse, safeParse } from "valibot";
+
+const object = parse(BaseObjectSchema, { id: 1, title: "app" });
+const result = safeParse(BaseObjectSchema, input);
+
+if (!result.success) {
+    console.error(result.issues);
 }
 ```
 
 ## MethodSchemas
 
-The runtime counterpart of `MethodMap`: the same dotted keys, with `params` and `response` slots. A natural fit for validating an API client's inputs and outputs:
+If the method name is known at runtime, look up its schemas in `MethodSchemas`:
 
 ```ts
 import { MethodSchemas } from "@vkma.dev/api-schema/zod";
@@ -51,18 +65,29 @@ schema.params.parse({ count: 10 });
 schema.response.parse(await callVkApi("apps.getCatalog", { count: 10 }));
 ```
 
-The rules mirror [MethodMap](/en/api-schema/types/): every method has `params`, only documented ones have `response`. The runtime `response` slot holds the base variant (`<method>_response`); extended variants (`…_extended_response` and friends) stay available as their own named exports. Slots are declared as `z.ZodType<…>` / `v.GenericSchema<…>`. `Parse`/`safeParse` calls work the same in both subpaths.
+In this example, `callVkApi` represents your API client. It must return the response data without the `{ response: … }` wrapper.
+
+Every method has `params`. Only methods with a response described in the catalogue have `response`. The `response` schema validates the base response variant. Import a separate schema to validate an extended variant.
+
+The same map is available in `/valibot`. Validate parameters like this:
+
+```ts
+import { MethodSchemas } from "@vkma.dev/api-schema/valibot";
+import { parse } from "valibot";
+
+parse(MethodSchemas["apps.getCatalog"].params, { count: 10 });
+```
 
 ## Granular imports
 
-The `/zod` and `/valibot` barrels re-export everything, and in plain Node (no tree-shaking) a single import from a barrel evaluates the whole package, thousands of schemas. When cold-start time matters (serverless, CLIs), import a section module directly:
+If your environment does not remove unused exports, an import from `/zod` or `/valibot` loads the full schema set. Import a section directly to avoid loading all schemas in a CLI or server function:
 
 ```ts
 import { BaseObjectSchema } from "@vkma.dev/api-schema/valibot/base/objects";
 import { MessagesSendParamsSchema } from "@vkma.dev/api-schema/zod/messages/methods";
 ```
 
-Specifiers are extensionless. A section is a VK API domain, about sixty of them: `account`, `ads`, `apps`, `base`, `messages`, `users`, `wall`, `widgets`, …; the file is `methods`, `objects` or `responses`.
+The path contains the validator, VK API section and file. For example, `/zod/messages/methods` contains parameter schemas for `messages` methods. Available files are `methods`, `objects` and `responses`. Do not add a file extension to the import.
 
 ## zod or valibot
 

@@ -6,12 +6,12 @@ sidebar:
     label: "View и панели"
 ---
 
-Панель объявляется один раз и становится типизированной ссылкой на панель: по ней `navigate` проверяет params, а хуки выводят типы search и loaderData. Строковые id не нужны.
+Объявите `View`, затем добавьте панели через его метод `panel`. Сохраняйте возвращённые объекты, чтобы использовать их в переходах и хуках данных.
 
 ## Файл объявления View
 
 ```tsx
-// panels/plans/plans.panel.tsx — единственное место, где написан ключ "plans"
+// src/panels/plans/plans.panel.tsx
 import { defineView } from "@vkma.dev/router/preset";
 
 export const plansView = defineView("plans");
@@ -19,48 +19,47 @@ export const plansView = defineView("plans");
 export const plansPanel = plansView.panel(
     "index",
     {
-        validateSearch: (search: Record<string, unknown>): PlansSearch => ({/* … */}),
         loader: async () => ({ ready: true }),
         staleTime: 30_000,
     },
     () => import("./plans.ui"),
 );
 
-export const meetingPanel = plansView.panel("meeting/$id", {/* … */}, () => import("./meeting.ui"));
+export const meetingPanel = plansView.panel(
+    "meeting/$id",
+    { loader: async () => ({ title: "Встреча" }) },
+    () => import("./meeting.ui"),
+);
 ```
 
-`defineView("plans")` объявляет `View`. Это единственное место, где написан его ключ. `plansView.panel(path, options, lazy?)` — тот же `definePanel`, привязанный к этому `View`. Вызов создаёт определение панели и регистрирует его в порядке вызова.
+Первый аргумент `panel` задаёт путь, второй содержит опции маршрута, третий загружает компонент по требованию. Файл компонента должен экспортировать его по умолчанию.
 
-Порядок объявления — это порядок JSX-детей VKUI `View`, то есть направление анимации при `push` и `pop`. Объявляй панели в логике навигации: `index`, потом `meeting/$id`. Переход между ними анимируется вперёд.
+Объявляйте панели в порядке переходов, например сначала список, затем детали. VKUI использует этот порядок для направления анимации.
 
-Три правила для файлов `View`:
-
-- `panels/<view>/<view>.panel.ts(x)` — файл объявления `View`; имя файла ставит его раньше файлов страниц при сортировке, это нужно для проверки типов.
-- `<name>.ui.tsx` — компоненты страниц; компонент — default export с аннотацией: `export default function PlansPanel(): ReactElement`.
-- Модальные окна панели — `lazy(() => import("./edit.ui"))` внутри опций панели; модуль тоже экспортирует компонент по умолчанию.
-
-Модули страниц импортируют файл объявления `View` (не `app.tsx`), поэтому циклических зависимостей не возникает. Повтор ключа `View` или пути панели выводит ошибку в консоль в режиме разработки.
+Храните объявления в `<view>.panel.tsx`, компоненты в `<name>.ui.tsx`. Компоненты импортируют свои панели из файла объявления, а не из `app.tsx`. Для компонентов указывайте возвращаемый тип `ReactElement`, чтобы избежать ошибок циклического вывода типов.
 
 ## Типы из опций
 
 Типы `params`, `search` и `loaderData` выводятся из опций панели:
 
-- сегменты `$param` в пути → тип `params` (`"meeting/$id"` → `{ id: string }`);
-- возврат `validateSearch` → тип search;
-- возврат `loader` → тип loaderData.
+| Опция                      | Данные                       |
+| -------------------------- | ---------------------------- |
+| Сегмент `$id` в пути       | `params.id` с типом `string` |
+| Результат `validateSearch` | Тип search-параметров        |
+| Результат `loader`         | Тип данных загрузчика        |
 
-Путь `"index"` владеет `/`. Пути панелей глобальны: два `View` с `index` конфликтуют (маршрутизатор выберет произвольный), `createApp` выведет ошибку в консоль на дубликаты. Домашняя панель каждого следующего `View` получает свой сегмент: `plans`, `invitations`, `profile`.
+Путь `"index"` соответствует `/`. Все пути панелей должны быть уникальны во всём приложении. Если один `View` уже содержит `index`, используйте для начальных панелей остальных View разные пути, например `invitations` и `profile`.
 
 ## Приложение
 
 ```tsx
+// src/app.tsx
+import { createRouter } from "@tanstack/react-router";
 import { createApp, createVkHistory, NotFound } from "@vkma.dev/router/preset";
+import { plansView } from "./panels/plans/plans.panel";
 
 export const app = createApp({
-    root: AppShell, // или готовый AppRootShell
-    views: [plansView, invitationsView, profileView],
-    modals: { settings: SettingsModal },
-    popouts: { reset: ResetPopout },
+    views: [plansView],
 });
 
 export const router = createRouter({
@@ -71,17 +70,30 @@ export const router = createRouter({
 });
 ```
 
-`root` получает `{ app }` плюс данные текущего маршрута. `AppRootShell` по умолчанию сам собирает оболочку; свою оболочку с Epic/Tabbar соберите из деталей:
+По умолчанию приложение использует `AppRootShell`. Для собственной оболочки с вкладками передайте компонент в `root`:
 
 ```tsx
+import {
+    type AppHandle,
+    Modals,
+    NotFound,
+    Popouts,
+    useActiveStory,
+    useInflate,
+    VkView,
+} from "@vkma.dev/router/preset";
+import { Epic } from "@vkontakte/vkui";
+
 export function AppShell({ app }: { app: AppHandle }) {
-    useInflate(app);                        // восстановление цепочки панелей по глубокой ссылке
+    useInflate(app);
     const activeStory = useActiveStory(app);
+    if (activeStory === null) return <NotFound />;
+
     return (
         <>
-            <Epic activeStory={activeStory} tabbar={/* … */}>
-                {Object.values(app.views).map(view => (
-                    <VkView key={view.id} view={view} nav={storyKeyOf(view.id)} />
+            <Epic activeStory={activeStory}>
+                {Object.entries(app.views).map(([key, view]) => (
+                    <VkView key={key} view={view} nav={key} />
                 ))}
             </Epic>
             <Modals entries={app.modals} />
@@ -91,29 +103,41 @@ export function AppShell({ app }: { app: AppHandle }) {
 }
 ```
 
-Передавайте `nav` явно: Epic ищет детей по `getNavId` в пропсах элемента, а внутреннее значение `VkView` по умолчанию недостижимо для этой проверки. Значение — ключ `View`, тот же, что возвращает `useActiveStory`, поэтому сравнение `activeStory === tab.id` работает на пользовательских ключах.
+Добавьте в `Epic` свой `tabbar` и переходы между View. Передавайте `nav`, совпадающий с ключом `View`, как в примере. При неизвестном адресе показывайте `NotFound`, а не первую вкладку.
 
 ## Данные и навигация в панели
 
 ```tsx
+// src/panels/plans/meeting.ui.tsx
+import { useNavigator, usePanelLoaderData, usePanelParams } from "@vkma.dev/router/preset";
+import { PanelHeader, PanelHeaderBack } from "@vkontakte/vkui";
+import type { ReactElement } from "react";
+import { meetingPanel } from "./plans.panel";
+
 export default function MeetingPanel(): ReactElement {
     const { id } = usePanelParams(meetingPanel);
-    const search = usePanelSearch(meetingPanel);
-    const data = usePanelLoaderData(plansPanel);
+    const data = usePanelLoaderData(meetingPanel);
     const navigator = useNavigator();
 
     return (
-        <PanelHeader before={<PanelHeaderBack onClick={() => navigator.back()} />} />
-        // …
+        <PanelHeader before={<PanelHeaderBack onClick={() => navigator.back()} />}>
+            {data?.title ?? "Встреча"} {id}
+        </PanelHeader>
     );
 }
 ```
 
-Передавайте хукам саму ссылку на панель. Типы params/search/loaderData выводятся автоматически. Хуки не бросают ошибку во время анимации «назад» (см. [концепции](/router/concepts/)).
+Передавайте хукам саму ссылку на панель. Для search-параметров используйте `usePanelSearch(meetingPanel)`, если у маршрута задан `validateSearch`. До получения данных загрузчик может возвращать `undefined`, учитывайте это при рендере.
+
+Для перехода из обработчика вызовите `navigator.push(meetingPanel, { id: "1" })`. Для замены текущей записи используйте `replace` с теми же аргументами.
 
 Ссылки из любых компонентов идут через `createVkLink`:
 
 ```tsx
+import { createVkLink } from "@vkma.dev/router/preset";
+import { CellButton } from "@vkontakte/vkui";
+import { meetingPanel } from "./plans.panel";
+
 const CellButtonLink = createVkLink(CellButton);
 
 <CellButtonLink page={meetingPanel} params={{ id: "1" }}>

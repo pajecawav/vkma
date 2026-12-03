@@ -6,14 +6,16 @@ sidebar:
     label: "Расширение каталога"
 ---
 
-Каталог событий — интерфейсы в корне `@vkma.dev/bridge-schema`, расширяй их через `declare module` без своей версии пакета.
+Если вы разрабатываете собственный хост, добавьте типы его методов и событий через `declare module`. Объявления изменяют только типы. Обработку запросов и отправку ответов нужно реализовать в хосте.
 
 ## Куда положить объявление
 
-Создайте глобальный файл объявлений `.d.ts` внутри `include` вашего `tsconfig`, например `src/bridge-catalogue.d.ts`:
+Создайте файл `.d.ts`, который входит в `include` вашего `tsconfig.json`. Импорт в начале файла нужен, чтобы TypeScript расширил существующий модуль, а не объявил его заново:
 
 ```ts
 // src/bridge-catalogue.d.ts
+import "@vkma.dev/bridge-schema";
+
 declare module "@vkma.dev/bridge-schema" {
     interface RequestPropsMap {
         MyAppBackendCall: {
@@ -41,15 +43,17 @@ declare module "@vkma.dev/bridge-schema" {
 | `ReceiveDataMap`  | Имя метода или имя события | Типизирует ответ `send` и данные события в `subscribe`     |
 | `ReceiveEventMap` | Имя метода                 | Соответствие: имена событий `Result` и `Failed` для метода |
 
-Ключ `ReceiveDataMap` зависит от характера события. Для метода с ответом это имя метода, как у встроенного `VKWebAppGetUserInfo: UserInfo`: именно по нему `send` выводит тип ответа. Для события без запросной стороны это само имя события.
+Для ответа на запрос используйте в `ReceiveDataMap` имя метода, например `VKWebAppGetUserInfo`. Для события без запроса используйте имя самого события.
 
-Пример выше — метод с ответом: мини-приложение живёт в нестандартном хосте (собственная обёртка, dev-заглушка) и вызывает свой `MyAppBackendCall`, хост отвечает `MyAppBackendCallResult` / `MyAppBackendCallFailed`.
+В примере приложение вызывает `MyAppBackendCall`. Ваш хост должен ответить событием `MyAppBackendCallResult` или `MyAppBackendCallFailed`.
 
 ## Событие без запроса
 
 Хост сообщает сам, без `send`. Добавьте одну запись в `ReceiveDataMap`:
 
 ```ts
+import "@vkma.dev/bridge-schema";
+
 declare module "@vkma.dev/bridge-schema" {
     interface ReceiveDataMap {
         MyAppSyncUpdate: { revision: number };
@@ -57,7 +61,7 @@ declare module "@vkma.dev/bridge-schema" {
 }
 ```
 
-Теперь оно сужается в `subscribe`:
+Теперь TypeScript определяет тип данных по имени события:
 
 ```ts
 bridge.subscribe(event => {
@@ -81,15 +85,15 @@ const response = await bridge.send("MyAppBackendCall", {
 try {
     await bridge.send("MyAppBackendCall", { path: "/boom" });
 } catch (failed) {
-    // тело MyAppBackendCallFailed — отклонение как у любого Failed
+    // failed содержит данные MyAppBackendCallFailed.
 }
 ```
 
-Имена — обычные строковые литералы, каталог не валидирует схему именования. Держите соглашение `…Result` / `…Failed` для ответных событий: на него опирается соответствие в `ReceiveEventMap`.
+Используйте имена ответных событий с окончаниями `Result` и `Failed`, как в примере.
 
 ## Правила
 
-- Цель расширения — корень `@vkma.dev/bridge-schema`. Слияние объявлений работает только для модуля, объявляющего интерфейсы; `@vkma.dev/bridge` лишь реэкспортирует карты. `declare module "@vkma.dev/bridge"` не объединится.
-- Только расширение. Слияние интерфейсов в TypeScript не меняет и не удаляет существующие члены. Правка встроенного каталога (VK поменял полезную нагрузку) выходит в новой версии схемы, а не как расширение.
+- Расширяйте `@vkma.dev/bridge-schema`, а не `@vkma.dev/bridge`.
+- Добавлять новые записи можно, менять или удалять встроенные нельзя. Исправления типов событий VK выходят в новых версиях пакета.
 
 Если JSON-документ каталога нужен во время выполнения, см. [каталог как данные](/bridge-schema/data/).

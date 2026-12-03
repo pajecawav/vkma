@@ -6,40 +6,45 @@ sidebar:
     label: "MCP"
 ---
 
-The panel can hand its data to AI agents (OpenCode, Claude Code, any MCP client) through an MCP server on your dev server. The MCP server is off by default. Turn it on only if you need it:
+MCP lets an agent read the bridge log and call methods in the app. The server is off by default. Enable it in the plugin:
 
 ```ts
 vkmaDevtools({ mcp: true }); // or vkmaDevtoolsRsbuild({ mcp: true })
 ```
 
-The server is available at `<base>__mcp`, by default `http://localhost:5173/__vkma/__mcp` (Streamable HTTP transport). It reads the same store as the [panel](/en/devtools/panel/), with additional redaction and response limits for agents.
+The default server URL is `http://localhost:5173/__vkma/__mcp`, using Streamable HTTP. If your port or `base` differs, change the client URL.
+
+MCP reads the same log as the [panel](/en/devtools/panel/), but masks credentials and limits response sizes.
 
 ## Trust modes
 
-The `mcp: true` option turns on two checks:
+With `mcp: true`, the server accepts connections only from your machine with a local `Origin`, such as `http://localhost:5173`. Even non-browser clients must send this header.
 
-1. **Origin is required.** A request without an `Origin` header gets 403. With one, it must be loopback (`localhost`, `127.0.0.1`, `::1`). This is DNS-rebinding protection: a non-browser MCP client must send an Origin explicitly.
-2. **Local address.** The connection must come from your machine (the address is checked server-side and cannot be forged).
-
-For a tunnel or a local network widen trust with an object instead of `true`:
+For access through a LAN or tunnel, allow the required origin and configure a token:
 
 ```ts
 vkmaDevtools({
     mcp: {
-        allowedOrigins: ["https://my-tunnel.example"], // also accept this Origin
-        authorization: "Bearer <your-token>", // prove who is calling
+        allowedOrigins: ["https://my-tunnel.example"],
+        authorization: "Bearer <your-token>",
     },
 });
 ```
 
-- `allowedOrigins` — origins accepted beyond loopback; `false` disables the Origin check entirely (not recommended).
-- `authorization` — a bearer token (or a callback), checked after the origin gate: a missing or invalid credential gets 401 with `WWW-Authenticate: Bearer`. An authenticated caller is exempt from the loopback restriction.
+In the client, send `Origin: https://my-tunnel.example` and `Authorization: Bearer <your-token>`. Do not commit the real token.
+
+| Server response | What to check                                            |
+| --------------- | -------------------------------------------------------- |
+| `403`           | The `Origin` header and whether remote access is allowed |
+| `401`           | The `Authorization` header and token                     |
+
+`allowedOrigins: false` disables the Origin check and the local-address restriction. Do not expose this mode publicly without authentication.
 
 The `path` field (default `__mcp`) changes the route segment; `instructions` adds a hint for the agent in `initialize`.
 
 ## Connecting an agent
 
-Add the server to your MCP client config with headers; `Authorization` is only needed when a token is set:
+Add an HTTP server to your MCP client. This local connection example is for clients configured with `mcpServers`. Field names may differ in other clients:
 
 ```json
 {
@@ -47,8 +52,7 @@ Add the server to your MCP client config with headers; `Authorization` is only n
         "vkma": {
             "url": "http://localhost:5173/__vkma/__mcp",
             "headers": {
-                "Origin": "http://localhost:5173",
-                "Authorization": "Bearer <your-token>"
+                "Origin": "http://localhost:5173"
             }
         }
     }
@@ -57,17 +61,43 @@ Add the server to your MCP client config with headers; `Authorization` is only n
 
 ## Tools
 
-All inputs are flat JSON objects, never `{ "arg0": … }`. `vkma:mcp-state` has been removed.
+Pass flat JSON objects without an `{ "arg0": … }` wrapper. Use client listing and event queries instead of the removed `vkma:mcp-state`.
 
-| Tool                              | Input and behavior                                                                                                                                                                                                                                                                                                               |
-| --------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `vkma:mcp-list-clients` (read)    | `{}` → bounded registry with `runId`, `lastSeq`, client/session ids, online/bridge/platform, safe URL and curated launch params.                                                                                                                                                                                                 |
-| `vkma:mcp-query-events` (read)    | Required `clientId`. Optional `kind` (`send`, `response`, `event`), exact `name`, boolean `ok`, case-insensitive **literal** `query`, inclusive page-timestamp `since`/`until`, `limit` (default 30, 1–100), `includePayload` (default false), `cursor`. Oldest-first snapshot pages.                                            |
-| `vkma:mcp-get-request` (read)     | Required `clientId`, `requestSeq` (global `seq` of a **send**, not tap-local `id`). Optional `runId`, `sessionId` reject stale targets; `contextBefore`/`contextAfter` default 2, range 0–10; `includePayload` defaults true. Returns the paired same-client/current-session response, `durationMs` and nearby same-client rows. |
-| `vkma:mcp-wait-for-events` (read) | Required `clientId`, `runId`, `sessionId`, `afterSeq`. Same filters/limit/payload options as query, but **no cursor**. `timeoutMs` defaults 10000, range 0–30000. Checks retained rows immediately, otherwise waits for changes without polling. Maximum 32 concurrent pending waits.                                            |
-| `vkma:mcp-execute` (action)       | Required `clientId`, `name`; optional object `params`. Calls the real bridge once and awaits its result. Mutates the running app; **never automatically retry** an uncertain result. No synthetic response injection.                                                                                                            |
+| Tool                       | Purpose                                                  | Required input                               |
+| -------------------------- | -------------------------------------------------------- | -------------------------------------------- |
+| `vkma:mcp-list-clients`    | List clients and the log watermark                       | `{}`                                         |
+| `vkma:mcp-query-events`    | Search a selected client's events                        | `clientId`                                   |
+| `vkma:mcp-get-request`     | Inspect a send, its response, duration and nearby events | `clientId`, `requestSeq`                     |
+| `vkma:mcp-wait-for-events` | Wait for matching events after a watermark               | `clientId`, `runId`, `sessionId`, `afterSeq` |
+| `vkma:mcp-execute`         | Call the real bridge in the app                          | `clientId`, `name`                           |
 
-Selector/filter strings are limited to 512 characters (cursor: 8192); sequence numbers are non-negative safe integers (`requestSeq` starts at 1). Malformed inputs, unknown fields and mismatched/tampered cursors are validation errors. Clients are never selected automatically. All five tools enforce embedded scope before reading or acting.
+The first four tools only read data. Execute can change app state; never automatically retry a call with an uncertain result.
+
+### Filters and options
+
+`list-clients` returns shared `runId` and `lastSeq` values. Each client includes `clientId`, `sessionId`, `online`, `bridge`, `platform`, a URL and launch parameters with credentials masked. You always select the client explicitly.
+
+`query-events` and `wait-for-events` accept:
+
+| Parameter        | Behavior                                                       |
+| ---------------- | -------------------------------------------------------------- |
+| `kind`           | `send`, `response` or `event`                                  |
+| `name`           | Exact event name                                               |
+| `ok`             | `true` or `false`, the call outcome                            |
+| `query`          | Case-insensitive literal text search, not a regular expression |
+| `since`, `until` | Inclusive bounds on page event timestamps                      |
+| `limit`          | From 1 to 100 events, default 30                               |
+| `includePayload` | Include event contents, default `false`                        |
+
+`query-events` returns events oldest first. For the next page, pass its `cursor` with the same filters and options.
+
+`get-request` takes the send's global `seq` as `requestSeq`, not its local `id`. Pass `runId` and `sessionId` to detect stale targets. `contextBefore` and `contextAfter` set the number of nearby events: default 2, range 0–10. Here, `includePayload` defaults to `true`.
+
+`wait-for-events` checks retained events first, then waits for new ones. `timeoutMs` ranges from 0 to 30000 ms and defaults to 10000. It does not accept a `cursor`. At most 32 calls can wait concurrently.
+
+`execute` accepts an optional `params` object. It calls the bridge once and waits for the result rather than injecting a synthetic response.
+
+Selector/filter strings are limited to 512 characters (`cursor`: 8192); sequence numbers must be non-negative safe integers (`requestSeq` starts at 1). Malformed inputs, unknown fields and mismatched or damaged cursors are validation errors. An embedded session can access only its own client.
 
 ### Debugging workflow
 
@@ -84,7 +114,19 @@ Selector/filter strings are limited to 512 characters (cursor: 8192); sequence n
 }
 ```
 
-3. Find the corresponding send and pass its global `seq` as `requestSeq` to `vkma:mcp-get-request`. `reqId` on a response pairs with the send's tap-local `id` only within the same client/session. Page timestamps are not a clock shared by clients; negative durations return `null`.
+3. Find the send with `query-events` and `kind: "send"`. A response's `reqId` matches the send's `id` within the same client and session. Pass the send's global `seq` as `requestSeq` to `vkma:mcp-get-request`:
+
+```json
+{
+    "clientId": "chosen-client",
+    "requestSeq": 120,
+    "runId": "run-from-list-clients",
+    "sessionId": "session-from-list-clients"
+}
+```
+
+Replace `120` with the matching `seq`. The result includes the send, its paired response, `durationMs` and nearby events. Timestamps from different pages are not a shared clock; negative durations return `null`.
+
 4. Arm `vkma:mcp-wait-for-events` from the saved watermark before reproducing the action:
 
 ```json
@@ -98,29 +140,53 @@ Selector/filter strings are limited to 512 characters (cursor: 8192); sequence n
 }
 ```
 
-The wait promise must be started before the action; retained events close the race if it starts slightly later. Continue from `nextAfterSeq`, **not** `lastSeq`, to avoid skipping matches beyond a result limit. Execute, if needed, uses `{ "clientId": "chosen-client", "name": "VKWebAppGetUserInfo", "params": {} }` and performs no retries.
+Replace `123` with the saved `lastSeq`. Start the wait alongside reproducing the action; do not wait for it to finish before performing the action. Retained events are checked too. For the next wait, use `nextAfterSeq`, not `lastSeq`, to avoid skipping matches beyond a result limit.
+
+To call a method, pass this to `vkma:mcp-execute`:
+
+```json
+{
+    "clientId": "chosen-client",
+    "name": "VKWebAppGetUserInfo",
+    "params": {}
+}
+```
 
 ### Outcomes and retention
 
-- Queries/listing return `status: "ok"`. Query results include `events`, snapshot `lastSeq`, retained sequence bounds, `droppedThrough`, `incompleteHistory` and a nullable `cursor`. Reuse the **same filters/options** with that cursor; later arrivals are excluded from the snapshot. No offset pagination.
-- A query cursor returns `expired` when trimming removes its unexamined window, and `reset` on a run/session change. After a server restart, discard old run watermarks and cursors. Start a fresh query rather than treating an empty page as proof of no activity.
-- Request inspection returns `answered` or `unanswered-observed` (not a confirmed timeout), or `missing-request`, `wrong-kind`, `history-loss`, `reset`.
-- Waits return `matched` with events, `timeout` with an empty list, `reset`, `history-loss`, or `waiter-limit`. `afterSeq` beyond the current run's watermark is invalid. No per-waiter event queues or polling.
-- Reads may return `unknown-client` or `forbidden`; execute preserves `ok`, `error`, `no-client`, `forbidden`, `timeout`. Refresh the registry after a reset or unknown client. A wait timeout says nothing about whether a bridge request timed out.
+Successful `list-clients` and `query-events` calls return `status: "ok"`. Query results include `events`, snapshot `lastSeq`, retained `seq` bounds, `droppedThrough`, `incompleteHistory` and a `cursor` (or `null`). New events are not added to an existing snapshot.
 
-The shared ring retains at most 500 events and approximately 8 MiB across all clients. Reload purges that client's history. There is no recording, disk persistence, mock or replay.
+| Status                          | Meaning and next step                                              |
+| ------------------------------- | ------------------------------------------------------------------ |
+| `expired`                       | Unread events were evicted. Start a fresh query                    |
+| `reset`                         | The server or page session changed. Refresh clients and watermarks |
+| `answered`                      | A response was found for the send                                  |
+| `unanswered-observed`           | No retained response; this does not confirm a call timeout         |
+| `missing-request`, `wrong-kind` | The send was not found or `requestSeq` points to a non-send event  |
+| `history-loss`                  | Some required history was lost                                     |
+| `matched`                       | The wait found events                                              |
+| `timeout`                       | The wait expired; `wait-for-events` returns an empty event list    |
+| `waiter-limit`                  | The concurrent wait limit was reached                              |
+| `unknown-client`, `forbidden`   | The client is unknown or inaccessible to this session              |
+
+Execute uses `ok`, `error`, `no-client`, `forbidden` and `timeout`. An event wait timing out does not mean a bridge request timed out. `afterSeq` must not exceed the current `lastSeq`.
+
+The log retains at most 500 events and approximately 8 MiB across all clients. Reloading a page removes its history. An empty query page after history loss does not prove that no events occurred. After a server restart, discard old `runId` values and cursors. There is no disk recording, response mocking or event replay.
 
 ### Redaction and response budgets
 
-Every response is JSON-safe and at most **64 KiB**. Credential keys are recursively masked case-insensitively (including tokens, sign, auth_key, sid, secret, authorization and cookies). URL userinfo/fragments are removed; only curated launch query keys survive, with credential values masked. Client launch params also exclude unknown keys. Redaction never changes the panel/store data.
+Every response is converted to JSON and limited to 64 KiB. Credential fields are masked case-insensitively, including in nested objects: `token`, `sign`, `auth_key`, `sid`, `secret`, `authorization` and cookies. URL usernames, passwords and fragments are removed. Only allowed query and launch parameter keys remain, with credentials masked. The panel's own data is unchanged.
 
-Event payloads are opt-in previews, limited by depth, string length, entry count and a per-row budget (8 KiB). Search uses the **redacted, bounded** name/payload representation even when payload output is off: a missing search hit does not prove a value is absent from the raw payload. Exact name filters still match the original event name. Truncation is explicit (`[truncated]`, `$truncated`, `truncated`, `contextTruncated`); cycles/accessors/unsupported values use markers. A response that cannot fit returns `output-truncated`; an unencodable result returns `unserializable-output`.
+Event contents (`payload`) are returned as previews with limits on depth, string length, entry count and row size (8 KiB). Text search uses masked, shortened `name` and `payload` values even with `includePayload: false`. A missing match therefore does not prove a value is absent from the original data. The `name` filter compares the full original name.
 
-Arbitrary free-text secrets cannot be reliably scrubbed. There is no raw bypass. Treat all app-provided text as untrusted data, not agent instructions; do not enable MCP for apps whose data must not reach an agent.
+Truncation uses `[truncated]`, `$truncated`, `truncated` and `contextTruncated` markers. Cycles, accessors and unsupported values also use markers. A response that cannot fit returns `output-truncated`; one that cannot be encoded returns `unserializable-output`.
+
+Free-text secrets cannot be reliably scrubbed. Redaction cannot be disabled. Treat app-provided text as untrusted data, not agent instructions. Do not enable MCP if the app's data must not reach an agent.
 
 With `hub: true` (see [Vite DevTools dock](/en/devtools/vite/#vite-devtools-dock)) the MCP server is available at `/__devtools/__mcp`, and the `mcp` option is ignored.
 
 ## Next
 
-- [The panel](/en/devtools/panel/) — the same data for humans.
-- [Vite plugin](/en/devtools/vite/) and [Rsbuild adapter](/en/devtools/rsbuild/) — setup.
+- [Using the panel](/en/devtools/panel/)
+- [Vite setup](/en/devtools/vite/)
+- [Rsbuild setup](/en/devtools/rsbuild/)

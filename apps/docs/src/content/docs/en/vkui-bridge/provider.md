@@ -1,63 +1,51 @@
 ---
-title: "VKBridgeConfigProvider: composition and prop overrides"
-description: "VKBridgeConfigProvider: computed defaults, prop overrides, and composition order."
+title: "VKBridgeConfigProvider settings"
+description: "VKUI settings from the host, theme overrides and provider limitations."
 sidebar:
     order: 2
     label: "Provider"
 ---
 
-`VKBridgeConfigProvider` is the preassembled VKUI shell of a mini app: three VKUI providers with defaults computed from the bridge. Wrap the whole app, inside `StrictMode`, outside your root component.
-
-## Composition
+`VKBridgeConfigProvider` configures VKUI using host data. Place it around your app's root component:
 
 ```tsx
+import { VKBridgeConfigProvider } from "@vkma.dev/vkui-bridge";
+
 <VKBridgeConfigProvider>
     <App />
-</VKBridgeConfigProvider>
+</VKBridgeConfigProvider>;
 ```
 
-Inside, the provider renders:
+See the [overview](/en/vkui-bridge/) for a complete entry-point example.
 
-```tsx
-<ConfigProvider /* bridge defaults + your overrides */>
-    <AdaptivityProvider /* transformVKBridgeAdaptivity(useBridgeAdaptivity()) */>
-        <AppRoot mode="full" safeAreaInsets={insets}>
-            {children}
-        </AppRoot>
-    </AdaptivityProvider>
-</ConfigProvider>
-```
+## Defaults
 
-The order is fixed: `ConfigProvider` → `AdaptivityProvider` → `AppRoot`. `AppRoot` carries `mode="full"`. The app lives not in a widget but on the host's full screen.
-
-## What is computed
-
-| ConfigProvider prop         | Source                                                                           |
-| --------------------------- | -------------------------------------------------------------------------------- |
-| `colorScheme`               | `VKWebAppUpdateConfig` + a `VKWebAppGetConfig` bootstrap (`useBridgeAppearance`) |
-| `platform`                  | `"vkcom"` when `vk_platform === "desktop_web"` in the launch params              |
-| `isWebView`                 | `bridge.isWebView()`                                                             |
-| `hasCustomPanelHeaderAfter` | always `true`, reserving the PanelHeader corner for the host controls            |
-| `AdaptivityProvider` props  | `transformVKBridgeAdaptivity(useBridgeAdaptivity())`                             |
-| `AppRoot.safeAreaInsets`    | `VKWebAppUpdateInsets` and config insets via `useBridgeInsets`                   |
-
-The logic of each source is described in [the hooks](/en/vkui-bridge/hooks/). The provider just assembles them into one tree.
+| Setting                                    | Value                                                                         |
+| ------------------------------------------ | ----------------------------------------------------------------------------- |
+| `ConfigProvider.colorScheme`               | Host theme                                                                    |
+| `ConfigProvider.platform`                  | `"vkcom"` when `vk_platform=desktop_web`, otherwise VKUI detects the platform |
+| `ConfigProvider.isWebView`                 | The result of `bridge.isWebView()`                                            |
+| `ConfigProvider.hasCustomPanelHeaderAfter` | `true`, to leave room for host buttons in `PanelHeader`                       |
+| Adaptivity                                 | Mode and viewport dimensions from host settings                               |
+| `AppRoot.safeAreaInsets`                   | Safe-area insets from host events                                             |
+| `AppRoot.mode`                             | `"full"`                                                                      |
 
 ## Overrides
 
-The provider's props are the whole `Partial<ConfigProviderProps>` surface plus `children`. A prop passed explicitly wins over the computed value: the provider spreads the overrides last, after the bridge defaults.
+The provider accepts `ConfigProvider` props. An explicit value overrides the value from the host. For example, to force a dark theme for the entire app:
 
 ```tsx
-// pin the theme regardless of the host
 <VKBridgeConfigProvider colorScheme="dark">
     <App />
 </VKBridgeConfigProvider>
 ```
 
-Typical uses: a forced theme for a settings view, a debug platform, `locale`. Pass nothing, and the bridge defaults apply.
+You can also set `locale` or override `platform` for debugging. If `colorScheme` is not set, the theme continues to follow the host.
 
-## Boundaries
+The provider does not accept `AppRoot` or `AdaptivityProvider` props. To change `mode`, set custom insets or control adaptivity, connect the VKUI providers yourself and use the [hooks](/en/vkui-bridge/hooks/).
 
-- `platform` is computed for `desktop_web` only; on every other platform it stays `undefined`, and VKUI derives the platform from its own heuristics.
-- `useBridgeAppearance` returns `undefined` outside the sandbox (see [hooks](/en/vkui-bridge/hooks/)). In a plain browser VKUI resolves the theme unless you pass `colorScheme` explicitly.
-- Outside a mini app the `VKWebAppGetConfig` bootstrap fails: the error lands in the console but never touches the app.
+## In a regular browser
+
+Outside a WebView or iframe, the provider does not receive a host theme. VKUI follows the system theme unless you pass `colorScheme`.
+
+The `VKWebAppGetConfig` request may fail and log an error to the console. That error alone does not stop the app. Open the app inside VK to test host settings.

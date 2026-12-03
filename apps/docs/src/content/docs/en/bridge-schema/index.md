@@ -1,12 +1,14 @@
 ---
-title: "@vkma.dev/bridge-schema — the VK Bridge event catalogue"
+title: "@vkma.dev/bridge-schema"
 description: "A catalogue of every VK Bridge event as data: JSON Schema and TypeScript types."
 sidebar:
     order: 0
     label: "Overview"
 ---
 
-`@vkma.dev/bridge-schema` is a JSON Schema catalogue of every VK Bridge event, covering method request props, response/receive data and the `Result`/`Failed` event wiring, with generated TypeScript types on top. Thanks to [VKCOM/vk-bridge](https://github.com/VKCOM/vk-bridge) (MIT) for the reference catalogue.
+`@vkma.dev/bridge-schema` contains types for VK Bridge parameters, responses and events, plus a JSON Schema catalogue. Use it for your own tools or to work with types without the bridge.
+
+If you use [`@vkma.dev/bridge`](/en/bridge/), these types are already available from it. No separate installation is needed.
 
 ```sh
 npm install @vkma.dev/bridge-schema
@@ -29,16 +31,18 @@ type InitProps = RequestPropsMap["VKWebAppInit"];
 
 ## Extending the catalogue
 
-The maps are declared as `interface`s in the package root specifically so that **declaration merging** works: add your own (or your backend's proxy) events without forking anything.
+For a custom host, add method types with `declare module`. This does not add a method to VK. Your host must implement it.
 
 ```ts
+// src/bridge-catalogue.d.ts
+import "@vkma.dev/bridge-schema";
+
 declare module "@vkma.dev/bridge-schema" {
     interface RequestPropsMap {
         VKWebAppMyCustomMethod: { foo: string };
     }
     interface ReceiveDataMap {
-        VKWebAppMyCustomMethodResult: { bar: number };
-        VKWebAppMyCustomMethodFailed: { error_type: string };
+        VKWebAppMyCustomMethod: { bar: number };
     }
     interface ReceiveEventMap {
         VKWebAppMyCustomMethod: {
@@ -51,10 +55,7 @@ declare module "@vkma.dev/bridge-schema" {
 
 After this, `send("VKWebAppMyCustomMethod", { foo: "x" })` is fully typed through [`@vkma.dev/bridge`](/en/bridge/) (which resolves response types via these maps).
 
-Two rules of the road:
-
-- **The augmentation target must be `@vkma.dev/bridge-schema`.** Merging only applies to the module that declares the interfaces; re-exports don't merge.
-- **Extend only.** TS interface merging cannot alter existing members; fixes to the built-in catalogue ship as schema releases.
+Use the method name in `ReceiveDataMap`, not its `Result` event name. Put the file in a directory included by `tsconfig.json`. See [Extending the catalogue](/en/bridge-schema/extending/) for a full example and limitations.
 
 ## The catalogue as data
 
@@ -62,8 +63,8 @@ Two rules of the road:
 
 ## Next
 
-- [Extending the catalogue](/en/bridge-schema/extending/) — augmenting the three maps, your own methods and events
-- [The catalogue as data](/en/bridge-schema/data/) — the /schema and /catalogue subpaths, validation, payload stubs
+- [Adding custom methods and events](/en/bridge-schema/extending/)
+- [JSON Schema and parameter templates](/en/bridge-schema/data/)
 
 ## Links
 

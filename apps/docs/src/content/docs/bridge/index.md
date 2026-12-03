@@ -1,14 +1,14 @@
 ---
-title: "@vkma.dev/bridge — независимый VK Bridge"
-description: "Независимый VK Bridge: классический API, таймауты на каждый send и встроенный журнал событий."
+title: "@vkma.dev/bridge"
+description: "Отправка запросов VK Bridge, подписка на события хоста, таймауты и отмена."
 sidebar:
     order: 0
     label: "Обзор"
 ---
 
-`@vkma.dev/bridge` — независимый VK Bridge для VK Mini Apps. Классический API (`send` / `subscribe` / `supportsAsync` / …), встроенный журнал событий, таймаут и отмену на каждый send.
+`@vkma.dev/bridge` позволяет вызывать методы VK Bridge и получать события от хоста. Пакет не зависит от `@vkontakte/vk-bridge` и поддерживает знакомые методы `send`, `subscribe` и `supportsAsync`.
 
-Типы приходят из [`@vkma.dev/bridge-schema`](/bridge-schema/). Это каталог всех событий платформы как данные, с открытым интерфейсом для собственных событий.
+Установите его в проект мини-приложения:
 
 ```sh
 npm install @vkma.dev/bridge
@@ -23,53 +23,61 @@ import bridge from "@vkma.dev/bridge";
 await bridge.send("VKWebAppInit");
 const user = await bridge.send("VKWebAppGetUserInfo");
 
-// каждый subscribe возвращает свою функцию отписки
 const off = bridge.subscribe(event => {
-    // event.detail.type / event.detail.data, каждое событие от хоста
+    if (event.detail.type === "VKWebAppUpdateConfig") {
+        console.log(event.detail.data.appearance);
+    }
+});
+
+// Вызовите, когда подписка больше не нужна.
+off();
+```
+
+`send` возвращает промис с ответом хоста. TypeScript проверяет имя метода и параметры, а также выводит тип ответа.
+
+## Таймауты и отмена
+
+Без таймаута `send` ждёт ответ неограниченно. Третий аргумент позволяет ограничить ожидание или отменить его через `AbortSignal`:
+
+```ts
+const controller = new AbortController();
+
+const user = await bridge.send("VKWebAppGetUserInfo", undefined, {
+    timeout: 5000,
+    signal: controller.signal,
 });
 ```
 
-Или создайте изолированные экземпляры (свой журнал событий, своё состояние сопоставления ответов):
+Подробнее об ошибках и отмене в разделе [«Таймауты и отмена»](/bridge/send-options/).
+
+## Отладка
+
+Подключённая [панель devtools](/devtools/) автоматически показывает запросы и ответы экземпляра по умолчанию. Для своего логирования используйте `onSend` и `onEvent`:
 
 ```ts
-import { createVKBridge } from "@vkma.dev/bridge";
-
-// строка версии сообщается web-хосту
-const bridge = createVKBridge("1.0.0");
+const offSend = bridge.onSend(event => console.log(event.name, event.payload));
+const offEvent = bridge.onEvent(event => console.log(event.kind, event.payload));
 ```
 
-## Сверх классического API
-
-Всё живёт на экземпляре, без лишних импортов:
-
-```ts
-// каждый исходящий send и входящее событие, всегда включены;
-// подписка приносит только новое, журнал последних событий читается через tap.drain()
-const off = bridge.onSend(event => log(event.name, event.payload));
-const off2 = bridge.onEvent(event => log(event.name, event.ok));
-
-// контроль на каждый send
-await bridge.send("VKWebAppGetUserInfo", undefined, { timeout: 5000 });
-await bridge.send("VKWebAppShowWallPostBox", props, { signal: controller.signal });
-```
-
-Импорта пакета достаточно, чтобы [devtools](/devtools/) видел трафик моста: настройка не нужна, подробности на странице [«Журнал событий»](/bridge/tap/).
+Обе функции возвращают функцию отписки.
 
 ## Типы и свои события
 
-Все типы полезных нагрузок и три карты каталога реэкспортируются здесь. Чтобы добавить мосту свои события (или события прокси-бэкенда), расширьте каталог через `declare module`: `send`, `subscribe` и все потребители типов подхватят изменения. Как это сделать и какие правила действуют, описано в разделе [«Расширение каталога»](/bridge-schema/extending/).
+Типы параметров и ответов доступны из `@vkma.dev/bridge`. Отдельно устанавливать [`@vkma.dev/bridge-schema`](/bridge-schema/) для работы с мостом не нужно.
+
+Если у вас собственный хост со своими событиями, добавьте их типы по инструкции [«Расширение каталога»](/bridge-schema/extending/).
 
 ## Транспорты
 
-Мост работает в web (iframe внутри хоста), Android WebView, iOS WebView и React Native; транспорт выбирается автоматически. Подробности на странице [«Методы и окружение»](/bridge/transports/).
+Мост работает в iframe, Android WebView, iOS WebView и React Native. Настраивать транспорт не нужно. Перед вызовом метода, который доступен не во всех клиентах, проверьте его через [`supportsAsync`](/bridge/transports/).
 
 ## Дальше
 
-- [События и подписки](/bridge/events/) — сопоставление ответов, ошибки, subscribe
-- [Таймауты и отмена](/bridge/send-options/) — timeout, AbortSignal, повторы
-- [Экземпляры](/bridge/instances/) — createVKBridge и изоляция
-- [Журнал событий](/bridge/tap/) — onSend, onEvent и буфер последних событий
-- [Методы и окружение](/bridge/transports/) — supportsAsync, isWebView, isIframe
+- [События, подписки и обработка ошибок](/bridge/events/)
+- [Таймауты и отмена запросов](/bridge/send-options/)
+- [Создание отдельных экземпляров](/bridge/instances/)
+- [Журнал событий](/bridge/tap/)
+- [Проверка методов и окружения](/bridge/transports/)
 
 ## Ссылки
 

@@ -1,33 +1,32 @@
 ---
-title: "The browser extension: the devtools panel on any VK page"
+title: "Devtools extension for Chrome and Firefox"
 description: "VKMA Devtools for Chrome and Firefox: the same panel on a published build, in games and in third-party mini apps, where the dev-server plugin cannot reach."
 sidebar:
     order: 5
     label: "Extension"
 ---
 
-The `VKMA Devtools` extension shows the same panel as the dev-server plugin, on pages the plugin cannot reach: the published build of a mini app, a game, a third-party mini app. No dev server is needed: the extension itself collects the data on the host page.
+`VKMA Devtools` lets you debug published mini apps and games on VK websites. No dev server or app code changes are needed.
 
 ## What it does
 
-The extension works on the VK host pages: vk.com, vk.ru and their subdomains, web.vk.me, dzen.ru, ok.ru, okcdn.ru, gameroom.games.mail.ru, vkvideo.ru and max.ru. Each of them gets a floating action button (FAB) that opens the panel with its Timeline, Execute and Clients sections. These are the sections of the [dev-server panel](/en/devtools/panel/): the bridge event log, sending events to the app and the list of connected pages.
+Open a mini app on a supported website and click the floating button. Use the [panel](/en/devtools/panel/) to inspect requests and responses, call bridge methods and check launch parameters.
 
-The history lives as long as the host page is open. A reload of the page starts a new history.
+Supported sites are vk.com, vk.ru and their subdomains, web.vk.me, dzen.ru, ok.ru, okcdn.ru, gameroom.games.mail.ru, vkvideo.ru and max.ru.
 
 ## Capture modes
 
-The mode is picked for every page that holds a mini app:
-
-- **Direct.** The app runs `@vkma.dev/bridge`. The extension reads its event log.
-- **Spy.** The app runs another bridge, `@vkontakte/vk-bridge` included. The extension listens to the messages between the app and the host. Events and execute work the same way.
-
-In spy mode the page's name in the panel header carries a `sniffer` mark.
+No capture configuration is needed. The extension works with `@vkma.dev/bridge` and other bridges, including `@vkontakte/vk-bridge`. The `sniffer` label means it reads messages between the app and the host. It is not a connection error.
 
 ## Surfaces
 
-- **The floating action button (FAB)** on every host page. Opens the panel over the page. It yields when the side panel is open. In a window up to 560px wide the panel takes the whole screen and closes from its own header (× or Escape).
-- **The toolbar icon.** The full panel in a tab, with every VK tab at once: one shared event timeline.
-- **The side panel**, Chrome only. Opened from the FAB panel's toolbar, behind the ⋯ button on a narrow panel. Firefox has no side panel: there the floating button and the tab do the job.
+| How to open it                 | Pages shown                                            |
+| ------------------------------ | ------------------------------------------------------ |
+| Floating button on the website | Mini apps in the current tab                           |
+| Browser toolbar icon           | A combined timeline from all VK tabs in a separate tab |
+| Chrome side panel              | Mini apps in the selected tab                          |
+
+Open the side panel from the floating-button panel. On narrow screens, the action is in the ⋯ menu. Firefox has no side panel.
 
 ## Install from the repository
 
@@ -41,11 +40,16 @@ pnpm build
 pnpm --filter @vkma.dev/devtools-extension build:chrome
 ```
 
-The last command leaves the Chrome manifest in `apps/devtools-extension/dist`. The full build ends with the Firefox manifest, which is why it is repeated for Chrome.
+After building, load `apps/devtools-extension/dist` in the browser.
 
 ### Chrome
 
-Open `chrome://extensions`, turn on "Developer mode", click "Load unpacked" and pick the `apps/devtools-extension/dist` directory. Chrome 142 or newer is required.
+Chrome 142 or later is required.
+
+1. Open `chrome://extensions`.
+2. Enable "Developer mode".
+3. Click "Load unpacked".
+4. Select `apps/devtools-extension/dist`.
 
 ### Firefox
 
@@ -55,11 +59,11 @@ Build the version with the Firefox manifest and load it as a temporary add-on:
 pnpm --filter @vkma.dev/devtools-extension build:firefox
 ```
 
-Open `about:debugging`, choose "This Firefox", click "Load Temporary Add-on…" and pick `apps/devtools-extension/dist/manifest.json`. Firefox does not grant the extension access to the sites on load. After loading, allow the listed sites once on the extension's page.
+1. Open `about:debugging` and choose "This Firefox".
+2. Click "Load Temporary Add-on" and select `apps/devtools-extension/dist/manifest.json`.
+3. Grant access to supported websites on the extension's page. Otherwise the panel will not appear.
 
 Ready-made archives for both browsers are in `apps/devtools-extension/web-ext-artifacts/`.
-
-For development the extension runs through web-ext: `pnpm --filter @vkma.dev/devtools-extension start` in Chromium, or `start:firefox` in Firefox.
 
 ## Limits
 
@@ -68,6 +72,6 @@ For development the extension runs through web-ext: `pnpm --filter @vkma.dev/dev
 
 ## Next
 
-- [Panel](/en/devtools/panel/) — the Timeline, Execute and Clients sections.
-- [Inspector](/en/devtools/inspector/) — the same result on a phone and on a page without the extension.
-- [Overview](/en/devtools/) — the panel on the dev server.
+- [Using the panel](/en/devtools/panel/)
+- [Inspector for phones and standalone pages](/en/devtools/inspector/)
+- [Choosing a debugging method](/en/devtools/)

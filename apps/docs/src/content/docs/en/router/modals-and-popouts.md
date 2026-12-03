@@ -1,24 +1,33 @@
 ---
-title: "Modals and popouts as routes"
-description: "Overlays as routes: showModal, useModalProps, and sequential choreography."
+title: "Modals and popouts"
+description: "Declare overlays, pass parameters, close them and control history behavior."
 sidebar:
     order: 3
     label: "Modals and popouts"
 ---
 
-A modal is not a command on top of the history. It is a child route of its panel. An open modal is visible in the URL, survives a reload, closes on the system back and is restored by a deep link.
+Use a modal for a screen that should open from a link. Use a popout for a temporary dialog, such as an `Alert` confirmation.
+
+Modals have routes, but opening one from the app can leave the visible URL at the panel. A popout exists only in browser history and has no separate deep link.
 
 ## Declaration
 
-Modals are declared in the options of the panel that owns them:
+Add modals to the panel options, for example in the `plansView` declaration file:
 
 ```tsx
+import { modalProps } from "@vkma.dev/router/preset";
+import { lazy } from "react";
+import { DeleteMeetingPopout } from "./delete.ui";
+
 export const meetingPanel = plansView.panel(
     "meeting/$id",
     {
         modals: {
             edit: lazy(() => import("./edit.ui")),
-            share: lazy(() => import("./share.ui")),
+            share: {
+                component: lazy(() => import("./share.ui")),
+                props: modalProps<{ note?: string }>(),
+            },
             attendees: {
                 component: lazy(() => import("./attendees.ui")),
                 modals: { invite: lazy(() => import("./invite.ui")) }, // nested
@@ -30,7 +39,7 @@ export const meetingPanel = plansView.panel(
 );
 ```
 
-A `{ component, modals }` entry makes the nested modals child routes of that modal. The declaration is recursive. Chain steps are sibling routes of the panel.
+A nested `modals` object adds another level of modals. `modalProps` describes the data type you can pass when opening one. It does not set default values.
 
 Pass `routeMasks` into the router, or opening a modal puts its own path in the address bar:
 
@@ -44,86 +53,105 @@ export const router = createRouter({
 
 ## The modal component
 
-The host owns navigation and the order of opening and closing; the component renders its own surface:
+Use `ModalPageSurface` or `ModalCardSurface` in the component file. They connect closing and animation to the router:
 
 ```tsx
+// src/panels/plans/share.ui.tsx
 import { ModalCardSurface, useModalProps, useNavigator } from "@vkma.dev/router/preset";
+import { Button } from "@vkontakte/vkui";
+import type { ReactElement } from "react";
+import { meetingPanel } from "./plans.panel";
 
 export default function ShareMeetingCard(): ReactElement {
-    const { note } = useModalProps<{ note?: string }>() ?? {};
+    const { note } = useModalProps(meetingPanel.modals.share) ?? {};
     const navigator = useNavigator();
 
     return (
         <ModalCardSurface
             title="Share the meeting"
             description={note ?? "Pick a recipient"}
-            actions={/* … */}
+            actions={<Button onClick={() => navigator.hideModal()}>Close</Button>}
         />
     );
 }
 ```
 
-`ModalPageSurface` and `ModalCardSurface` take header, size and chrome as ordinary runtime props. Modal content is contextual, not declarative. Panel hooks (`usePanelParams(meetingPanel)`) work inside a modal too: it reads the owning panel's params.
+Set the header, size and appearance through the chosen component's props. Use `usePanelParams(meetingPanel)` to read the owning panel's parameters inside a modal.
 
 ## Opening and props
 
 ```tsx
 const navigator = useNavigator();
 
-void navigator.showModal({ to: "/meeting/$id/edit", params: { id }, props: { note: "…" } });
+void navigator.showModal(meetingPanel.modals.share, {
+    params: { id: "1" },
+    props: { note: "Pick a recipient" },
+});
 navigator.hideModal();
 ```
 
-`props` must be serializable (structured clone): they ride in `history.state` and are read with `useModalProps()`. They survive reloads and back/forward. A departing modal retains its last props while it animates out.
+Pass data that structured clone can store as `props`. Functions and React elements are not supported. Read the data with `useModalProps`. It survives history navigation but is not included in a copied link.
 
-A global modal opens from any panel and is addressed via `?modal=<id>`:
+A global modal is available from any panel. Declare it separately:
 
 ```tsx
-void navigator.showGlobalModal("create", { props: { prefill: "…" } });
+// src/overlays.tsx
+import { defineGlobalModal, ModalPageSurface } from "@vkma.dev/router/preset";
+import type { ReactElement } from "react";
+
+function SettingsModal(): ReactElement {
+    return <ModalPageSurface>Settings</ModalPageSurface>;
+}
+
+export const settingsModal = defineGlobalModal("settings", { component: SettingsModal });
 ```
 
-Declare it in `createApp({ modals: { create: CreateMeetingModal } })`. The URL is masked back to the panel path, so a `?modal=create` deep link works too. `hideModal()` on the first history entry (a deep-linked modal) replaces the entry with the panel.
+Add `settingsModal` through `createApp({ views: [plansView], modals: { settings: settingsModal } })` and open it with `navigator.showGlobalModal(settingsModal)`. Use `?modal=settings` to open it from a link.
+
+`hideModal()` returns to the panel. If a deep link opened the modal at the first history entry, the router replaces that entry with the panel.
 
 ## Order of opening and closing
 
-Two rules the host guarantees:
+| Transition                          | What back does                                             |
+| ----------------------------------- | ---------------------------------------------------------- |
+| Between sibling modals of one panel | Return to the panel, since the previous modal was replaced |
+| From a parent modal to a nested one | Return to the parent modal                                 |
 
-- **Siblings replace the entry.** A modal → modal transition within one panel replaces. There is no modal stack, and back returns to the panel (old-router parity).
-- **Nested modals push.** A target whose path starts with the open modal's `fullPath` is pushed: back unwinds exactly one level before revealing the parent.
-
-Every retarget is sequential: the old sheet gets `open=false`, its `onClosed` completes the exit, and only then the target gets `open=true`. There are never two open sheets. Re-targeting while a sheet exits cancels the exit (VKUI reverses the transition mid-flight).
-
-A deep link into a nested modal inflates the full ancestor chain, the panel plus every modal level from outer to inner, so back walks the natural stack.
+The new modal opens after the previous one closes. Do not manage `open`, `onClose` or `onClosed` on `ModalPageSurface` or `ModalCardSurface` yourself.
 
 ## Popouts
 
-A popout is a transient overlay without a route: `ScreenSpinner`, `Alert`. The id and serializable props land in `history.state`, components come from the registries: the current panel's own registry (`PanelOptions.popouts`) first, then the global `createApp({ popouts })`. An id collision between them is a dev-time console error.
+Declare a popout component in the panel's or app's `popouts`. The example above provides the typed reference `meetingPanel.popouts.delete`:
 
 ```tsx
-void navigator.showPopout("delete", { id: "m1" });
+navigator.showPopout(meetingPanel.popouts.delete, { id: "1" });
 navigator.hidePopout();
 ```
 
-The host injects `onClose`. Wire it into your VKUI component's `onClosed`:
+The router passes an `onClose` function to remove the popout. In VKUI 8's `Alert`, pass it as `onClosed` to wait for the closing animation:
 
 ```tsx
-export function DeleteMeetingPopout({ id, onClose }: { id?: string; onClose: () => void }) {
+// src/panels/plans/delete.ui.tsx
+import { Alert } from "@vkontakte/vkui";
+import type { ReactElement } from "react";
+
+export function DeleteMeetingPopout({
+    id,
+    onClose,
+}: {
+    id: string;
+    onClose: () => void;
+}): ReactElement {
     return (
         <Alert
+            title={`Meeting ${id}`}
             onClosed={onClose}
-            actions={[
-                {
-                    title: "Delete",
-                    action: () => {
-                        /* … */ onClose();
-                    },
-                },
-            ]}
+            actions={[{ title: "Cancel", mode: "cancel" }]}
         />
     );
 }
 ```
 
-Back closes the popout; back/forward restores its props. Only ids and data go into history state, never React elements.
+Back closes the popout. Props must be serializable. Use different names for panel and app popouts to avoid collisions.
 
 URL modes and host sync are covered in [history](/en/router/history/).

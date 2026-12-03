@@ -1,12 +1,14 @@
 ---
-title: "@vkma.dev/bridge-schema — каталог событий VK Bridge"
+title: "@vkma.dev/bridge-schema"
 description: "Каталог всех событий VK Bridge как данные: JSON Schema и типы TypeScript."
 sidebar:
     order: 0
     label: "Обзор"
 ---
 
-`@vkma.dev/bridge-schema` — JSON Schema каталог всех событий VK Bridge: параметры запроса методов, данные ответов и событий, соответствие `Result`/`Failed`, с типами TypeScript поверх. Основа каталога — [VKCOM/vk-bridge](https://github.com/VKCOM/vk-bridge) (MIT).
+`@vkma.dev/bridge-schema` содержит типы параметров, ответов и событий VK Bridge, а также каталог в формате JSON Schema. Используйте пакет для своих инструментов или для работы с типами без моста.
+
+Если вы используете [`@vkma.dev/bridge`](/bridge/), эти типы уже доступны из него. Отдельная установка не нужна.
 
 ```sh
 npm install @vkma.dev/bridge-schema
@@ -29,16 +31,18 @@ type InitProps = RequestPropsMap["VKWebAppInit"];
 
 ## Расширение каталога
 
-Карты объявлены как интерфейсы в корне пакета специально ради **слияния объявлений**: добавьте свои события (или события прокси-бэкенда) без своей версии пакета.
+Для собственного хоста можно добавить типы методов через `declare module`. Это не добавляет метод в VK, хост должен реализовать его сам.
 
 ```ts
+// src/bridge-catalogue.d.ts
+import "@vkma.dev/bridge-schema";
+
 declare module "@vkma.dev/bridge-schema" {
     interface RequestPropsMap {
         VKWebAppMyCustomMethod: { foo: string };
     }
     interface ReceiveDataMap {
-        VKWebAppMyCustomMethodResult: { bar: number };
-        VKWebAppMyCustomMethodFailed: { error_type: string };
+        VKWebAppMyCustomMethod: { bar: number };
     }
     interface ReceiveEventMap {
         VKWebAppMyCustomMethod: {
@@ -51,10 +55,7 @@ declare module "@vkma.dev/bridge-schema" {
 
 После этого `send("VKWebAppMyCustomMethod", { foo: "x" })` полностью типизирован через [`@vkma.dev/bridge`](/bridge/) (он выводит типы ответов по этим картам).
 
-Два правила:
-
-- **Цель расширения — `@vkma.dev/bridge-schema`.** Объединяется только модуль, объявляющий интерфейсы; реэкспорты не объединяются.
-- **Только расширение.** Слияние интерфейсов в TypeScript не меняет существующие члены; правки встроенного каталога появляются в новых версиях схемы.
+В `ReceiveDataMap` укажите имя метода, а не его `Result`-события. Положите файл в каталог, включённый в `tsconfig.json`. Полный пример и ограничения есть в разделе [«Расширение каталога»](/bridge-schema/extending/).
 
 ## Каталог как данные
 
@@ -62,8 +63,8 @@ declare module "@vkma.dev/bridge-schema" {
 
 ## Дальше
 
-- [Расширение каталога](/bridge-schema/extending/) — расширение трёх карт, свои методы и события
-- [Каталог как данные](/bridge-schema/data/) — точки входа /schema и /catalogue, валидация, заготовки параметров
+- [Добавление своих методов и событий](/bridge-schema/extending/)
+- [JSON Schema и заготовки параметров](/bridge-schema/data/)
 
 ## Ссылки
 

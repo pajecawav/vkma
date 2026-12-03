@@ -1,63 +1,51 @@
 ---
-title: "VKBridgeConfigProvider: композиция и перекрытия"
-description: "VKBridgeConfigProvider: значения по умолчанию из моста, перекрытие пропсами и порядок композиции."
+title: "Настройки VKBridgeConfigProvider"
+description: "Настройки VKUI из хоста, переопределение темы и ограничения провайдера."
 sidebar:
     order: 2
     label: "Провайдер"
 ---
 
-`VKBridgeConfigProvider` — собранная VKUI-оболочка мини-приложения: три провайдера VKUI со значениями по умолчанию, вычисленными из моста. Оборачивает приложение целиком, внутри `StrictMode` и снаружи корневого компонента.
-
-## Композиция
+`VKBridgeConfigProvider` настраивает VKUI по данным хоста. Разместите его вокруг корневого компонента приложения:
 
 ```tsx
+import { VKBridgeConfigProvider } from "@vkma.dev/vkui-bridge";
+
 <VKBridgeConfigProvider>
     <App />
-</VKBridgeConfigProvider>
+</VKBridgeConfigProvider>;
 ```
 
-Внутри провайдер рендерит:
+Полный пример точки входа есть в [обзоре](/vkui-bridge/).
+
+## Значения по умолчанию
+
+| Настройка                                  | Значение                                                                 |
+| ------------------------------------------ | ------------------------------------------------------------------------ |
+| `ConfigProvider.colorScheme`               | Тема хоста                                                               |
+| `ConfigProvider.platform`                  | `"vkcom"` при `vk_platform=desktop_web`, иначе платформу определяет VKUI |
+| `ConfigProvider.isWebView`                 | Результат `bridge.isWebView()`                                           |
+| `ConfigProvider.hasCustomPanelHeaderAfter` | `true`, чтобы оставить место для кнопок хоста в `PanelHeader`            |
+| Адаптивность                               | Режим и размеры области просмотра из настроек хоста                      |
+| `AppRoot.safeAreaInsets`                   | Отступы безопасной области из событий хоста                              |
+| `AppRoot.mode`                             | `"full"`                                                                 |
+
+## Переопределение настроек
+
+Провайдер принимает пропсы `ConfigProvider`. Явно переданное значение заменяет значение из хоста. Например, чтобы зафиксировать тёмную тему для всего приложения:
 
 ```tsx
-<ConfigProvider /* значения из моста + ваши перекрытия */>
-    <AdaptivityProvider /* transformVKBridgeAdaptivity(useBridgeAdaptivity()) */>
-        <AppRoot mode="full" safeAreaInsets={insets}>
-            {children}
-        </AppRoot>
-    </AdaptivityProvider>
-</ConfigProvider>
-```
-
-Порядок зафиксирован: `ConfigProvider` → `AdaptivityProvider` → `AppRoot`. `AppRoot` идёт с `mode="full"`. Приложение живёт не в виджете, а на всём экране хоста.
-
-## Что вычисляется
-
-| Проп ConfigProvider         | Источник                                                                        |
-| --------------------------- | ------------------------------------------------------------------------------- |
-| `colorScheme`               | `VKWebAppUpdateConfig` + `VKWebAppGetConfig` при старте (`useBridgeAppearance`) |
-| `platform`                  | `"vkcom"`, если `vk_platform === "desktop_web"` в параметрах запуска            |
-| `isWebView`                 | `bridge.isWebView()`                                                            |
-| `hasCustomPanelHeaderAfter` | всегда `true` — угол PanelHeader резервируется под контролы хоста               |
-| пропсы `AdaptivityProvider` | `transformVKBridgeAdaptivity(useBridgeAdaptivity())`                            |
-| `AppRoot.safeAreaInsets`    | `VKWebAppUpdateInsets` и отступы из конфига через `useBridgeInsets`             |
-
-Логика каждого источника описана в [хуках](/vkui-bridge/hooks/). Провайдер просто собирает их в одно дерево.
-
-## Перекрытие
-
-Пропсы провайдера — все пропсы `ConfigProvider` (частично) плюс `children`. Явно переданный пропс побеждает вычисленное значение: провайдер применяет перекрытия последними, после значений из моста.
-
-```tsx
-// зафиксировать тему независимо от хоста
 <VKBridgeConfigProvider colorScheme="dark">
     <App />
 </VKBridgeConfigProvider>
 ```
 
-Типичное применение: фиксированная тема для экрана настроек, платформа для отладки, `locale`. Если ничего не передано, работают значения из моста.
+Таким же способом можно задать `locale` или `platform` для отладки. Если `colorScheme` не задан, тема продолжает обновляться по данным хоста.
 
-## Границы
+Пропсы `AppRoot` и `AdaptivityProvider` провайдер не принимает. Если нужно изменить `mode`, задать свои отступы или адаптивность, подключите провайдеры VKUI самостоятельно и используйте [хуки](/vkui-bridge/hooks/).
 
-- `platform` вычисляется только для `desktop_web`; на остальных платформах остаётся `undefined`, и VKUI берёт платформу из собственных эвристик.
-- `useBridgeAppearance` вне мини-приложения возвращает `undefined` (см. [хуки](/vkui-bridge/hooks/)). В обычном браузере тему определяет VKUI, если вы не передали `colorScheme` явно.
-- Вне мини-приложения запрос конфига при старте завершается ошибкой: она попадает в консоль, но не затрагивает приложение.
+## В обычном браузере
+
+Вне WebView или iframe провайдер не получает тему хоста. VKUI выбирает её по настройкам системы, если вы не передали `colorScheme`.
+
+Запрос `VKWebAppGetConfig` может завершиться ошибкой и вывести её в консоль. Эта ошибка сама по себе не останавливает приложение. Для проверки настроек хоста откройте приложение внутри VK.

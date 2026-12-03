@@ -6,7 +6,7 @@ sidebar:
     label: "События и подписки"
 ---
 
-`send` — это запрос-ответ: вы вызываете метод, хост отвечает событием `Result` или `Failed`. `subscribe` — поток входящих: всё, что хост присылает, включая ответы на `send`.
+Используйте `send`, чтобы вызвать метод хоста и дождаться ответа. Используйте `subscribe`, чтобы реагировать на входящие события, например смену темы.
 
 ## send
 
@@ -15,42 +15,36 @@ import bridge from "@vkma.dev/bridge";
 
 await bridge.send("VKWebAppInit");
 const user = await bridge.send("VKWebAppGetUserInfo");
-// user: UserInfo — id, first_name, photo_100, …
+// user имеет тип UserInfo.
 ```
 
-Типы приходят из каталога [`@vkma.dev/bridge-schema`](/bridge-schema/): параметры берутся из `RequestPropsMap`, ответ из `ReceiveDataMap`. Метод без ответной стороны в каталоге (например, `VKWebAppLibverifyCheck`) возвращает `Promise<void>`.
+TypeScript проверяет параметры и выводит тип ответа. Если каталог не описывает данные ответа для метода, результат имеет тип `Promise<void>`.
 
 ## Ответ
 
-Промис `send` выполняется телом `Result`-события и отклоняется телом `Failed`-события. Ответ, которого никто не ждёт, остаётся обычным событием: он приходит в `subscribe`, а промисы не трогает.
+При успехе `send` возвращает данные ответа, без обёртки события. Ошибку хоста обработайте через `try/catch`.
 
 ## Ошибки
 
-Отклонение — не `Error`, а тело `Failed`-события. Различай случаи по `error_type`:
+Хост возвращает ошибку как объект с `error_type` и `error_data`, а не как экземпляр `Error`:
 
 ```ts
-import type { ErrorData } from "@vkma.dev/bridge";
-
 try {
     await bridge.send("VKWebAppGetUserInfo");
 } catch (failed) {
-    const data = failed as ErrorData;
-    switch (data.error_type) {
-        case "client_error": // data.error_data.error_reason
-            break;
-        case "api_error": // data.error_data.error_msg, error_code
-            break;
-        case "auth_error": // data.error_data.error_reason
-            break;
+    if (typeof failed === "object" && failed !== null && "error_type" in failed) {
+        console.error("Ошибка хоста", failed);
+    } else {
+        console.error("Не удалось выполнить запрос", failed);
     }
 }
 ```
 
-Если ответ не пришёл вообще, промис висит вечно. Добавьте [`timeout` или `signal`](/bridge/send-options/).
+Без ответа `send` продолжает ждать. Добавьте [`timeout` или `signal`](/bridge/send-options/), чтобы ограничить ожидание. Ошибки таймаута и отмены имеют тип `Error`.
 
 ## subscribe
 
-Каждое входящее событие, включая ответы на `send`. Формат — `event.detail.type` / `event.detail.data`, данные приходят как есть:
+Обработчик получает имя события в `event.detail.type` и данные в `event.detail.data`:
 
 ```ts
 const off = bridge.subscribe(event => {
@@ -67,13 +61,16 @@ const off = bridge.subscribe(event => {
 off(); // отписка
 ```
 
-`subscribe` возвращает функцию отписки; есть и классический `bridge.unsubscribe(listener)`. Обработчик может отписаться прямо внутри вызова.
+Вызовите возвращённую функцию при удалении компонента или завершении работы с подпиской. Также доступен `bridge.unsubscribe(listener)`.
 
 ## Что чем обрабатывать
 
-- Нужен ответ — `send`: `VKWebAppGetUserInfo`, `VKWebAppStorageGet`, `VKWebAppShowWallPostBox` (промис выполняется, когда пользователь закрыл окно).
-- Хост сообщает сам — `subscribe`: `VKWebAppUpdateConfig`, `VKWebAppLocationChanged`, `VKWebAppAudioPaused`, `VKWebAppUpdateInsets`.
+| Задача                                               | Метод       |
+| ---------------------------------------------------- | ----------- |
+| Получить данные пользователя или прочитать хранилище | `send`      |
+| Открыть окно публикации и дождаться результата       | `send`      |
+| Узнать о смене темы, адреса или отступов             | `subscribe` |
 
 Ответы на `send` приходят и в `subscribe`. Если пишете общий обработчик, отфильтруйте их по типу события: `…Result` и `…Failed`.
 
-Что происходит с каждым событием по пути, видно в [журнале событий](/bridge/tap/). Он записывает и запросы, и ответы, и события.
+Для отладки запросов и ответов используйте [журнал событий](/bridge/tap/).

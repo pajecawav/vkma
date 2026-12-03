@@ -6,53 +6,74 @@ sidebar:
     label: "History and the host"
 ---
 
-A mini app lives in a webview iframe: it has no address bar of its own, and "back" is a system gesture or a host button. The package owns three things: where the URL lives, how the host learns about it, and when the native swipe-back is on.
+Choose an address format, then connect host synchronization and back-gesture management. Create these connections once after creating the router, not on every component render.
 
 ## History modes
 
-`createVkHistory` from the core layer:
+`createVkHistory` returns an object with a `history` field. Pass that field to `createRouter`:
 
 ```ts
-createVkHistory(); // "hash" (default): #/meeting/7
-createVkHistory({ mode: "hash-param" }); // #?path=/meeting/7
-// "browser": omit history in createRouter — TanStack takes its default
+import { createVkHistory } from "@vkma.dev/router";
+
+const vkHistory = createVkHistory();
+// Pass history: vkHistory.history to createRouter.
 ```
 
-- **`hash`** — the hash is the location. Relevant when the host does not let you own the path.
-- **`hash-param`** — the path rides in the `path` hash param (rename it with `pathParam`). Foreign hash params are preserved, `location.search` is untouched.
-- **`browser`** — the plain browser history; just do not pass `history` to `createRouter`.
+| Mode                | Example address         | How to enable it                          |
+| ------------------- | ----------------------- | ----------------------------------------- |
+| `hash`, the default | `#/meeting/7`           | `createVkHistory()`                       |
+| `hash-param`        | `#?path=%2Fmeeting%2F7` | `createVkHistory({ mode: "hash-param" })` |
+| Browser history     | `/meeting/7`            | Omit `history` in `createRouter`          |
 
-A deep link written in the other hash mode resolves too, so links from old mailings keep working. Blockers and popstate work as in plain TanStack.
+`hash-param` preserves other hash parameters and does not change `location.search`. Rename the `path` parameter with `pathParam`. For browser history, your server must also return the app for nested paths.
+
+Both hash modes read links written in the other hash format, so old links keep working.
 
 ## Host sync
 
-`createBridgeSync` wires the history and the host in both directions:
+For `hash` mode:
 
 ```ts
+import bridge from "@vkma.dev/bridge";
 import { createBridgeSync } from "@vkma.dev/router";
+import { router } from "./app";
 
-createBridgeSync({ history: router.history, bridge });
+const sync = createBridgeSync({ history: router.history, bridge });
 ```
 
-- Every committed history change goes to the host as `VKWebAppSetLocation` with `replace_state: true`. The share URL and the host's back reflect the app state. The startup location is sent once at creation.
-- Incoming `VKWebAppChangeFragment` and `VKWebAppLocationChanged` (host-initiated jumps) become `history.replace(href)`. An echo of your own location is ignored, so no loop arises.
-- The host handles "back" via `VKWebAppClose`: `ChangeFragment` does not mean a return to the previous fragment.
+The app reports its current address to the host through `VKWebAppSetLocation` and receives host-initiated changes. A host fragment change replaces the current screen rather than navigating back.
 
-Call `createBridgeSync` after the router is created, not next to its declaration at module level: otherwise a module cycle fails with an access-before-initialization error.
+For `hash-param`, save and export `vkHistory` from your router setup file. Pass its conversion functions:
+
+```ts
+import bridge from "@vkma.dev/bridge";
+import { createBridgeSync } from "@vkma.dev/router";
+import { router, vkHistory } from "./app";
+
+const sync = createBridgeSync({
+    history: router.history,
+    bridge,
+    serializePayload: location =>
+        vkHistory.serializePayload(`${location.pathname}${location.search}${location.hash}`),
+    parsePayload: vkHistory.parsePayload,
+});
+```
+
+Call `sync.destroy()` to remove subscriptions, such as when removing the app from the page.
 
 ## Swipe-back
 
-`createSwipeBackManager` drives the native gesture:
+Connect back-gesture management:
 
 ```ts
 import { createSwipeBackManager } from "@vkma.dev/router";
 
-createSwipeBackManager({ history: router.history, bridge });
+const swipeBack = createSwipeBackManager({ history: router.history, bridge });
 ```
 
-The automatic rule: the gesture is enabled while the app can go back in its own history and disabled on the first entry. There the system back must close the app.
+The gesture is enabled while a previous screen exists in history and disabled on the first entry. On the first screen, system back should close the mini app.
 
-The hard opt-out (an app that drives the gesture itself): `createSwipeBackManager({ enabled: false })`. It wins over everything below.
+To disable the gesture for the whole app, pass `enabled: false` together with `history` and `bridge`. Call `swipeBack.destroy()` when the app is disposed.
 
 ## Per-panel gesture setting
 
@@ -60,6 +81,8 @@ The hard opt-out (an app that drives the gesture itself): `createSwipeBackManage
 useEnableSwipeBack(false, panel);
 ```
 
-Pass `false` on surfaces where the gesture interferes (drawing pads, drag surfaces), and always pass the panel reference as the second argument. Without it, the setting applies to the wrong panel. The setting lasts while the panel is active and is removed when you leave it. `true` enables the gesture even on the first history entry. The system back then closes the app.
+Call the hook inside the panel component, such as a drawing or drag-and-drop screen. Pass that panel's reference as the second argument. The setting applies only while the panel is active.
+
+`true` enables the gesture even on the first history entry. System back may then close the app.
 
 Overlays on top of the history are covered in [modals and popouts](/en/router/modals-and-popouts/).

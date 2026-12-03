@@ -1,24 +1,28 @@
 ---
-title: "@vkma.dev/vkui-bridge — тема и адаптивность VKUI из моста"
+title: "Тема и адаптивность VKUI из моста"
 description: "Связка моста и VKUI для React: тема, отступы и адаптивность хоста в одном провайдере."
 sidebar:
     order: 0
     label: "Обзор"
 ---
 
-`@vkma.dev/vkui-bridge` — набор React-компонентов и хуков, которые связывают [`@vkma.dev/bridge`](/bridge/) и [`@vkontakte/vkui`](https://github.com/VKCOM/VKUI). Провайдер передаёт тему хоста, отступы безопасной области (safe-area insets) и адаптивность из событий моста в готовую оболочку `ConfigProvider`.
+`@vkma.dev/vkui-bridge` передаёт настройки хоста VK в интерфейс на VKUI. Оберните приложение в `VKBridgeConfigProvider`, чтобы тема, отступы безопасной области и адаптивность обновлялись при изменениях в хосте.
+
+## Установка
 
 ```sh
 npm install @vkma.dev/vkui-bridge
 # или: pnpm add / yarn add / bun add
-# peers: @vkma.dev/bridge ^0.2.0, @vkontakte/vkui ^8.0.0, react ^18 | ^19
 ```
+
+Пакет работает с [`@vkma.dev/bridge`](/bridge/) версии `^0.2.0`, VKUI 8 и React 18 или 19. В пресетах `vkui` и `router` генератора [create-app](/create-app/) провайдер уже подключён.
 
 ## Использование
 
-`main.tsx` мини-приложения:
+Добавьте провайдер в точку входа приложения:
 
 ```tsx
+// src/main.tsx
 import bridge from "@vkma.dev/bridge";
 import { VKBridgeConfigProvider } from "@vkma.dev/vkui-bridge";
 import { StrictMode } from "react";
@@ -26,7 +30,7 @@ import { createRoot } from "react-dom/client";
 import { App } from "./App";
 import "@vkontakte/vkui/dist/vkui.css";
 
-// Сообщаем хосту, что приложение готово: сворачивается экран загрузки, включается история.
+// Сообщаем хосту, что приложение готово.
 void bridge.send("VKWebAppInit");
 
 createRoot(document.getElementById("root")!).render(
@@ -38,24 +42,26 @@ createRoot(document.getElementById("root")!).render(
 );
 ```
 
-`VKBridgeConfigProvider` собирает `ConfigProvider` → `AdaptivityProvider` → `AppRoot(mode="full")` со значениями по умолчанию, вычисленными из событий моста: тема из `VKWebAppUpdateConfig` и запроса `VKWebAppGetConfig` при старте, отступы из `VKWebAppUpdateInsets`, платформа `"vkcom"` на `desktop_web`. Пропс, переданный явно, побеждает вычисленное значение. Полная таблица «проп → источник» в [провайдере](/vkui-bridge/provider/), логика источников в [хуках](/vkui-bridge/hooks/).
+Провайдер уже включает `ConfigProvider`, `AdaptivityProvider` и `AppRoot` с `mode="full"`. Добавлять их повторно для настройки корня приложения не нужно. Вызов `VKWebAppInit` остаётся в коде приложения, провайдер не отправляет его за вас.
 
-## Хуки
+## Как выбрать способ подключения
 
-Каждый хук читает экземпляр моста по умолчанию.
+| Задача                                                                        | Что использовать                             |
+| ----------------------------------------------------------------------------- | -------------------------------------------- |
+| Подключить VKUI к настройкам хоста                                            | `VKBridgeConfigProvider`, как в примере выше |
+| Задать свою тему или другие настройки `ConfigProvider`                        | [Пропсы провайдера](/vkui-bridge/provider/)  |
+| Самостоятельно настроить `AppRoot` или использовать данные хоста в компоненте | [Хуки](/vkui-bridge/hooks/)                  |
 
-- **`useBridgeAppearance()`** — `ColorSchemeType | undefined`. Приходит событием `VKWebAppUpdateConfig`, при старте запрашивается `VKWebAppGetConfig`. Вне мини-приложения возвращает `undefined` — тему определяет сам VKUI.
-- **`useBridgeInsets()`** — `SafeAreaInsets | undefined`. Читает `VKWebAppUpdateInsets` и поле `insets` конфига. `bottom` больше 150 обнуляется, так отсекается виртуальная клавиатура.
-- **`useBridgeAdaptivity()`** — `{ type, viewportWidth, viewportHeight }`. `type` — режим, выбранный хостом (`adaptive`, `force_mobile`, `force_mobile_compact` или `null`) плюс viewport на момент изменения.
+Провайдер и хуки используют экземпляр `@vkma.dev/bridge` по умолчанию. Передать отдельный экземпляр через пропсы нельзя.
 
 ## Совместимость
 
-Провайдер и хуки повторяют семантику [`@vkontakte/vk-bridge-react`](https://www.npmjs.com/package/@vkontakte/vk-bridge-react) один в один.
+Правила обработки темы, отступов и адаптивности соответствуют [`@vkontakte/vk-bridge-react`](https://www.npmjs.com/package/@vkontakte/vk-bridge-react), но данные поступают через `@vkma.dev/bridge`.
 
 ## Дальше
 
-- [Хуки](/vkui-bridge/hooks/) — сигнатуры и ограничения трёх хуков.
-- [Провайдер](/vkui-bridge/provider/) — `VKBridgeConfigProvider` и перекрытия.
+- [Настройки провайдера](/vkui-bridge/provider/)
+- [Хуки и их возвращаемые значения](/vkui-bridge/hooks/)
 
 ## Ссылки
 

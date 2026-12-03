@@ -3,7 +3,7 @@ title: "Быстрый старт VK Mini Apps"
 description: Что такое vkma.dev, быстрый старт через create-app и карта пакетов.
 ---
 
-vkma.dev — инструментарий для VK Mini Apps: собственный мост к платформе, роутер, devtools-панель, деплой и типизированные схемы событий и VK API. Пакеты публикуются под префиксом `@vkma.dev` и работают по отдельности: можно взять только мост, а можно собрать весь стек.
+Пакеты `@vkma.dev/*` помогают создавать и отлаживать VK Mini Apps. Начните с готового проекта или подключите нужный пакет к существующему приложению. Пакеты можно использовать по отдельности.
 
 ## Быстрый старт
 
@@ -11,7 +11,7 @@ vkma.dev — инструментарий для VK Mini Apps: собствен�
 npm create @vkma.dev/app my-app
 ```
 
-CLI сгенерирует проект, установит зависимости и инициализирует git. Пресет выбирается интерактивно; без TTY передавайте флаги:
+Выберите пресет в терминале и подтвердите установку зависимостей. Генератор также предложит инициализировать Git. Для запуска без интерактивного терминала укажите параметры явно:
 
 ```sh
 npm create @vkma.dev/app my-app -- --preset router --pm pnpm
@@ -30,7 +30,7 @@ cd my-app
 npm run dev
 ```
 
-Панель devtools уже встроена в dev-сервер: откройте `/__vkma/` и увидите весь диалог с мостом в реальном времени.
+Откройте приложение по адресу из терминала. Панель `/__vkma/` на том же сервере покажет запросы VK Bridge и ответы хоста, когда вы откроете приложение внутри VK.
 
 ## Пакеты
 
@@ -48,7 +48,7 @@ npm run dev
 
 ## Ручная установка
 
-Генератор проекта не обязателен. Мост в существующий проект:
+В существующем проекте можно начать с моста:
 
 ```sh
 npm install @vkma.dev/bridge
@@ -62,40 +62,4 @@ await bridge.send("VKWebAppInit");
 const user = await bridge.send("VKWebAppGetUserInfo");
 ```
 
-Devtools к нему (Vite):
-
-```sh
-npm install -D @vkma.dev/devtools @vkma.dev/bridge devframe @devframes/vite
-# или: pnpm add -D / yarn add -D / bun add -D
-```
-
-```ts
-// vite.config.ts
-import { vkmaDevtools } from "@vkma.dev/devtools";
-
-export default {
-    plugins: [vkmaDevtools()],
-};
-```
-
-Деплой:
-
-```sh
-npm install -D @vkma.dev/deploy
-# или: pnpm add -D / yarn add -D / bun add -D
-npx vkma-deploy init
-npx vkma-deploy login
-npx vkma-deploy
-```
-
-## Что дальше
-
-- [create-app](/create-app/) — генератор проекта: приложение на Vite за одну команду
-- [bridge](/bridge/) — отправка событий и подписки, таймауты, журнал событий
-- [router](/router/) — навигация мини-приложения на URL
-- [devtools](/devtools/) — панель разработчика, расширение браузера и инспектор
-- [deploy](/deploy/) — сборка и публикация в хостинг VK
-- [tunnel](/tunnel/) — публичные HTTPS-туннели к dev-серверу, стабильный URL через opentunnel или Cloudflare Tunnel
-- [vkui-bridge](/vkui-bridge/) — React-провайдер: тема, отступы и адаптивность хоста в VKUI
-- [bridge-schema](/bridge-schema/) — каталог событий VK Bridge как данные + типы TypeScript
-- [api-schema](/api-schema/) — типы и zod/valibot-схемы всего VK API
+Затем подключите [devtools](/devtools/), чтобы смотреть запросы в панели. Для открытия локального приложения на телефоне используйте [туннель](/tunnel/), а для публикации готовой сборки в хостинге VK настройте [deploy](/deploy/).

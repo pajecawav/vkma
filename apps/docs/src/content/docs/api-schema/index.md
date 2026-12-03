@@ -1,12 +1,12 @@
 ---
-title: "@vkma.dev/api-schema — типы и схемы VK API"
+title: "Типы и схемы VK API"
 description: Типы и zod/valibot-схемы всего VK API, сгенерированные из официальной схемы.
 sidebar:
     order: 0
     label: "Обзор"
 ---
 
-`@vkma.dev/api-schema` — сгенерированные типы TypeScript и схемы [zod](https://zod.dev) / [valibot](https://valibot.dev) для [VK API](https://dev.vk.com/), собранные из [VKCOM/vk-api-schema](https://github.com/VKCOM/vk-api-schema).
+`@vkma.dev/api-schema` содержит типы TypeScript и схемы [Zod](https://zod.dev) и [Valibot](https://valibot.dev) для [VK API](https://dev.vk.com/). Пакет генерируется из официальной схемы [VKCOM/vk-api-schema](https://github.com/VKCOM/vk-api-schema).
 
 ```sh
 npm install @vkma.dev/api-schema
@@ -18,15 +18,15 @@ npm install valibot  # для @vkma.dev/api-schema/valibot
 
 ## Использование
 
-Типы и константы — из корня (валидаторы не нужны):
+Для типов импортируйте из корня пакета. Zod и Valibot не нужны:
 
 ```ts
-import { API_VERSION, AppsApp, AppsGetCatalogParams, MessagesMessage } from "@vkma.dev/api-schema";
+import { API_VERSION, type AppsGetCatalogParams } from "@vkma.dev/api-schema";
 
 const params: AppsGetCatalogParams = { count: 10 };
 ```
 
-zod-схемы из `@vkma.dev/api-schema/zod` (имена несут суффикс `Schema`):
+Для проверки данных через Zod используйте `/zod`:
 
 ```ts
 import { AppsGetCatalogParamsSchema } from "@vkma.dev/api-schema/zod";
@@ -34,23 +34,30 @@ import { AppsGetCatalogParamsSchema } from "@vkma.dev/api-schema/zod";
 AppsGetCatalogParamsSchema.parse({ count: 10 });
 ```
 
-valibot-схемы из `@vkma.dev/api-schema/valibot` (те же имена):
+Для проверки через Valibot используйте `/valibot` и функцию `parse`:
 
 ```ts
 import { BaseObjectSchema } from "@vkma.dev/api-schema/valibot";
+import { parse } from "valibot";
 
-BaseObjectSchema.parse({ id: 1, title: "app" });
+parse(BaseObjectSchema, { id: 1, title: "app" });
 ```
 
-## Как устроен пакет
+## Как выбрать импорт
 
-Схемы zod и valibot, гранулярные импорты и `MethodSchemas` описаны в разделе [Валидаторы](/api-schema/validators/). Что такое `MethodMap` и как читаются имена типов, рассказано в разделе [Типы](/api-schema/types/). Минорная версия пакета кодирует версию VK API (`0.5199.x` ↔ API `5.199`), об этом раздел [Версии](/api-schema/versioning/).
+| Задача                           | Импорт                         |
+| -------------------------------- | ------------------------------ |
+| Типизировать параметры и ответы  | `@vkma.dev/api-schema`         |
+| Проверить данные через Zod 4     | `@vkma.dev/api-schema/zod`     |
+| Проверить данные через Valibot 1 | `@vkma.dev/api-schema/valibot` |
+
+Пакет не отправляет запросы к VK API. Используйте типы и схемы со своим API-клиентом. Версия `0.5199.x` описывает VK API `5.199`. Передавайте `API_VERSION` в параметр `v`, чтобы версия запросов совпадала с типами.
 
 ## Дальше
 
-- [Типы](/api-schema/types/) — именование, EnumNames, API_VERSION, MethodMap
-- [Валидаторы](/api-schema/validators/) — zod и valibot, гранулярные импорты
-- [Версии](/api-schema/versioning/) — минор как версия VK API, обновление схемы
+- [Типы параметров и ответов](/api-schema/types/)
+- [Проверка данных через Zod и Valibot](/api-schema/validators/)
+- [Выбор версии VK API](/api-schema/versioning/)
 
 ## Ссылки
 

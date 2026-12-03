@@ -6,7 +6,7 @@ sidebar:
     label: "Каталог как данные"
 ---
 
-Помимо типов, пакет экспортирует каталог как данные, доступные во время выполнения: JSON Schema документ и таблицы соответствия. Панель devtools, [инспектор](/devtools/inspector/) и валидаторы читают именно их.
+Используйте каталог для проверки данных VK Bridge или создания формы выбора метода. `/schema` содержит JSON Schema, `/catalogue` позволяет получить имена методов и заготовки параметров без загрузки схем.
 
 ## Точки входа
 
@@ -18,17 +18,17 @@ sidebar:
 ```ts
 import { catalogue, eventsSchema } from "@vkma.dev/bridge-schema/schema";
 
-catalogue.props.VKWebAppInit; // "VKWebAppInitProps" — имя определения в $defs
+catalogue.props.VKWebAppInit; // имя определения "VKWebAppInitProps" в $defs
 catalogue.events.VKWebAppGetAuthToken; // { result: "VKWebAppAccessTokenReceived", failed: "VKWebAppAccessTokenFailed" }
 eventsSchema.$defs.UserInfo; // JSON Schema узел полезной нагрузки
 ```
 
 ## Форма документа
 
-`eventsSchema` — JSON Schema draft 2020-12:
+`eventsSchema` использует JSON Schema draft 2020-12:
 
-- `$defs` — определения полезных нагрузок (обычные объекты, перечисления `enum`, ветки `anyOf`);
-- `x-vkma-catalogue` — три таблицы соответствия: `props` (отправляемые методы), `receive` (принимаемые имена), `events` (методы с соответствием `Result`/`Failed`).
+- `$defs` содержит схемы параметров, ответов и событий.
+- `x-vkma-catalogue` содержит таблицы `props`, `receive` и `events` для поиска схем и имён ответных событий.
 
 Записи таблиц ссылаются на `$defs` по имени.
 
@@ -41,14 +41,17 @@ const doc: EventsSchemaDocument = eventsSchema;
 
 ## Валидация
 
-`$defs` — обычный JSON Schema документ. Если данные приходят извне (запись из логов, чужой скрипт сбора), проверяйте их своим валидатором:
+Для проверки ответа установите валидатор с поддержкой draft 2020-12, например Ajv. Сохраните весь `$defs`, чтобы работали ссылки между определениями:
 
 ```ts
 import { eventsSchema } from "@vkma.dev/bridge-schema/schema";
 import { Ajv2020 } from "ajv/dist/2020.js";
 
 const ajv = new Ajv2020();
-const validateUserInfo = ajv.compile(eventsSchema.$defs.UserInfo);
+const validateUserInfo = ajv.compile({
+    $defs: eventsSchema.$defs,
+    $ref: "#/$defs/UserInfo",
+});
 
 if (validateUserInfo(data)) {
     // data соответствует каталогу для VKWebAppGetUserInfo
@@ -57,7 +60,7 @@ if (validateUserInfo(data)) {
 
 ## Заготовки параметров
 
-`stubs` из `/catalogue` сопоставляет методу минимальный объект из обязательных параметров. В заготовку попадает только обязательное: при `anyOf` берётся первая ветка, то, что нельзя вывести, в заготовке отсутствует:
+`stubs` содержит заготовки обязательных параметров:
 
 ```ts
 import { stubs } from "@vkma.dev/bridge-schema/catalogue";
@@ -66,5 +69,6 @@ stubs.VKWebAppStorageGet; // { keys: [] }
 stubs.VKWebAppShowWallPostBox; // { attachments: "" }
 ```
 
-Применение: панель с формой «выберите метод, получите заготовку параметров». Так панель devtools заполняет форму Execute, а инспектор свои поля; весь `$defs` при этом загружать не нужно.
-Расширение через `declare module` на данные не влияет: [оно](/bridge-schema/extending/) меняет только типы.
+Подставляйте заготовку в форму после выбора метода. Перед отправкой заполните её реальными значениями. Заготовка может быть неполной, а при нескольких вариантах схемы использует первый.
+
+[Расширение через `declare module`](/bridge-schema/extending/) меняет только типы, но не JSON Schema и заготовки.

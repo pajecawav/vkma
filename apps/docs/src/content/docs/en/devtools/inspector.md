@@ -1,58 +1,71 @@
 ---
-title: "Inspector: the same panel on a phone and in a published mini app"
-description: "inspect.vkma.dev: the devtools panel over WebRTC, for pages the plugin and the extension cannot reach: a WebView on a phone, a published build, a third-party mini app."
+title: "Inspector on a phone and in a published app"
+description: "Connect a page to inspect.vkma.dev, inspect VK Bridge events and troubleshoot connection limits."
 sidebar:
     order: 6
     label: "Inspector"
 ---
 
-The inspector shows the devtools panel at [inspect.vkma.dev](https://inspect.vkma.dev). It is for the pages where neither the dev-server plugin nor the [extension](/en/devtools/extension/) works: a mini app open in a WebView on a phone, a published build, a third-party app. No dev server is needed: the page connects to the panel straight from the browser over WebRTC.
+The inspector lets you view VK Bridge traffic and call methods on a page from another device. For example, open the mini app in VK on your phone and the panel on your computer. No dev server or browser extension is needed.
 
 ## Connecting a page
 
-Open the [panel](https://inspect.vkma.dev). The **Connect** button holds the snippet with this panel's id:
+1. Open [inspect.vkma.dev](https://inspect.vkma.dev) on your computer and click **Connect**.
+2. Copy the entire generated `<script>` tag. Keep both URL parameters, `id` and `k`.
+3. Add the tag first in `<head>`, before the app scripts.
+4. Open the mini app. Approve its connection in the panel with **Allow** or **Always allow**.
+
+The tag's URL looks like this. The panel provides the values for `PANEL_ID` and `PUBLIC_KEY`:
 
 ```html
-<script src="https://inspect.vkma.dev/inspector.js?id=<peer id>"></script>
+<script src="https://inspect.vkma.dev/inspector.js?id=PANEL_ID&k=PUBLIC_KEY"></script>
 ```
 
-Two rules follow:
-
-1. Put the tag first in `<head>`, before the app bundle. The bridge freezes its references to the native objects at import, so the inspector has to intercept them earlier.
-2. Load the mini app. The first connection of each page waits for an answer in the panel: **Allow**, **Always allow** or **Deny**.
+Do not construct a URL with just `id`. Without `k`, the inspector will not send data to the panel. Remove the tag from your app after debugging.
 
 ## The console variant
 
-For a quick look at your own page, the snippet can be called from the console:
+If you can open the page's console, copy the `import()` variant from **Connect** and run it:
 
 ```js
-import("https://inspect.vkma.dev/inspector.js?id=<peer id>");
+import("https://inspect.vkma.dev/inspector.js?id=PANEL_ID&k=PUBLIC_KEY");
 ```
 
-On vk.com the CSP may block console imports, so the variant suits your own pages. An inspector loaded after the app bundle sees less: only the bridge methods that already exist on the page.
+The page's CSP may block the script. In Android WebView, connecting after the app has loaded can also miss outgoing calls. For full capture, add the tag before the app scripts and reload the page.
 
 ## What gets captured
 
-| Where the page is open         | Outgoing calls                  | Incoming events        | Execute |
-| ------------------------------ | ------------------------------- | ---------------------- | ------- |
-| On `@vkma.dev/bridge`          | from the bridge's own event log | yes                    | yes     |
-| Android WebView                | yes                             | yes (`VKWebAppEvent`)  | yes     |
-| iOS WebView                    | yes                             | yes                    | yes     |
-| Top-level page, web transport  | yes                             | yes (window `message`) | yes     |
-| Cross-origin iframe on desktop | no, it needs the extension      | yes                    | yes     |
+| Where the page is open                        | Outgoing calls                  | Incoming events | Execute |
+| --------------------------------------------- | ------------------------------- | --------------- | ------- |
+| On `@vkma.dev/bridge`                         | from the bridge's own event log | yes             | yes     |
+| Android WebView, script loaded before the app | yes                             | yes             | yes     |
+| iOS WebView                                   | yes                             | yes             | yes     |
+| Top-level page, web transport                 | yes                             | yes             | yes     |
+| Cross-origin iframe on desktop                | no, it needs the extension      | yes             | yes     |
 
 The service event `VKWebAppSettings` never appears in the timeline.
 
-## Security
+## Permissions and data
 
-- The panel's id from the snippet gives access to the traffic, launch params included. The panel blurs `sign` and `access_token`, but they travel whole. Keep the snippet out of public repositories. If it leaked, press **Rotate**: the panel gets a new id.
-- The approval is on by default: a new page waits until you press **Allow** or **Always allow**. **Always allow** remembers the page, and after a reload it connects without a question. **Deny** disconnects a page that is already connected and revokes the remembered grant.
-- By default the id lives as long as the panel's tab is open. A fresh tab of the panel gets a new id, and the earlier snippet stops working. The Pin switch stores the id for the origin: the snippet then survives a tab restart, but a leaked id lives longer too.
-- There are no relay servers, the connection is established directly. On the same network it always works. Many pairs of mobile data and a home network work too. Symmetric NAT does not: such a pair simply fails to connect.
-- The connection is set up through vkma.dev's own signaling server (`peer.inspect.vkma.dev`), and NAT traversal goes through a public STUN server. It sees the public IP address at connect time, never the data. The data travels directly between the browsers.
+| Action           | Result                                              |
+| ---------------- | --------------------------------------------------- |
+| **Allow**        | Approve the current connection                      |
+| **Always allow** | Remember the page and approve future connections    |
+| **Deny**         | Disconnect the page and revoke its saved permission |
+| **Rotate**       | Change the panel ID and clear permissions           |
+
+The panel receives full launch parameters, including `sign` and `access_token`. Blurring values in the interface does not remove them from the data. Do not publish the snippet, and connect only pages you trust.
+
+The panel ID survives a tab reload. A new tab gets a different ID by default. Enable **Pin** if you need the snippet to work after closing the tab. Copy a new snippet whenever the ID changes.
+
+## If a page does not connect
+
+Check that the panel tab is open, the snippet was copied in full and the connection is approved.
+
+Data travels directly between browsers through WebRTC. The vkma.dev signaling server helps establish the connection but does not relay bridge traffic. The inspector does not use TURN relays, so some networks with NAT or UDP restrictions cannot connect. Try connecting both devices to the same Wi-Fi network. If the connection is still unavailable, use the [extension](/en/devtools/extension/) on a computer.
 
 ## Next
 
-- [Panel](/en/devtools/panel/) — the Timeline, Execute and Clients sections.
-- [Extension](/en/devtools/extension/) — the same result on a computer without changes to the app.
-- [Overview](/en/devtools/) — the panel on the dev server.
+- [Using the panel](/en/devtools/panel/)
+- [Debugging with the browser extension](/en/devtools/extension/)
+- [Choosing a connection method](/en/devtools/)

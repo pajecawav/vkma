@@ -1,79 +1,112 @@
 ---
-title: "@vkma.dev/router — роутер VK Mini Apps на TanStack"
-description: "Роутер VK Mini Apps на TanStack Router: View, панели, модальные окна и popout как URL."
+title: "Навигация VK Mini Apps"
+description: "Подключение роутера, объявление панелей и настройка возврата внутри VK."
 sidebar:
     order: 0
     label: "Обзор"
 ---
 
-`@vkma.dev/router` — роутер для VK Mini Apps поверх [TanStack Router](https://tanstack.com/router). `View`, панели, модальные окна и popout управляются URL и рендерятся хостами VKUI: типизированные ссылки на панели вместо строковых id, синхронизация с VK-историей и хостом (`VKWebAppSetLocation`, `VKWebAppChangeFragment`), управление жестом «назад» (swipe-back).
+`@vkma.dev/router` связывает [TanStack Router](https://tanstack.com/router) с панелями VKUI и навигацией хоста VK. Используйте его для переходов между экранами, глубоких ссылок, модальных окон и системного возврата.
 
-`View` здесь то же, что в VKUI: группа панелей с общей историей «назад». В роутере `View` объявляется через `defineView`.
+Для нового проекта проще выбрать [пресет `router`](/create-app/). Ниже показано подключение к существующему React-приложению.
+
+## Установка
 
 ```sh
-npm install @vkma.dev/router @tanstack/react-router
+npm install @vkma.dev/router @tanstack/react-router @vkma.dev/bridge @vkma.dev/vkui-bridge @vkontakte/vkui
 # или: pnpm add / yarn add / bun add
-# peers: @tanstack/react-router ^1.170, @vkontakte/vkui ^8 (опционально), react ^18 | ^19
 ```
 
-## Объявление View
+Пример использует React 18 или 19, VKUI 8 и мост `@vkma.dev/bridge`.
+
+## Панели и роутер
+
+Создайте `src/app.tsx` с двумя экранами. `View` объединяет панели, между которыми пользователь перемещается с историей возвратов:
 
 ```tsx
-// panels/profile/profile.panel.ts — единственное место, где пишется ключ "profile"
-import { defineView } from "@vkma.dev/router/preset";
-
-export const profileView = defineView("profile");
-
-// "index" владеет "/", "$id" объявляет типизированный параметр пути
-export const profilePanel = profileView.panel("index", {}, () => import("./profile.ui"));
-export const profileSettingsPanel = profileView.panel(
-    "settings",
-    {
-        // loader выполняется до показа панели; результат читается через usePanelLoaderData(profilePanel)
-        loader: async () => ({ user: await bridge.send("VKWebAppGetUserInfo") }),
-    },
-    () => import("./profile.ui"),
-);
-```
-
-## Приложение и роутер
-
-```tsx
+// src/app.tsx
 import { createRouter } from "@tanstack/react-router";
-// app.tsx, дерево приложения + роутер
-import { createApp, AppRootShell } from "@vkma.dev/router/preset";
+import {
+    createApp,
+    createVkHistory,
+    defineView,
+    NotFound,
+    useNavigator,
+    usePanelParams,
+} from "@vkma.dev/router/preset";
+import { Button, PanelHeader, PanelHeaderBack } from "@vkontakte/vkui";
+import type { ReactElement } from "react";
 
-export const app = createApp({
-    root: AppRootShell, // или своя оболочка (Epic/Tabbar, SplitCol sidebar…)
-    views: [profileView /* … */],
-    modals: {/* keyed entries */},
-    popouts: {/* keyed entries */},
-});
+const mainView = defineView("main");
+export const homePanel = mainView.panel("index", { component: HomePanel });
+export const itemPanel = mainView.panel("item/$id", { component: ItemPanel });
+
+const app = createApp({ views: [mainView] });
 
 export const router = createRouter({
     routeTree: app.routeTree,
-    history: createVkHistory({ mode: "hash" }).history, // или "hash-param"
+    routeMasks: app.routeMasks,
+    history: createVkHistory().history,
     defaultNotFoundComponent: NotFound,
 });
 
-declare module "@tanstack/react-router" {
-    interface Register {
-        router: typeof router;
-    }
+function HomePanel(): ReactElement {
+    const navigator = useNavigator();
+    return (
+        <>
+            <PanelHeader>Главная</PanelHeader>
+            <Button onClick={() => void navigator.push(itemPanel, { id: "1" })}>
+                Открыть запись
+            </Button>
+        </>
+    );
+}
+
+function ItemPanel(): ReactElement {
+    const { id } = usePanelParams(itemPanel);
+    const navigator = useNavigator();
+    return (
+        <PanelHeader before={<PanelHeaderBack onClick={() => navigator.back()} />}>
+            Запись {id}
+        </PanelHeader>
+    );
 }
 ```
 
-## VK-история
+Путь `"index"` соответствует `/`, а `"item/$id"` создаёт параметр `id`. Передача `itemPanel` в `navigator.push` позволяет TypeScript проверить параметры перехода.
 
-Два режима (по умолчанию `"hash"`): хэш и есть локация (`#/item/7`) или `hash-param` (`#?path=…`, чужие hash-параметры сохраняются, `location.search` не трогается). Глубокие ссылки, написанные в другом режиме, тоже разрешаются. Режим `"browser"` — история TanStack по умолчанию.
+## Подключение приложения
+
+```tsx
+// src/main.tsx
+import { RouterProvider } from "@tanstack/react-router";
+import bridge from "@vkma.dev/bridge";
+import { createBridgeSync, createSwipeBackManager } from "@vkma.dev/router";
+import { VKBridgeConfigProvider } from "@vkma.dev/vkui-bridge";
+import { createRoot } from "react-dom/client";
+import { router } from "./app";
+import "@vkontakte/vkui/dist/vkui.css";
+
+void bridge.send("VKWebAppInit");
+createBridgeSync({ history: router.history, bridge });
+createSwipeBackManager({ history: router.history, bridge });
+
+createRoot(document.getElementById("root")!).render(
+    <VKBridgeConfigProvider>
+        <RouterProvider router={router} />
+    </VKBridgeConfigProvider>,
+);
+```
+
+Откройте приложение внутри VK и проверьте переход на запись и возврат. По умолчанию адрес экрана записывается в hash, например `#/item/1`. Другие режимы описаны в разделе [«История и хост»](/router/history/).
 
 ## Дальше
 
-- [Концепции](/router/concepts/) — навигация по URL, слои пакета, хуки данных во время анимации «назад».
-- [View и панели](/router/views-and-panels/) — `defineView`, порядок анимаций, функции загрузки.
-- [Модальные окна и popout](/router/modals-and-popouts/) — оверлеи как маршруты.
-- [История и хост](/router/history/) — режимы URL, `VKWebAppSetLocation`, swipe-back.
-- [Миграция с vk-mini-apps-router](/router/migration/) — соответствие API.
+- [Основные понятия и выбор импортов](/router/concepts/)
+- [Панели, данные и ссылки](/router/views-and-panels/)
+- [Модальные окна и popout](/router/modals-and-popouts/)
+- [История и хост](/router/history/)
+- [Миграция с vk-mini-apps-router](/router/migration/)
 
 ## Ссылки
 

@@ -6,7 +6,7 @@ sidebar:
     label: "Instances"
 ---
 
-The package's default export is one instance per page. Everything else is `createVKBridge`.
+Use the default instance for a typical mini app. Create a separate one with `createVKBridge` when you need independent subscriptions or a separate event log.
 
 ## The default instance
 
@@ -24,13 +24,23 @@ import { createVKBridge } from "@vkma.dev/bridge";
 const bridge = createVKBridge("1.0.0");
 ```
 
-The first argument is a version string: the web transport puts it into the envelope as `connectVersion`, so the host sees which bridge it is talking to. The only option is `tap: BridgeTap`: a foreign tap, when the event stream should be shared.
+The first argument sets the bridge version that the instance reports to the web host.
 
 Each instance keeps its own subscribers and its own request/response pairs: two instances never mix up each other's responses, even on the same page.
 
 ## When you need your own instance
 
-- Tests: `createVKBridge` works against a stub `window.parent`, no page needed.
-- Isolation: the instance's traffic stays out of the shared tap and of [devtools](/en/devtools/) until you pass `tap: bridgeTap` from the root module to share the stream.
+- In tests, so each test gets an instance with its own subscriptions and requests.
+- In a separate module whose traffic should stay out of the shared log.
 
-A fresh instance gets its own tap with a 500-event buffer; the size is not configurable on the instance, but you can build your own via `createTap(limit)` and pass it in the options.
+## Connecting to devtools
+
+By default, devtools does not show traffic from a new instance. Pass the shared log to show it in the panel:
+
+```ts
+import { bridgeTap, createVKBridge } from "@vkma.dev/bridge";
+
+const bridge = createVKBridge("1.0.0", { tap: bridgeTap });
+```
+
+For a separate log with a different limit, pass `tap: createTap(limit)`. See [Event log](/en/bridge/tap/) for an example.

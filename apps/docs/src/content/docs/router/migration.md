@@ -1,145 +1,96 @@
 ---
-title: "Миграция с vk-mini-apps-router на @vkma.dev/router"
-description: "Перенос приложения с @vkontakte/vk-mini-apps-router: соответствие API и правила."
+title: "Миграция с vk-mini-apps-router"
+description: "Перенос маршрутов, переходов, окон и хуков данных."
 sidebar:
     order: 5
     label: "Миграция"
 ---
 
-Новый роутер умеет всё то же самое, что и старый `@vkontakte/vk-mini-apps-router`, но API другой: маршруты TanStack, описанные в коде, типизированная навигация по зарегистрированному дереву, VKUI рендерится хостами пакета. Дальше — соответствие по частям.
+`@vkma.dev/router` не является совместимой заменой `@vkontakte/vk-mini-apps-router`. Переносите приложение по частям: сначала маршруты и панели, затем переходы, окна и связь с хостом.
 
-## Установка и настройка
+## Маршруты и настройка
 
-```ts
-// старый
-import { createHashRouter, RouterProvider } from "@vkontakte/vk-mini-apps-router";
-const router = createHashRouter(routes);
+1. Установите зависимости из [руководства по подключению](/router/).
+2. Объявите View через `defineView`, панели через `view.panel`.
+3. Создайте `createApp`, передайте его `routeTree` и `routeMasks` в `createRouter` из TanStack.
+4. Замените `RouterProvider` на компонент из `@tanstack/react-router`.
+5. Подключите синхронизацию с мостом и управление жестом возврата.
 
-// новый
-import { RouterProvider, createRouter } from "@tanstack/react-router";
-import { createApp, createVkHistory, NotFound } from "@vkma.dev/router/preset";
+Вместо плоского списка с полями `view` и `panel` объявите панели внутри View:
 
-const app = createApp({
-    views: {
-        main: {
-            panels: {
-                index: { path: "/", component: HomePanel },
-                list: { path: "/list", component: ListPanel },
-            },
-        },
-    },
-});
+```tsx
+import { defineView } from "@vkma.dev/router/preset";
+import { HomePanel, ItemPanel } from "./screens";
 
-const router = createRouter({
-    routeTree: app.routeTree,
-    history: createVkHistory(),
-    defaultNotFoundComponent: NotFound,
-});
+export const mainView = defineView("main");
+export const homePanel = mainView.panel("index", { component: HomePanel });
+export const itemPanel = mainView.panel("item/$id", { component: ItemPanel });
 ```
 
-`createVkHistory()` заменяет все три старые фабрики:
+Для параметров пути используйте `$id`, а не `:id`. Все пути панелей должны быть уникальны во всём приложении. Порядок объявления определяет направление анимации VKUI.
+
+| Старая фабрика          | Новая настройка `createRouter`                             |
+| ----------------------- | ---------------------------------------------------------- |
+| `createHashRouter`      | `history: createVkHistory().history`                       |
+| `createHashParamRouter` | `history: createVkHistory({ mode: "hash-param" }).history` |
+| `createBrowserRouter`   | Не передавайте `history`                                   |
+
+Оба hash-режима читают ссылки другого hash-формата. Для обычной истории браузера настройте сервер так, чтобы вложенные адреса возвращали приложение.
+
+## Переходы и ссылки
+
+В компонентах используйте `useNavigator()` из `@vkma.dev/router/preset`. Вместо объекта с именем панели передавайте объявленную панель:
 
 ```ts
-createVkHistory(); // = старый createHashRouter (#/path, по умолчанию)
-createVkHistory({ mode: "hash-param" }); // = старый createHashParamRouter (#?path=…)
-// старый createBrowserRouter = история TanStack по умолчанию (опусти history)
-```
-
-Оба режима hash разрешают глубокие ссылки, записанные в другом режиме: старые ссылки продолжают работать.
-
-Запись `views: Record<string, ViewOptions>` объектом выше — для маленьких приложений: она даёт типизированную карту `app.panels`. Для настоящих приложений рекомендуется объявлять панели через `defineView`, см. [View и панели](/router/views-and-panels/).
-
-## Конфиг маршрутов и функции описания
-
-```ts
-// старый: плоские объекты с метаданными view/panel
-const routes = [{ path: "/", panel: "home", view: "main" }, /* … */];
-
-// новый: дерево и есть конфиг; порядок панелей = поток навигации
-// (порядок панелей задаёт направление анимации VKUI)
-createApp({
-    views: {
-        main: {
-            panels: {
-                index: { component: HomePanel },          // путь "/"
-                list: { path: "/list", component: ListPanel },
-                item: { path: "/item/$id", component: Item, lazy: routeId => import(/* … */) },
-            },
-        },
-    },
-});
-```
-
-Опции TanStack (`loader`, `beforeLoad`, `validateSearch`, …) проходят в каждый узел нетронутыми.
-
-## Навигация
-
-```ts
-// старый
-const routeNavigator = useRouteNavigator();
-routeNavigator.push({ panel: "persik", params: { id } });
-routeNavigator.back();
-
-// новый (типизирован зарегистрированным деревом)
 const navigator = useNavigator();
-navigator.push({ to: "/item/$id", params: { id } });
-navigator.back(); // также backToFirst(), replace()
+void navigator.push(itemPanel, { id: "1" });
+navigator.back();
 ```
 
-## Модальные окна
+Для замены текущей записи используйте `replace`. Для возврата к началу истории доступен `backToFirst`.
+
+Вместо `RouterLink` создайте ссылку через `createVkLink(Component)` и передайте `page={itemPanel}` с параметрами. Пример есть на странице [панелей](/router/views-and-panels/).
+
+Строковые пути и TanStack `Link` доступны, но в дереве `createApp` не проверяют параметры так же, как ссылки на объявленные панели.
+
+## Модальные окна и popout
+
+Объявите модальные окна в `modals` панели, а глобальные окна через `defineGlobalModal`. Компонент окна должен использовать `ModalPageSurface` или `ModalCardSurface`.
 
 ```ts
-// старый: id модальных окон в конфиге, showModal пишет history.state
-createModal("persik_modal", "/persik_modal");
-routeNavigator.showModal("persik_modal");
-routeNavigator.hideModal();
-
-// новый: модальные окна — дочерние маршруты панели; окна одной цепочки — соседние маршруты.
-// Переход к модальному окну при открытом другом заменяет запись;
-// хост закрывает предыдущее окно до открытия нового.
-createPanel("/item/$id", { component: Item, modals: { details: DetailsModal } });
-navigator.showModal({ to: "/item/$id/details", params: { id } });
+void navigator.showModal(itemPanel.modals.details, { params: { id: "1" } });
 navigator.hideModal();
 ```
 
-Глубокие ссылки в пути модальных окон работают; глобальные модальные окна `?modal=<id>` открываются с любой панели через `navigator.showGlobalModal(id)` (URL маскируется обратно к пути панели). Подробности в [модальных окнах и popout](/router/modals-and-popouts/).
+Этот пример предполагает, что у `itemPanel` объявлено окно `details`. Передайте `app.routeMasks` в `createRouter`, чтобы открытие окна оставляло адрес панели в строке браузера.
 
-## Popout
+Popout больше не передаётся навигатору как React-элемент. Зарегистрируйте компонент в `popouts` панели или приложения и передавайте только сериализуемые данные:
 
 ```ts
-// старый: React-элементы через навигатор
-routeNavigator.showPopout(<Alert onClose={() => routeNavigator.hidePopout()} />);
-
-// новый: id + сериализуемые props в history.state, компоненты в реестре
-// (back закрывает popout, props восстанавливаются на back/forward)
-createApp({ popouts: { confirm: ConfirmAlert } });
-navigator.showPopout("confirm", { itemId: 42 });
+navigator.showPopout(itemPanel.popouts.confirm, { itemId: "1" });
 navigator.hidePopout();
 ```
 
-Компонент popout получает `onClose` от хоста. Передайте его в `onClosed` своего VKUI-компонента.
+Компонент получает `onClose` от роутера. Для `Alert` VKUI 8 передайте его в `onClosed`, чтобы удалить окно после анимации. Полные объявления и примеры приведены в разделе [окон и popout](/router/modals-and-popouts/).
 
 ## Хуки
 
-| Старый                                         | Новый                                                                                                                                       |
-| ---------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
-| `useParams({ panel: id })`                     | `usePanelParams(panelHandle.routeId)` (не бросает ошибку во время анимации «назад»)                                                         |
-| `useSearchParams`                              | `usePanelSearch` / TanStack `useSearch` + `validateSearch`                                                                                  |
-| `useMetaParams`                                | `location.state` (`useRouterState`)                                                                                                         |
-| `useActiveVkuiLocation` / `useGetPanelForView` | не нужны — `VkView` ведёт VKUI напрямую; позиция через VKUI `useNavId`                                                                      |
-| `useFirstPageCheck`                            | `!router.history.canGoBack()`                                                                                                               |
-| `useHistoryManager`                            | внутренняя функция; напишите нам, если она вам нужна                                                                                        |
-| `useBlocker` / `routeNavigator.block`          | `navigator.block(onLeave)` — колбэк получает `{ currentLocation, nextLocation, action }` (back/forward/go = POP); или TanStack `useBlocker` |
-| `useEnableSwipeBack`                           | `useEnableSwipeBack(enabled, panelRef)` — настройка для одной панели; полный отказ `createSwipeBackManager({ enabled: false })`             |
-| `RouterLink`                                   | TanStack `Link` (импорт из `@tanstack/react-router`)                                                                                        |
+| Старый API                                     | Замена                                                                               |
+| ---------------------------------------------- | ------------------------------------------------------------------------------------ |
+| `useParams({ panel: id })`                     | `usePanelParams(panelHandle)`                                                        |
+| `useSearchParams`                              | `usePanelSearch(panelHandle)` и `validateSearch` в объявлении панели                 |
+| `useMetaParams`                                | `location.state` через `useRouterState`                                              |
+| `useActiveVkuiLocation` / `useGetPanelForView` | Для рендера используйте `VkView`; активный View доступен через `useActiveStory(app)` |
+| `useFirstPageCheck`                            | `!router.history.canGoBack()`                                                        |
+| `useBlocker` / `routeNavigator.block`          | `navigator.block(callback)` или TanStack `useBlocker`                                |
+| `useEnableSwipeBack`                           | `useEnableSwipeBack(enabled, panelHandle)`                                           |
 
-## Глубокие ссылки и inflate
+В панелях используйте хуки данных пакета, а не соответствующие хуки TanStack напрямую. Они сохраняют последние данные уходящей панели во время анимации возврата.
 
-Глубокая ссылка восстанавливает точный экран, включая модальные окна. При старте не на первой панели поток панелей до неё проигрывается автоматически (заменяет старый параметр `hierarchy` и параметр запроса `inflate`). Отключай через `createApp({ inflate: false })`.
+## Глубокие ссылки и оболочка
 
-## Что не перенесено
+Готовый `AppRootShell` восстанавливает историю предшествующих панелей при открытии глубокой ссылки. Для отключения передайте `inflate: false` в `createApp`. В собственной оболочке эту работу выполняет `useInflate`.
 
-- Маршрутизация `Root`/`Epic` с мульти-сториями: рендер `VkView` на каждую историю внутри собственного `Epic` (объявления через `defineView` и так работают на уровне `View`).
-- Пропсы `interval`/`throttled` у RouterProvider: не нужны, панели остаются смонтированными во время переходов в модели статических детей.
+Для приложения с несколькими вкладками соберите собственный `Epic` с `VkView` для каждого View. Пример есть в разделе [панелей](/router/views-and-panels/).
 
-История и жест «назад» (swipe-back) описаны в [истории и хосте](/router/history/).
+Пропсы `interval` и `throttled` старого `RouterProvider` не переносятся. Перед выпуском проверьте переходы, глубокие ссылки, возврат из окон и системный жест на целевых устройствах.
