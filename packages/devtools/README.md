@@ -63,12 +63,22 @@ One line gives the mini app:
   (colored client badge in the header); a page reload resets its history.
 - **MCP for coding agents.** Off by default; turn on with
   `vkmaDevtools({ mcp: true })` (or a full `McpRouteOptions` with a bearer
-  `authorization` token and extra `origins` for tunnel/LAN setups). The
-  same timeline and execute are exposed as MCP tools (`vkma:mcp-state`,
-  `vkma:mcp-execute`) at `/__vkma/__mcp` (Streamable-HTTP), so agents
-  like OpenCode or Claude Code can read the bridge traffic and drive
-  `execute` programmatically. Event payloads are JSON-sanitized on this
-  surface. In hub mode the hub owns its own aggregate MCP endpoint.
+  `authorization` token and `allowedOrigins` for tunnel/LAN setups). Five flat
+  tools at `/__vkma/__mcp` (Streamable HTTP): `vkma:mcp-list-clients`,
+  `vkma:mcp-query-events`, `vkma:mcp-get-request`,
+  `vkma:mcp-wait-for-events` (read), and `vkma:mcp-execute` (action).
+  `vkma:mcp-state` was removed. Select a client explicitly, search its events,
+  inspect a send by global `requestSeq`, then wait from a pinned
+  `runId`/`sessionId`/`afterSeq` watermark without polling. Execute calls the
+  real bridge once; it is not replay or a mock and must not be automatically retried.
+  MCP-only redaction masks credential keys and URL credentials, and every response
+  is JSON-safe and ≤64 KiB. Payloads are bounded previews; search uses the same
+  redacted previews, not raw data. Free-text secrets cannot be reliably scrubbed.
+  The shared ring retains at most 500 events/~8 MiB: cursors expire, reloads reset,
+  and missing activity after history loss is never reported as a successful empty wait.
+  No recording, persistence or raw bypass. Embedded scope applies to all tools.
+  See the [complete API and workflow](https://vkma.dev/en/devtools/mcp/).
+  In hub mode the hub owns its own aggregate MCP endpoint.
 
 ## Remote (phone on LAN / tunnel)
 
