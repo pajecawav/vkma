@@ -208,5 +208,22 @@ describe("code chrome", () => {
 		const html = page("devtools/index.html");
 		expect(html).toContain('<span class="code-name">vite.config.ts</span>');
 		expect(html).not.toContain("// vite.config.ts");
+
+		const tunnel = page("tunnel/node-api/index.html");
+		expect(tunnel).toContain('<span class="code-name">tunnel.mts</span>');
+	});
+
+	it("shows the HTML file name above the highlighted code in both locales", () => {
+		for (const rel of [
+			"publish-vk-html5-game/index.html",
+			"en/publish-vk-html5-game/index.html",
+		]) {
+			const figure = page(rel).match(/<figure[^>]+data-lang="html"[\s\S]*?<\/figure>/)?.[0];
+			expect(figure, rel).toContain('<span class="code-name">index.html</span>');
+			const code = figure?.match(/<code>[\s\S]*?<\/code>/)?.[0];
+			expect(code, rel).toContain("--shiki-dark:");
+			expect(code, rel).toMatch(/<span style="[^"]+">button<\/span>/);
+			expect(code, rel).not.toContain("index.html");
+		}
 	});
 });

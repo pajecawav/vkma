@@ -79,8 +79,9 @@ time where the gutter is supported.
 The Markdown stays plain — the chrome is derived at build time from the content's
 own conventions, so the `.md` endpoints and `llms-full.txt` read as before:
 
-- a first comment line naming a file (`// vite.config.ts`, optionally `— note`)
-  becomes the block header and leaves the code;
+- a first comment line naming a file (`// vite.config.ts`, `# config.yaml`,
+  `<!-- index.html -->`, or `/* styles.css */`, optionally with `— note`)
+  becomes the block header and is removed from the code;
 - `npm …` followed by `# или: pnpm add / yarn add / bun add` (`# or: …` in English)
   becomes a package-manager tab group: the choice is remembered across pages and
   the copy button copies the active tab;
