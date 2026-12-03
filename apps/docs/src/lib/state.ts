@@ -1,11 +1,10 @@
-// State that has to hold for the first paint. Both functions are
+// State that has to hold for the first paint. These functions are
 // self-contained on purpose: the page inlines each one as a blocking classic
 // script right after the markup it touches (Nav.astro, the code-blocks plugin),
 // so nothing is drawn in one state and redrawn in another when the page script
-// — a deferred module — gets around to it. The page script calls them again.
+// — a deferred module — gets around to it.
 
-/** Opens and folds the navigation groups to the state the reader left them in,
- *  then keeps the current page in view inside a tree that scrolls. */
+/** Opens and folds the navigation groups to the state the reader left them in. */
 export function applyNavState(
 	nav: ParentNode,
 	opened: readonly string[],
@@ -16,19 +15,71 @@ export function applyNavState(
 		const current = group.querySelector('[aria-current="page"]') !== null;
 		group.open = current ? !folded.includes(name) : opened.includes(name);
 	}
-	// The island is a scroller: a tree taller than the window scrolls inside
-	// it, and the current page has to be in view from the first paint, not a
-	// frame later when the page script runs. The drawer's tree is not clipped
-	// by its own nav, so the check leaves it alone.
-	const page = nav.querySelector<HTMLElement>('[aria-current="page"]');
-	if (page && nav instanceof HTMLElement && nav.scrollHeight > nav.clientHeight) {
-		const air = parseFloat(getComputedStyle(nav).paddingBottom) || 0;
-		const below =
-			page.getBoundingClientRect().bottom - (nav.getBoundingClientRect().bottom - air);
-		if (below > 0) {
-			nav.scrollTop += below;
+}
+
+/** Restore the desktop sidebar without taking over document scroll restoration. */
+export function restoreNavScroll(nav: HTMLElement, locale: string): void {
+	const key = `vkma-nav-scroll:${locale}`;
+	const entryPosition: unknown = history.state?.[key];
+	const navigation = performance.getEntriesByType("navigation")[0] as
+		| PerformanceNavigationTiming
+		| undefined;
+	let saved = entryPosition;
+	// Reload can snapshot history.state before the old page saves its position.
+	if (navigation?.type === "reload" || !Number.isFinite(saved)) {
+		try {
+			const stored = sessionStorage.getItem(key);
+			if (stored !== null && Number.isFinite(Number(stored))) {
+				saved = Number(stored);
+			}
+		} catch {
+			// Storage may be disabled.
 		}
 	}
+
+	function restoreWhenVisible(): void {
+		if (nav.clientHeight === 0) {
+			return;
+		}
+		window.removeEventListener("resize", restoreWhenVisible);
+		if (typeof saved === "number" && Number.isFinite(saved)) {
+			nav.scrollTop = saved;
+			return;
+		}
+		// On a fresh visit, reveal the current page without scrolling the article.
+		const page = nav.querySelector<HTMLElement>('[aria-current="page"]');
+		if (page && nav.scrollHeight > nav.clientHeight) {
+			const air = parseFloat(getComputedStyle(nav).paddingBottom) || 0;
+			const below =
+				page.getBoundingClientRect().bottom - (nav.getBoundingClientRect().bottom - air);
+			if (below > 0) {
+				nav.scrollTop += below;
+			}
+		}
+	}
+	if (nav.clientHeight === 0) {
+		window.addEventListener("resize", restoreWhenVisible);
+	} else {
+		restoreWhenVisible();
+	}
+
+	window.addEventListener("pagehide", () => {
+		// A hidden desktop sidebar reports zero; don't replace its saved position.
+		if (nav.clientHeight === 0) {
+			return;
+		}
+		const position = nav.scrollTop;
+		try {
+			history.replaceState({ ...history.state, [key]: position }, "");
+		} catch {
+			// A browser may reject changes to an entry while leaving it.
+		}
+		try {
+			sessionStorage.setItem(key, String(position));
+		} catch {
+			// Storage may be disabled.
+		}
+	});
 }
 
 /** Shows one package manager's panel of a code group — the preferred one if the

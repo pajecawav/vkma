@@ -58,8 +58,10 @@ and the row is short while the article streams in, so a column's natural place
 has to be where it sticks. `.island-nav` is a scroller (`max-height:
 calc(100vh - 57px)`, `overflow-y: auto`): groups a reader opened stay open
 across pages, and a tree taller than the window scrolls inside the column, with
-the wheel passing on to the page past either end; the script behind the markup
-scrolls the current page into view at the first paint. The list is `--nav-w`
+the wheel passing on to the page past either end. The script behind the markup
+restores the sidebar's scroll offset before first paint: from the history
+entry for Back/Forward, and from tab storage on a new page or reload. First
+visits without a saved offset reveal the current page. The list is `--nav-w`
 wide inside a box that reaches 16px into the gap before the article: a
 scrollbar takes the gap, never the rows, and it keeps 6px from the rows while
 the article keeps 20px from it (hence the 36px gap). The header's content is

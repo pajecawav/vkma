@@ -2,7 +2,7 @@
 import Icon from "./Icon.astro";
 import { t, type Locale } from "../lib/i18n";
 import { entryPath, navLabel, type Doc, type NavItem } from "../lib/navigation";
-import { applyNavState } from "../lib/state";
+import { applyNavState, restoreNavScroll } from "../lib/state";
 
 interface Props {
 	nav: NavItem[];
@@ -54,4 +54,9 @@ const restore = `try{(${applyNavState.toString()})(document.currentScript.previo
 		}
 	</ul>
 </nav>
-<script is:inline set:html={restore} />
+<script
+	is:inline
+	set:html={className === "island-nav"
+		? `${restore};(${restoreNavScroll.toString()})(document.currentScript.previousElementSibling,${JSON.stringify(locale)})`
+		: restore}
+/>
