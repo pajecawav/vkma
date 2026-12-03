@@ -5,6 +5,9 @@ description: What vkma.dev is, a quick start with create-app, and the package ma
 
 The `@vkma.dev/*` packages help you build and debug VK Mini Apps. Start with a generated project or add the packages you need to an existing app. Each package can be used separately.
 
+- [Build a VK Mini App with React and Vite](/en/create-vk-mini-app/)
+- [Test and publish an HTML5 game on VK](/en/publish-vk-html5-game/)
+
 ## Quick start
 
 ```sh
@@ -14,7 +17,7 @@ npm create @vkma.dev/app my-app
 Choose a preset in the terminal and confirm dependency installation. The generator also offers to initialize Git. When running without an interactive terminal, pass the options explicitly:
 
 ```sh
-npm create @vkma.dev/app my-app -- --preset router --pm pnpm
+npm create @vkma.dev/app my-app -- --preset router
 ```
 
 | Preset             | Stack                                                                         |

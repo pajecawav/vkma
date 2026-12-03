@@ -113,7 +113,7 @@ function structure(locale) {
 			.filter(p => p.locale === locale && p.sectionDir === dir)
 			.toSorted((a, b) => a.order - b.order || a.slug.localeCompare(b.slug));
 	return {
-		start: pages.filter(p => p.locale === locale && p.slug === ""),
+		start: ["", ...START.guides].flatMap(sorted),
 		packages: PACKAGES.map(dir => ({ dir, pages: sorted(dir) })),
 	};
 }
@@ -125,8 +125,7 @@ function renderLlms(locale) {
 			: "Инструменты для VK Mini Apps: мост, роутер, devtools, деплой и схемы. Каждая страница доступна как markdown по своему URL плюс `.md`.";
 	// Subpages link by their short sidebar label — the "## package" section
 	// heading carries the context, the SEO title would only parrot the
-	// description. Package indexes keep their title: it is the package
-	// identity line ("@vkma.dev/bridge — …") an agent scans for. llms-full
+	// description. Package indexes keep their full overview title. llms-full
 	// keeps titles everywhere: a flat dump has no section headings, so its
 	// headings must be self-contained (pinned by tests/ai-endpoints.test.ts).
 	const name = p => (p.isIndex || !p.label ? p.title : p.label);

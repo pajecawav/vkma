@@ -44,6 +44,10 @@ describe("head", () => {
 			["en/bridge/index.html", "https://vkma.dev/en/bridge/"],
 			["index.html", "https://vkma.dev/"],
 			["en/index.html", "https://vkma.dev/en/"],
+			["create-vk-mini-app/index.html", "https://vkma.dev/create-vk-mini-app/"],
+			["en/create-vk-mini-app/index.html", "https://vkma.dev/en/create-vk-mini-app/"],
+			["publish-vk-html5-game/index.html", "https://vkma.dev/publish-vk-html5-game/"],
+			["en/publish-vk-html5-game/index.html", "https://vkma.dev/en/publish-vk-html5-game/"],
 		] as const) {
 			const h = head(page(rel));
 			expect(h, rel).toContain(`<link rel="canonical" href="${canonical}">`);
@@ -53,6 +57,14 @@ describe("head", () => {
 			expect(h, rel).toContain(
 				'<meta property="og:image" content="https://vkma.dev/og.png">',
 			);
+		}
+	});
+
+	it("keeps the custom 404 pages out of search", () => {
+		for (const rel of ["404.html", "en/404.html"]) {
+			const h = head(page(rel));
+			expect(h, rel).toContain('<meta name="robots" content="noindex">');
+			expect(h, rel).not.toContain('rel="canonical"');
 		}
 	});
 

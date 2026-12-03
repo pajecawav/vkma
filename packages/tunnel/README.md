@@ -1,5 +1,7 @@
 # @vkma.dev/tunnel
 
+Docs: https://vkma.dev/en/tunnel/
+
 `@vkma.dev/tunnel` gives a local VK Mini App server a public HTTPS address. You can open a dev build on a phone or on any other device without deploying it. The package ships a CLI (`vkma-tunnel`), a Node API and a Vite plugin, and it works with two providers:
 
 - [opentunnel](https://opentunnel.xyz) is the default. It forwards TLS without reading it, so the key never leaves your machine and HTTPS needs no setup.

@@ -5,12 +5,13 @@
 // Packages are TOP-LEVEL sidebar entries in this order — each directory
 // becomes a collapsed group of its pages (page order comes from the
 // `sidebar.order` frontmatter field). START drives the llms.txt heading
-// over the root pages; in the sidebar the start page is a plain link.
+// over the root pages; in the sidebar these pages are plain links.
 export const SITE = "https://vkma.dev";
 
 export const START = {
 	label: "Быстрый старт",
 	translations: { en: "Quick start" },
+	guides: ["create-vk-mini-app", "publish-vk-html5-game"],
 };
 
 export const PACKAGES = [

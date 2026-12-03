@@ -35,13 +35,15 @@ const themeInit = `(function(){try{var k="vkma-theme",t=localStorage.getItem(k);
 		<title>{title} | {SITE_NAME}</title>
 		<meta name="generator" content={Astro.generator} />
 		{description && <meta name="description" content={description} data-pagefind-meta="description[content]" />}
-		<link rel="canonical" href={canonical} />
-		{
-			LOCALES.map(l => (
-				<link rel="alternate" hreflang={l} href={urlOf(localize(l, bare))} />
-			))
-		}
-		<link rel="alternate" hreflang="x-default" href={urlOf(localize("ru", bare))} />
+		{bare === "404" ? (
+			<meta name="robots" content="noindex" />
+		) : (
+			<>
+				<link rel="canonical" href={canonical} />
+				{LOCALES.map(l => <link rel="alternate" hreflang={l} href={urlOf(localize(l, bare))} />)}
+				<link rel="alternate" hreflang="x-default" href={urlOf(localize("ru", bare))} />
+			</>
+		)}
 		<link rel="sitemap" href="/sitemap-index.xml" />
 		<link rel="icon" href="/favicon-96.png" sizes="96x96" type="image/png" />
 		<link rel="apple-touch-icon" href="/apple-touch-icon.png" />

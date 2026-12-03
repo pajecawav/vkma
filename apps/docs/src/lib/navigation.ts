@@ -38,6 +38,10 @@ export function navFor(entries: Doc[], locale: Locale): NavItem[] {
 			entry: home,
 			label: locale === "en" ? (START.translations?.en ?? START.label) : START.label,
 		},
+		...START.guides.flatMap(id => {
+			const entry = pages.find(page => bareId(page.id) === id);
+			return entry ? [{ type: "link" as const, entry, label: navLabel(entry) }] : [];
+		}),
 		...PACKAGES.map(dir => ({ type: "group" as const, dir, entries: sorted(dir) })),
 	];
 }
