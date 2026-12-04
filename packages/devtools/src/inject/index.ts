@@ -5,7 +5,13 @@ import {
 } from "@vkma.dev/ui/fab-position";
 import { defineRpcFunction } from "devframe";
 import { connectDevframe } from "devframe/client";
-import { VKMA_RPC, isLaunchParamKey, type ClientInfo } from "../shared/protocol.ts";
+import {
+	EXEC_TIMEOUT_MS,
+	VKMA_RPC,
+	isLaunchParamKey,
+	type ClientInfo,
+} from "../shared/protocol.ts";
+import { Backlog } from "./backlog.ts";
 
 /**
  * The inject collector: runs inside the mini app's page (loaded from
@@ -32,7 +38,11 @@ interface BridgeHandle {
 		/** The last events emitted before the call, oldest first. */
 		drain: () => TapEvent[];
 	};
-	send: (name: string, params?: Record<string, unknown>) => Promise<unknown>;
+	send: (
+		name: string,
+		params?: Record<string, unknown>,
+		options?: { timeout: number; signal?: AbortSignal },
+	) => Promise<unknown>;
 }
 
 /**
@@ -300,17 +310,19 @@ const clientExecute = defineRpcFunction({
 });
 
 let current: ScopedClient | undefined;
-let queue: TapEvent[] = [];
+let currentExecs: AbortController | undefined;
+const queue = new Backlog<TapEvent>();
 let reconnectDelay = 500;
 let reconnectTimer: ReturnType<typeof setTimeout> | undefined;
 
 function flush(): void {
-	if (current === undefined || queue.length === 0) {
+	if (current === undefined) {
 		return;
 	}
-	const events = queue;
-	queue = [];
-	current.rpc.callEvent(VKMA_RPC.events, { clientId, events });
+	const events = queue.drain();
+	if (events.length > 0) {
+		current.rpc.callEvent(VKMA_RPC.events, { clientId, events });
+	}
 }
 
 function executeOnApp(payload: {
@@ -335,19 +347,26 @@ function executeOnApp(payload: {
 		report(false, { error: "bridge not detected on this page" });
 		return;
 	}
-	bridgeGlobal.send(payload.name, payload.params).then(
-		result => report(true, result),
-		(error: unknown) =>
-			report(
-				false,
-				error instanceof Error ? { name: error.name, message: error.message } : error,
-			),
-	);
+	bridgeGlobal
+		.send(payload.name, payload.params, {
+			timeout: EXEC_TIMEOUT_MS,
+			signal: currentExecs?.signal,
+		})
+		.then(
+			result => report(true, result),
+			(error: unknown) =>
+				report(
+					false,
+					error instanceof Error ? { name: error.name, message: error.message } : error,
+				),
+		);
 }
 
 async function connect(): Promise<void> {
 	const client = await connectDevframe({ baseURL: base });
 	const scoped = scopeVkma(client);
+	const execs = new AbortController();
+	currentExecs = execs;
 	current = scoped;
 
 	scoped.rpc.register(clientExecute as never);
@@ -357,6 +376,10 @@ async function connect(): Promise<void> {
 
 	client.events.on("connection:status", (status: string) => {
 		if (status === "disconnected" || status === "error") {
+			execs.abort();
+			if (current !== scoped) {
+				return;
+			}
 			current = undefined;
 			scheduleReconnect();
 		}

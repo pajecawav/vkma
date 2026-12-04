@@ -21,7 +21,7 @@
  * reach the top otherwise. See frame/sniff.ts.
  */
 import { createTap, createVKBridge } from "@vkma.dev/bridge";
-import { isLaunchParamKey, type ClientInfo } from "@vkma.dev/protocol";
+import { EXEC_TIMEOUT_MS, isLaunchParamKey, type ClientInfo } from "@vkma.dev/protocol";
 import {
 	RELAY_CHANNEL,
 	type TapEvent,
@@ -134,7 +134,14 @@ async function main(): Promise<void> {
 
 	// ---------------------------------------------------------------- relay
 
-	const pendingSends = new Map<number, (report: { ok: boolean; payload?: unknown }) => void>();
+	const pendingSends = new Map<
+		number,
+		{
+			timer: ReturnType<typeof setTimeout>;
+			settle: (report: { ok: boolean; payload?: unknown }) => void;
+		}
+	>();
+	let nextRelayExecId = 0;
 	let queue: TapEvent[] = [];
 
 	window.addEventListener("message", event => {
@@ -173,7 +180,8 @@ async function main(): Promise<void> {
 			const settle = parsed.success ? pendingSends.get(parsed.data.execId) : undefined;
 			if (parsed.success && settle) {
 				pendingSends.delete(parsed.data.execId);
-				settle({ ok: parsed.data.ok, payload: parsed.data.payload });
+				clearTimeout(settle.timer);
+				settle.settle({ ok: parsed.data.ok, payload: parsed.data.payload });
 			}
 		}
 	});
@@ -254,8 +262,11 @@ async function main(): Promise<void> {
 					.catch(() => {});
 			};
 			if (mode === "direct") {
-				const execId = request.execId;
-				pendingSends.set(execId, result => report(result.ok, result.payload));
+				const execId = ++nextRelayExecId;
+				pendingSends.set(execId, {
+					timer: setTimeout(() => pendingSends.delete(execId), EXEC_TIMEOUT_MS),
+					settle: result => report(result.ok, result.payload),
+				});
 				// oxlint-disable-next-line unicorn/require-post-message-target-origin
 				window.postMessage(
 					{
@@ -269,16 +280,18 @@ async function main(): Promise<void> {
 				);
 				return;
 			}
-			bridge.send(request.name as never, request.params as never).then(
-				payload => report(true, payload),
-				(error: unknown) =>
-					report(
-						false,
-						error instanceof Error
-							? { name: error.name, message: error.message }
-							: error,
-					),
-			);
+			bridge
+				.send(request.name as never, request.params as never, { timeout: EXEC_TIMEOUT_MS })
+				.then(
+					payload => report(true, payload),
+					(error: unknown) =>
+						report(
+							false,
+							error instanceof Error
+								? { name: error.name, message: error.message }
+								: error,
+						),
+				);
 		},
 	});
 

@@ -1,48 +1,13 @@
-import type { ClientInfo, ClientStatus, WireEvent } from "../shared/protocol.ts";
+import {
+	EXEC_TIMEOUT_MS,
+	type ClientInfo,
+	type ClientStatus,
+	type WireEvent,
+} from "../shared/protocol.ts";
+import { eventBytes, TIMELINE_BYTES, TIMELINE_LIMIT } from "../shared/timeline-budget.ts";
 
-const RING_LIMIT = 500;
-/** Byte budget alongside the count cap: the ring keeps the LAST 500 events
- * *and* the newest ~8 MiB; a count-only cap retains multi-megabyte
- * payloads indefinitely (one message, 500 x 2 MB rows). */
-const RING_BYTES = 8 * 1024 * 1024;
 const CLIENT_ONLINE_TTL_MS = 15_000;
 const REGISTRY_CAP = 24;
-const EXEC_TIMEOUT_MS = 60_000;
-
-/** Approximate retained size of a wire event, including binary payloads. */
-const approxBytes = (event: Omit<WireEvent, "seq" | "clientId" | "runId">): number => {
-	if (typeof event?.name !== "string") {
-		return Infinity;
-	}
-	const seen = new WeakSet<object>();
-	let binaryBytes = 0;
-	try {
-		const json = JSON.stringify(event.payload, (_, value: unknown) => {
-			if (typeof value === "bigint") {
-				return value.toString();
-			}
-			if (typeof value !== "object" || value === null) {
-				return value;
-			}
-			if (seen.has(value)) {
-				return "[reference]";
-			}
-			seen.add(value);
-			if (ArrayBuffer.isView(value) || value instanceof ArrayBuffer) {
-				binaryBytes += value.byteLength;
-				return null;
-			}
-			if (value instanceof Map || value instanceof Set) {
-				return [...value];
-			}
-			return value;
-		});
-		return event.name.length + (json?.length ?? 0) + binaryBytes;
-	} catch {
-		// If we cannot measure the payload, it must not enter the ring.
-		return Infinity;
-	}
-};
 
 interface PendingExec {
 	settle: (result: import("../shared/protocol.ts").ExecResult) => void;
@@ -259,7 +224,7 @@ export class DevtoolsStore {
 		}
 		const stamped: WireEvent[] = [];
 		for (const event of events) {
-			const size = approxBytes(event);
+			const size = eventBytes(event);
 			if (!Number.isFinite(size)) {
 				continue;
 			}
@@ -269,7 +234,7 @@ export class DevtoolsStore {
 			this.eventSizes.set(row, size);
 			this.eventsBytes += size;
 		}
-		while (this.events.length > RING_LIMIT || this.eventsBytes > RING_BYTES) {
+		while (this.events.length > TIMELINE_LIMIT || this.eventsBytes > TIMELINE_BYTES) {
 			const dropped = this.events.shift();
 			if (dropped === undefined) {
 				break;
@@ -349,10 +314,7 @@ export class DevtoolsStore {
 		) {
 			return false;
 		}
-		pending.settle({
-			status: report.ok ? "ok" : "error",
-			payload: report.payload,
-		});
+		pending.settle({ status: report.ok ? "ok" : "error", payload: report.payload });
 		return true;
 	}
 }

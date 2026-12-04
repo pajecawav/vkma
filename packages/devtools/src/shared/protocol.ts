@@ -20,6 +20,7 @@ export type {
 } from "@vkma.dev/protocol";
 
 export { CLIENT_PALETTE, clientColorIndex, isLaunchParamKey } from "@vkma.dev/protocol";
+export { EXEC_TIMEOUT_MS, EXEC_RPC_TIMEOUT_MS } from "@vkma.dev/protocol";
 
 /**
  * What `vkma:state` answers: the ring and the registry, plus the store's

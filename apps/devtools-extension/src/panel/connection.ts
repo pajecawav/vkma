@@ -1,9 +1,10 @@
-import type {
-	ClientStatus,
-	ConnectionStatus,
-	DevtoolsState,
-	ExecResult,
-	WireEvent,
+import {
+	EXEC_RPC_TIMEOUT_MS,
+	type ClientStatus,
+	type ConnectionStatus,
+	type DevtoolsState,
+	type ExecResult,
+	type WireEvent,
 } from "@vkma.dev/protocol";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createClient, type WERPClient } from "werpc";
@@ -158,7 +159,7 @@ export function useVkmaAllTabs(): GlobalConnection {
 					clientName: "panel",
 					tabId,
 					scopeToTab: true,
-					timeoutMs: 30_000,
+					timeoutMs: EXEC_RPC_TIMEOUT_MS,
 				});
 				const feed: TabFeed = {
 					probe,
@@ -350,7 +351,7 @@ export function useVkmaExtension(tabId: number): ExtensionConnection {
 			clientName: "panel",
 			tabId,
 			scopeToTab: true,
-			timeoutMs: 70_000,
+			timeoutMs: EXEC_RPC_TIMEOUT_MS,
 		});
 		clientRef.current = client;
 

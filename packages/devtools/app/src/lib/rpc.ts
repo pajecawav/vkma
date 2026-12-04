@@ -1,6 +1,7 @@
 import { defineRpcFunction } from "devframe";
 import { connectDevframe } from "devframe/client";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { EXEC_RPC_TIMEOUT_MS } from "../../../src/shared/protocol.ts";
 import type {
 	ClientStatus,
 	DevtoolsSnapshot,
@@ -68,7 +69,7 @@ export function useVkma(embeddedClientId?: string): VkmaConnection {
 		void connectDevframe({
 			// Above the store's 60s exec timeout so a slow execute
 			// resolves with { status: "timeout" } instead of rejecting.
-			callTimeout: 70_000,
+			callTimeout: EXEC_RPC_TIMEOUT_MS,
 		}).then(client => {
 			if (disposed) {
 				client.close?.();

@@ -1,4 +1,5 @@
 import { createVKBridge } from "@vkma.dev/bridge";
+import { EXEC_TIMEOUT_MS } from "@vkma.dev/protocol";
 import type { TapEvent } from "@vkma.dev/protocol/schemas";
 import { BRIDGE_WAIT_MS, FLUSH_MS, HEARTBEAT_MS } from "../shared/config.ts";
 import {
@@ -62,7 +63,8 @@ async function main(): Promise<void> {
 		// The catalogue keys the public send; executes arrive as plain
 		// strings off the wire, so the structural cast mirrors the extension
 		// collector's `request.name as never`.
-		send: (name, params) => bridge.send(name as never, params as never),
+		send: (name, params) =>
+			bridge.send(name as never, params as never, { timeout: EXEC_TIMEOUT_MS }),
 	});
 
 	const queue: TapEvent[] = [];
