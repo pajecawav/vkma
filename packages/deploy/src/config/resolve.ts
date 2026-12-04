@@ -133,6 +133,11 @@ export async function resolveConfig(options: ResolveConfigOptions = {}): Promise
 			(merged["oauthClientId"] as number | undefined) ?? CONFIG_DEFAULTS.oauthClientId,
 		queueTimeoutSec:
 			(merged["queueTimeoutSec"] as number | undefined) ?? CONFIG_DEFAULTS.queueTimeoutSec,
+		requestTimeoutSec:
+			(merged["requestTimeoutSec"] as number | undefined) ??
+			CONFIG_DEFAULTS.requestTimeoutSec,
+		uploadTimeoutSec:
+			(merged["uploadTimeoutSec"] as number | undefined) ?? CONFIG_DEFAULTS.uploadTimeoutSec,
 	};
 
 	validateCrossFields(config);
@@ -220,15 +225,17 @@ export interface ReadinessHints {
  */
 export function assertDeployReadiness(config: ResolvedConfig, hints: ReadinessHints = {}): void {
 	const issues: ConfigIssue[] = [];
-	if (
-		!Number.isInteger(config.queueTimeoutSec) ||
-		config.queueTimeoutSec < 1 ||
-		config.queueTimeoutSec > MAX_QUEUE_TIMEOUT_SEC
-	) {
-		issues.push({
-			path: "queueTimeoutSec",
-			message: `expected an integer from 1 to ${MAX_QUEUE_TIMEOUT_SEC} seconds`,
-		});
+	for (const [field, seconds] of Object.entries({
+		queueTimeoutSec: config.queueTimeoutSec,
+		requestTimeoutSec: config.requestTimeoutSec ?? CONFIG_DEFAULTS.requestTimeoutSec,
+		uploadTimeoutSec: config.uploadTimeoutSec ?? CONFIG_DEFAULTS.uploadTimeoutSec,
+	})) {
+		if (!Number.isInteger(seconds) || seconds < 1 || seconds > MAX_QUEUE_TIMEOUT_SEC) {
+			issues.push({
+				path: field,
+				message: `expected an integer from 1 to ${MAX_QUEUE_TIMEOUT_SEC} seconds`,
+			});
+		}
 	}
 	const legacyHint = hints.legacy === true ? " (upstream: static_path)" : "";
 

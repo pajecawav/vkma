@@ -25,6 +25,8 @@ export const DEFAULT_OAUTH_HOST = "https://oauth.vk.ru/";
 
 /** Default cap on waiting for the hosting queue (seconds). Fixes upstream issue #119. */
 export const DEFAULT_QUEUE_TIMEOUT_SEC = 600;
+export const DEFAULT_REQUEST_TIMEOUT_SEC = 60;
+export const DEFAULT_UPLOAD_TIMEOUT_SEC = 600;
 /** Largest delay Node's timers can schedule without clamping it to 1 ms. */
 export const MAX_TIMER_DELAY_MS = 2_147_483_647;
 export const MAX_QUEUE_TIMEOUT_SEC = Math.floor(MAX_TIMER_DELAY_MS / 1000);

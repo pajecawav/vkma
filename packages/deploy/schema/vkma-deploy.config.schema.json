@@ -112,6 +112,20 @@
 			"default": 600,
 			"description": "Max seconds to wait for the hosting queue before failing.",
 			"type": "integer"
+		},
+		"requestTimeoutSec": {
+			"minimum": 1,
+			"maximum": 2147483,
+			"default": 60,
+			"description": "Max seconds for each deploy API phase before entering the hosting queue.",
+			"type": "integer"
+		},
+		"uploadTimeoutSec": {
+			"minimum": 1,
+			"maximum": 2147483,
+			"default": 600,
+			"description": "Max seconds for the bundle upload, including retries.",
+			"type": "integer"
 		}
 	}
 }

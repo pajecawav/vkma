@@ -36,7 +36,12 @@ import {
 	type DeployResult,
 	resolveToken,
 } from "../deploy/flow.ts";
-import type { QueueEvent } from "../deploy/queue.ts";
+import {
+	HostingQueueTimeoutError,
+	queueEnvironments,
+	waitForQueue,
+	type QueueEvent,
+} from "../deploy/queue.ts";
 import { DeployError, isDeployError } from "../errors.ts";
 import { paint } from "../logger/color.ts";
 import { CliLogger, formatBytes, type LoggerMode } from "../logger/index.ts";
@@ -99,6 +104,7 @@ function renderHelp(command?: Command): string {
 
 Usage:
   vkma-deploy [deploy] [flags]     Deploy the app (default command)
+  vkma-deploy wait <version>       Watch an existing deployment's hosting queue
   vkma-deploy init                 Create a TypeScript or JSON config
   vkma-deploy login                Authorize via browser, store the token
   vkma-deploy logout               Remove stored credentials
@@ -114,7 +120,8 @@ Config discovery (first found wins, walking up from cwd):
   vk-hosting-config.json                    legacy upstream format
 
 Env: VKMA_ACCESS_TOKEN, VKMA_APP_ID, VKMA_ENVIRONMENT, VKMA_TEST_GROUP,
-     VKMA_TIMEOUT (+ legacy MINI_APPS_*, CI_URLS aliases)
+     VKMA_TIMEOUT, VKMA_REQUEST_TIMEOUT, VKMA_UPLOAD_TIMEOUT
+     (+ legacy MINI_APPS_*, CI_URLS aliases)
 
 Exit codes: 0 ok · 1 config/user · 2 network/timeout · 3 VK API · 130 aborted
 Docs: https://github.com/vkma-dev/vkma (packages/deploy)`;
@@ -185,80 +192,62 @@ export async function main(argv: readonly string[], options: MainOptions = {}): 
 		redact: text => logger.redactString(text),
 	});
 
+	const context = {
+		...options,
+		env,
+		cwd,
+		stdin,
+		logger,
+		mode,
+		color,
+		status,
+	} satisfies RunContext;
 	try {
 		switch (parsed.command) {
 			case "login":
-				return await runLogin(parsed, {
-					...options,
-					env,
-					cwd,
-					stdin,
-					logger,
-					mode,
-					color,
-					status,
-				});
+				return await runLogin(parsed, context);
 			case "logout":
 				return await runLogout({ env, logger });
 			case "config":
-				return await runConfig(parsed, {
-					...options,
-					env,
-					cwd,
-					stdin,
-					logger,
-					mode,
-					color,
-					status,
-				});
+				return await runConfig(parsed, context);
 			case "init":
-				return await runInit(
-					parsed,
-					{
-						...options,
-						env,
-						cwd,
-						stdin,
-						logger,
-						mode,
-						color,
-						status,
-					},
-					// Chained login reuses the plain command end to end: same
-					// config resolution, same device flow, same exit codes.
-					() =>
-						runLogin(parsed, {
-							...options,
-							env,
-							cwd,
-							stdin,
-							logger,
-							mode,
-							color,
-							status,
-						}),
-				);
+				return await runInit(parsed, context, () => runLogin(parsed, context));
+			case "wait":
+				return await runWait(parsed, context);
 			default:
-				return await runDeploy(parsed, {
-					...options,
-					env,
-					cwd,
-					stdin,
-					logger,
-					mode,
-					color,
-					status,
-				});
+				return await runDeploy(parsed, context);
 		}
 	} catch (error) {
-		logger.fail(error, parsed.booleans.verbose);
+		const reported =
+			error instanceof HostingQueueTimeoutError ? withQueueRecovery(error, parsed) : error;
+		logger.fail(reported, parsed.booleans.verbose);
 		// A cancel (exit 130, incl. SIGINT) reads as an interrupt; any other
 		// failure leaves an error record behind before the exit.
-		status.failed(error);
+		status.failed(reported);
 		return isDeployError(error) ? error.exitCode : 1;
 	} finally {
 		logger.dispose();
 	}
+}
+
+function withQueueRecovery(error: HostingQueueTimeoutError, parsed: ParsedArgs): DeployError {
+	const { appId, version, environment } = error.deployment;
+	const trust = parsed.booleans.allowCustomHosts ? " --allow-custom-hosts" : "";
+	const command = `vkma-deploy wait ${version} --app-id ${appId} --env ${environment}${trust}`;
+	return new DeployError(
+		"network",
+		`${error.message}\nWatch the existing task with ${command} (same project and connection settings). If VK no longer sends its events, check the version in the VK dashboard before redeploying.`,
+		{
+			code: error.code,
+			details: {
+				...error.deployment,
+				timeoutMs: error.timeoutMs,
+				outcome: "unknown",
+				command,
+			},
+			cause: error,
+		},
+	);
 }
 
 export interface RunContext extends MainOptions {
@@ -286,6 +275,8 @@ function deployOverrides(parsed: ParsedArgs): DeployConfigInput {
 			parsed.values.env === undefined ? undefined : normalizeEnvironment(parsed.values.env),
 		testGroupName: parsed.values.testGroup,
 		queueTimeoutSec: parsed.values.timeout,
+		requestTimeoutSec: parsed.values.requestTimeout,
+		uploadTimeoutSec: parsed.values.uploadTimeout,
 		updateProd: parsed.booleans.updateProd,
 		updateDev: parsed.booleans.updateDev,
 	};
@@ -557,6 +548,85 @@ async function runDeploy(parsed: ParsedArgs, context: RunContext): Promise<numbe
 		status.done(dryRunStatusMsg(result));
 	}
 	return 0;
+}
+
+async function runWait(parsed: ParsedArgs, context: RunContext): Promise<number> {
+	const { logger, env, cwd, status } = context;
+	const version = parsed.taskVersion;
+	if (version === undefined) {
+		throw new DeployError("user", "wait requires a hosting task version", {
+			code: "E_NO_VERSION",
+		});
+	}
+	const { config, meta } = await resolveConfig({
+		cwd,
+		env,
+		configPath: parsed.values.config,
+		overrides: { appId: parsed.values.appId, queueTimeoutSec: parsed.values.timeout },
+	});
+	if (!Number.isSafeInteger(config.appId) || config.appId < 1) {
+		throw new DeployError("user", "Set an app ID using --app-id, VKMA_APP_ID, or the config.", {
+			code: "E_NO_APP_ID",
+		});
+	}
+	const environment =
+		parsed.values.env === undefined
+			? config.environment
+			: normalizeEnvironment(parsed.values.env);
+	assertTrustedHost(
+		config.apiHost,
+		CONFIG_DEFAULTS.apiHost,
+		"API host",
+		parsed.booleans.allowCustomHosts,
+	);
+	setupProxy(
+		{ flagProxy: parsed.values.proxy, configProxy: config.proxy, env },
+		logger,
+		context.setGlobalProxyFromEnv ?? nativeSetGlobalProxyFromEnv()?.bind(http),
+	);
+	const accessToken = await resolveToken(config, meta, env);
+	logger.addSecret(accessToken);
+	logger.setCiUrls(meta.ciUrls);
+	const description = `app ${config.appId}, version ${version} (${environment})`;
+	status.working(`Watching ${description}`);
+	logger.spinnerStart(`Watching ${description}…`);
+	try {
+		const result = await waitForQueue({
+			appId: config.appId,
+			version,
+			environments: queueEnvironments(environment),
+			timeoutMs: config.queueTimeoutSec * 1000,
+			signal: context.signal,
+			accessToken,
+			apiHost: config.apiHost,
+			apiVersion: config.apiVersion,
+			fetchImpl: context.fetchImpl,
+			sleep: context.sleep,
+			onEvent: event => renderDeployEvent(logger, { type: "http", event }),
+			onQueueEvent: event => {
+				renderQueueEvent(logger, event);
+				reportQueueStatus(status, event);
+			},
+		});
+		logger.spinnerStop();
+		logger.emit({
+			level: "info",
+			event: "wait:complete",
+			message: `Hosting queue finished for ${description}`,
+			data: { appId: config.appId, version, environment, ...result },
+		});
+		status.done(`Hosting queue finished for ${description}`);
+		return 0;
+	} catch (error) {
+		if (isDeployError(error) && error.code === 205) {
+			throw new DeployError(
+				"user",
+				`VK requires a confirmation code for ${description}. Check the pending approval in VK; wait did not submit a code or create a new task.`,
+				{ code: 205, details: { appId: config.appId, version, environment } },
+			);
+		}
+		throw error;
+	}
 }
 
 async function runLogin(parsed: ParsedArgs, context: RunContext): Promise<number> {

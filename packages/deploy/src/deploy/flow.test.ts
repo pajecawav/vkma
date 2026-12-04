@@ -404,6 +404,41 @@ describe("deploy()", () => {
 		}).catch((e: unknown) => e);
 		expect(error).toBeInstanceOf(DeployError);
 		expect((error as DeployError).code).toBe("E_QUEUE_TIMEOUT");
+		expect((error as DeployError).details).toMatchObject({
+			appId: 42,
+			version: 556,
+			environment: "both",
+			outcome: "unknown",
+		});
+	});
+
+	it.each([
+		["getGoHostingUploadServer", "upload-server", "E_DEPLOY_PHASE_TIMEOUT"],
+		["upload.vk/ticket", "upload", "E_DEPLOY_PHASE_TIMEOUT"],
+		["createGoHostingTask", "create-task", "E_MUTATION_OUTCOME_UNKNOWN"],
+	])("stops a stalled %s and identifies the phase", async (match, phase, code) => {
+		let attempts = 0;
+		await expect(
+			deploy(undefined, {
+				...baseOptions(),
+				overrides: { requestTimeoutSec: 1, uploadTimeoutSec: 1 },
+				fetchImpl: (url, init) => {
+					if (!url.includes(match)) {
+						return spy.fetchImpl(url, init);
+					}
+					attempts += 1;
+					return new Promise(() => {}); // Deliberately ignore the abort signal.
+				},
+			}),
+		).rejects.toMatchObject({
+			code,
+			details: {
+				phase,
+				timeoutMs: 1000,
+				outcome: phase === "create-task" ? "unknown" : "task-not-submitted",
+			},
+		});
+		expect(attempts).toBe(1);
 	});
 
 	it("reads the legacy vk-hosting-config.json as a drop-in", async () => {

@@ -7,9 +7,15 @@
  */
 
 import fs from "node:fs/promises";
-import { callApi, type FetchLike, type HttpOptions, type RequestEvent } from "../api/client.ts";
+import {
+	callApi,
+	deadlineSignal,
+	type FetchLike,
+	type HttpOptions,
+	type RequestEvent,
+} from "../api/client.ts";
 import { assertTrustedHost } from "../api/destination.ts";
-import { throwIfAborted } from "../api/retry.ts";
+import { awaitWithAbort, throwIfAborted } from "../api/retry.ts";
 import { uploadBundle } from "../api/upload.ts";
 import { resolveConfig, assertDeployReadiness } from "../config/resolve.ts";
 import {
@@ -25,7 +31,7 @@ import { DeployError } from "../errors.ts";
 import { endpointArchivePath, preflight } from "../preflight.ts";
 import { redactConfig } from "../redact.ts";
 import { archiveFiles, zipDirectory } from "../zip.ts";
-import { waitForQueue, type QueueEvent } from "./queue.ts";
+import { queueEnvironments, waitForQueue, type QueueEvent } from "./queue.ts";
 
 export type DeployInput = DeployConfigInput | string | undefined;
 
@@ -157,6 +163,49 @@ export async function resolveToken(
 		'No access token. Run "vkma-deploy login", set VKMA_ACCESS_TOKEN (legacy: MINI_APPS_ACCESS_TOKEN), or put accessToken in the config.',
 		{ code: "E_NO_TOKEN" },
 	);
+}
+
+const PHASE_LABELS = {
+	"upload-server": "requesting an upload server from VK",
+	upload: "uploading the bundle",
+	"create-task": "creating the hosting task in VK",
+} as const;
+
+async function runDeployPhase<T>(
+	phase: keyof typeof PHASE_LABELS,
+	timeoutSec: number,
+	config: ResolvedConfig,
+	userSignal: AbortSignal | undefined,
+	run: (signal: AbortSignal) => Promise<T>,
+): Promise<T> {
+	throwIfAborted(userSignal);
+	const deadline = Date.now() + timeoutSec * 1000;
+	const signal = deadlineSignal(userSignal, deadline);
+	try {
+		const result = await awaitWithAbort(run(signal), signal);
+		throwIfAborted(signal);
+		return result;
+	} catch (error) {
+		throwIfAborted(userSignal);
+		if (!signal.aborted) {
+			throw error;
+		}
+		const outcomeUnknown = phase === "create-task";
+		throw new DeployError(
+			"network",
+			`Timed out after ${timeoutSec}s while ${PHASE_LABELS[phase]}.${outcomeUnknown ? " VK may already have created a task. Check the deployment in VK before retrying." : ""}`,
+			{
+				code: outcomeUnknown ? "E_MUTATION_OUTCOME_UNKNOWN" : "E_DEPLOY_PHASE_TIMEOUT",
+				details: {
+					phase,
+					appId: config.appId,
+					environment: config.environment,
+					timeoutMs: timeoutSec * 1000,
+					outcome: outcomeUnknown ? "unknown" : "task-not-submitted",
+				},
+			},
+		);
+	}
 }
 
 /**
@@ -297,12 +346,20 @@ export async function deployResolved(
 	};
 
 	const taskParams = buildTaskParams(config, meta.sources);
-	const uploadServer = await callApi("apps.getGoHostingUploadServer", taskParams, {
+	const requestTimeoutSec = config.requestTimeoutSec ?? CONFIG_DEFAULTS.requestTimeoutSec;
+	const apiOptions = {
 		...httpOptions,
 		accessToken,
 		apiHost: config.apiHost,
 		apiVersion: config.apiVersion,
-	});
+	};
+	const uploadServer = await runDeployPhase(
+		"upload-server",
+		requestTimeoutSec,
+		config,
+		options.signal,
+		signal => callApi("apps.getGoHostingUploadServer", taskParams, { ...apiOptions, signal }),
+	);
 	const uploadUrl = uploadServer["upload_url"];
 	if (typeof uploadUrl !== "string" || uploadUrl === "") {
 		throw new DeployError("api", "VK did not return an upload_url", {
@@ -311,22 +368,38 @@ export async function deployResolved(
 	}
 
 	options.onEvent?.({ type: "upload:start", total: archive.length });
-	const uploadResponse = await uploadBundle(uploadUrl, archive, {
-		...httpOptions,
-		onProgress: (sent, total) => options.onEvent?.({ type: "upload:progress", sent, total }),
-	});
+	const uploadResponse = await runDeployPhase(
+		"upload",
+		config.uploadTimeoutSec ?? CONFIG_DEFAULTS.uploadTimeoutSec,
+		config,
+		options.signal,
+		signal =>
+			uploadBundle(uploadUrl, archive, {
+				...httpOptions,
+				signal,
+				onProgress: (sent, total) =>
+					options.onEvent?.({ type: "upload:progress", sent, total }),
+			}),
+	);
 	options.onEvent?.({ type: "upload:done" });
 
 	const uploadResponseB64 = Buffer.from(JSON.stringify(uploadResponse), "utf8").toString(
 		"base64",
 	);
-	const task = await callApi(
-		"apps.createGoHostingTask",
-		{ ...taskParams, upload_response: uploadResponseB64 },
-		{ ...httpOptions, accessToken, apiHost: config.apiHost, apiVersion: config.apiVersion },
+	const task = await runDeployPhase(
+		"create-task",
+		requestTimeoutSec,
+		config,
+		options.signal,
+		signal =>
+			callApi(
+				"apps.createGoHostingTask",
+				{ ...taskParams, upload_response: uploadResponseB64 },
+				{ ...apiOptions, signal },
+			),
 	);
 	const version = task["version"];
-	if (typeof version !== "number") {
+	if (typeof version !== "number" || !Number.isSafeInteger(version) || version < 1) {
 		throw new DeployError("api", "VK did not return a task version", {
 			code: "E_NO_VERSION",
 		});
@@ -334,17 +407,11 @@ export async function deployResolved(
 	options.onEvent?.({ type: "task:created", version });
 
 	const queue = await waitForQueue({
-		...httpOptions,
-		accessToken,
-		apiHost: config.apiHost,
-		apiVersion: config.apiVersion,
+		...apiOptions,
 		appId: config.appId,
 		version,
 		timeoutMs: config.queueTimeoutSec * 1000,
-		environments: {
-			dev: config.environment === "dev" || config.environment === "both",
-			production: config.environment === "production" || config.environment === "both",
-		},
+		environments: queueEnvironments(config.environment),
 		confirmCode: options.confirmCode,
 		onQueueEvent: options.onQueueEvent,
 	});

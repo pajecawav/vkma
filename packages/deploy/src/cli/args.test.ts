@@ -3,6 +3,13 @@ import { MAX_QUEUE_TIMEOUT_SEC } from "../constants.ts";
 import { parseArgv } from "./args.ts";
 
 describe("parseArgv", () => {
+	it("requires an existing hosting version for wait, even when flags come first", () => {
+		expect(parseArgv(["--app-id", "42", "wait", "19"]).taskVersion).toBe(19);
+		expect(parseArgv(["wait", "0"]).errors[0]).toContain("positive hosting task version");
+		expect(parseArgv(["wait"]).errors[0]).toContain("requires a hosting task version");
+		expect(parseArgv(["wait", "--help"]).errors).toEqual([]);
+	});
+
 	it("defaults to the deploy command", () => {
 		const parsed = parseArgv([]);
 		expect(parsed.command).toBe("deploy");

@@ -37,7 +37,7 @@ export type { StoredCredentials, LoadedCredentials } from "./credentials/store.t
 
 export { deploy, deployResolved } from "./deploy/flow.ts";
 export type { DeployInput, DeployOptions, DeployResult, DeployEvent } from "./deploy/flow.ts";
-export { waitForQueue } from "./deploy/queue.ts";
+export { waitForQueue, HostingQueueTimeoutError } from "./deploy/queue.ts";
 export type {
 	WaitForQueueOptions,
 	QueueResult,

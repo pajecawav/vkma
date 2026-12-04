@@ -1,7 +1,13 @@
-import { DEFAULT_QUEUE_TIMEOUT_SEC, MAX_QUEUE_TIMEOUT_SEC } from "../constants.ts";
+import {
+	DEFAULT_QUEUE_TIMEOUT_SEC,
+	DEFAULT_REQUEST_TIMEOUT_SEC,
+	DEFAULT_UPLOAD_TIMEOUT_SEC,
+	MAX_QUEUE_TIMEOUT_SEC,
+} from "../constants.ts";
 
 export const COMMANDS = [
 	"deploy",
+	"wait",
 	"init",
 	"login",
 	"logout",
@@ -18,8 +24,8 @@ export type InitFormat = (typeof INIT_FORMATS)[number];
 const deploy = ["deploy"] as const;
 const deployConfig = ["deploy", "config"] as const;
 const deployConfigInit = ["deploy", "config", "init"] as const;
-const project = ["deploy", "login", "config"] as const;
-const output = ["deploy", "init", "login", "logout", "config"] as const;
+const project = ["deploy", "wait", "login", "config"] as const;
+const output = ["deploy", "wait", "init", "login", "logout", "config"] as const;
 
 export interface Flag {
 	readonly name: string;
@@ -33,7 +39,7 @@ export const FLAGS: readonly Flag[] = [
 	{
 		name: "--env",
 		value: "<dev|production|both>",
-		commands: deployConfigInit,
+		commands: ["deploy", "wait", "config", "init"],
 		description: "Target environment",
 	},
 	{
@@ -45,8 +51,20 @@ export const FLAGS: readonly Flag[] = [
 	{
 		name: "--timeout",
 		value: "<sec>",
-		commands: deployConfig,
+		commands: ["deploy", "wait", "config"],
 		description: `Hosting queue deadline (default: ${DEFAULT_QUEUE_TIMEOUT_SEC}; max: ${MAX_QUEUE_TIMEOUT_SEC})`,
+	},
+	{
+		name: "--request-timeout",
+		value: "<sec>",
+		commands: deployConfig,
+		description: `Deadline for each pre-queue VK API phase (default: ${DEFAULT_REQUEST_TIMEOUT_SEC})`,
+	},
+	{
+		name: "--upload-timeout",
+		value: "<sec>",
+		commands: deployConfig,
+		description: `Deadline for bundle upload, including retries (default: ${DEFAULT_UPLOAD_TIMEOUT_SEC})`,
 	},
 	{
 		name: "--test-group",
@@ -62,14 +80,14 @@ export const FLAGS: readonly Flag[] = [
 	},
 	{
 		name: "--allow-custom-hosts",
-		commands: ["deploy", "login", "init"],
+		commands: ["deploy", "wait", "login", "init"],
 		description: "Trust non-default HTTPS API/OAuth origins",
 	},
 	{
 		name: "--app-id",
 		value: "<id>",
-		commands: ["init"],
-		description: "App ID (required without a TTY)",
+		commands: ["init", "wait"],
+		description: "App ID (overrides the configured ID for wait)",
 	},
 	{
 		name: "--static-path",
@@ -124,7 +142,7 @@ export const FLAGS: readonly Flag[] = [
 	{ name: "--no-color", commands: output, description: "Disable colors (also honors NO_COLOR)" },
 	{
 		name: "--status",
-		commands: ["deploy", "init", "login"],
+		commands: ["deploy", "wait", "init", "login"],
 		description: "Enable OSC 7501 terminal status reports",
 	},
 	{ name: "--help", alias: "-h", commands: COMMANDS, description: "Show help" },

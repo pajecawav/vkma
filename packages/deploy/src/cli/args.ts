@@ -21,13 +21,15 @@ export interface ParsedArgs {
 	readonly command: Command;
 	readonly explicitCommand?: Command;
 	readonly shell?: string;
+	readonly taskVersion?: number;
 	readonly values: {
 		readonly env?: string;
 		readonly config?: string;
 		readonly timeout?: number;
+		readonly requestTimeout?: number;
+		readonly uploadTimeout?: number;
 		readonly testGroup?: string;
 		readonly proxy?: string;
-		/** init only */
 		readonly appId?: number;
 		/** init only */
 		readonly staticPath?: string;
@@ -59,9 +61,12 @@ export function parseArgv(argv: readonly string[]): ParsedArgs {
 	const seen = new Set<Flag>();
 	let command: Command | undefined;
 	let shell: string | undefined;
+	let taskVersion: number | undefined;
 	let env: string | undefined;
 	let config: string | undefined;
 	let timeout: number | undefined;
+	let requestTimeout: number | undefined;
+	let uploadTimeout: number | undefined;
 	let testGroup: string | undefined;
 	let proxy: string | undefined;
 	let dryRun = false;
@@ -99,6 +104,13 @@ export function parseArgv(argv: readonly string[]): ParsedArgs {
 							i += 1;
 						}
 					}
+				}
+			} else if (command === "wait" && taskVersion === undefined) {
+				const value = Number(arg);
+				if (!Number.isSafeInteger(value) || value < 1 || String(value) !== arg) {
+					errors.push("wait expects a positive hosting task version");
+				} else {
+					taskVersion = value;
 				}
 			} else {
 				errors.push(`Unexpected positional argument "${arg}"`);
@@ -164,7 +176,7 @@ export function parseArgv(argv: readonly string[]): ParsedArgs {
 					// Round-trip like --timeout: "--app-id 1e3" must fail
 					// instead of quietly becoming app 1.
 					if (
-						!Number.isInteger(parsed) ||
+						!Number.isSafeInteger(parsed) ||
 						parsed < 1 ||
 						String(parsed) !== value.trim()
 					) {
@@ -193,7 +205,9 @@ export function parseArgv(argv: readonly string[]): ParsedArgs {
 					}
 					break;
 				}
-				case "--timeout": {
+				case "--timeout":
+				case "--request-timeout":
+				case "--upload-timeout": {
 					const parsed = Number.parseInt(value, 10);
 					// Round-trip: "--timeout 1e3" must fail instead of
 					// truncating to a 1-second deadline.
@@ -204,8 +218,12 @@ export function parseArgv(argv: readonly string[]): ParsedArgs {
 						String(parsed) !== value.trim()
 					) {
 						errors.push(
-							`--timeout expects an integer from 1 to ${MAX_QUEUE_TIMEOUT_SEC} seconds, got ${JSON.stringify(value)}`,
+							`${resolved} expects an integer from 1 to ${MAX_QUEUE_TIMEOUT_SEC} seconds, got ${JSON.stringify(value)}`,
 						);
+					} else if (resolved === "--request-timeout") {
+						requestTimeout = parsed;
+					} else if (resolved === "--upload-timeout") {
+						uploadTimeout = parsed;
 					} else {
 						timeout = parsed;
 					}
@@ -278,6 +296,15 @@ export function parseArgv(argv: readonly string[]): ParsedArgs {
 	}
 
 	const selected = command ?? "deploy";
+	if (
+		selected === "wait" &&
+		taskVersion === undefined &&
+		!help &&
+		!version &&
+		errors.length === 0
+	) {
+		errors.push("wait requires a hosting task version: vkma-deploy wait <version>");
+	}
 	for (const flag of seen) {
 		if (!flag.commands.includes(selected)) {
 			const hint =
@@ -290,7 +317,20 @@ export function parseArgv(argv: readonly string[]): ParsedArgs {
 		command: selected,
 		explicitCommand: command,
 		shell,
-		values: { env, config, timeout, testGroup, proxy, appId, staticPath, endpoints, format },
+		taskVersion,
+		values: {
+			env,
+			config,
+			timeout,
+			requestTimeout,
+			uploadTimeout,
+			testGroup,
+			proxy,
+			appId,
+			staticPath,
+			endpoints,
+			format,
+		},
 		booleans: {
 			allowCustomHosts,
 			dryRun,

@@ -213,7 +213,7 @@ describe("init", () => {
 	});
 
 	it("rejects init-only flags on other commands", async () => {
-		const code = await main(["deploy", "--app-id", "5"], {
+		const code = await main(["deploy", "--static-path", "./dist"], {
 			stdout,
 			stderr,
 			stdin,

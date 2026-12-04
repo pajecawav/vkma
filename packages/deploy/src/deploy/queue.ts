@@ -70,6 +70,30 @@ export interface QueueResult {
 	readonly confirmed: boolean;
 }
 
+export class HostingQueueTimeoutError extends DeployError {
+	public constructor(
+		public readonly deployment: {
+			appId: number;
+			version: number;
+			environment: "dev" | "production" | "both";
+		},
+		public readonly timeoutMs: number,
+	) {
+		super(
+			"network",
+			`Timed out after ${timeoutMs / 1000}s waiting for app ${deployment.appId}, version ${deployment.version}. Its deployment outcome is unknown.`,
+			{ code: "E_QUEUE_TIMEOUT", details: { ...deployment, timeoutMs, outcome: "unknown" } },
+		);
+	}
+}
+
+export function queueEnvironments(environment: "dev" | "production" | "both"): {
+	dev: boolean;
+	production: boolean;
+} {
+	return { dev: environment !== "production", production: environment !== "dev" };
+}
+
 function isRecord(value: unknown): value is Record<string, unknown> {
 	return value !== null && typeof value === "object" && !Array.isArray(value);
 }
@@ -77,11 +101,13 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 export async function waitForQueue(options: WaitForQueueOptions): Promise<QueueResult> {
 	assertTimeoutMs(options.timeoutMs);
 	let deadline = Date.now() + options.timeoutMs;
-	const queueTimeoutError = (): DeployError =>
-		new DeployError(
-			"network",
-			`Timed out waiting for the hosting queue after ${Math.round(options.timeoutMs / 1000)}s. Increase with --timeout <sec> or VKMA_TIMEOUT.`,
-			{ code: "E_QUEUE_TIMEOUT" },
+	const targets = options.environments ?? { dev: true, production: true };
+	const environment =
+		targets.dev === targets.production ? "both" : targets.dev ? "dev" : "production";
+	const queueTimeoutError = () =>
+		new HostingQueueTimeoutError(
+			{ appId: options.appId, version: options.version, environment },
+			options.timeoutMs,
 		);
 	async function withinDeadline<T>(request: (signal: AbortSignal) => Promise<T>): Promise<T> {
 		throwIfAborted(options.signal);
@@ -124,7 +150,6 @@ export async function waitForQueue(options: WaitForQueueOptions): Promise<QueueR
 	}
 
 	const pollDestination = httpsDestination(baseUrl, "Hosting queue URL", "api");
-	const targets = options.environments ?? { dev: true, production: true };
 	const handled = { production: !targets.production, dev: !targets.dev };
 	const result: {
 		urls: { production?: Record<string, string>; dev?: Record<string, string> };

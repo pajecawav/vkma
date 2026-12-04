@@ -110,6 +110,94 @@ function hasTitleLookup(spy: FetchSpy): boolean {
 }
 
 describe("main()", () => {
+	it("prints a recovery command on queue timeout and watches the same task without a build", async () => {
+		await makeProject();
+		await fs.writeFile(
+			path.join(root, "vkma-deploy.config.json"),
+			JSON.stringify({
+				appId: 42,
+				staticPath: "./build",
+				endpoints: { web: "index.html" },
+			}),
+		);
+		const requests = createFetchSpy(route(deployRoute()));
+		const options = {
+			stdout,
+			stderr,
+			stdin,
+			env: env({ VKMA_ACCESS_TOKEN: "sample-token" }),
+			cwd: root,
+		};
+		const code = await main(
+			["--json", "--env", "production", "--no-update-prod", "--timeout", "1"],
+			{
+				...options,
+				fetchImpl: (url, init) =>
+					url.includes("act=a_check")
+						? new Promise(() => {})
+						: requests.fetchImpl(url, init),
+			},
+		);
+		expect(code).toBe(2);
+		const command = "vkma-deploy wait 9 --app-id 42 --env production";
+		expect(out.map(line => JSON.parse(line))).toContainEqual(
+			expect.objectContaining({
+				event: "error",
+				data: expect.objectContaining({
+					code: "E_QUEUE_TIMEOUT",
+					details: expect.objectContaining({
+						command,
+						appId: 42,
+						version: 9,
+						outcome: "unknown",
+					}),
+				}),
+			}),
+		);
+		await fs.rm(path.join(root, "build", "index.html"));
+		out.length = 0;
+		requests.calls.length = 0;
+		expect(
+			await main([...command.split(" ").slice(1), "--json"], {
+				...options,
+				fetchImpl: requests.fetchImpl,
+			}),
+		).toBe(0);
+		expect(requests.calls.map(call => call.url)).toEqual([
+			expect.stringContaining("apps.subscribeToHostingQueue?app_id=42&version=9"),
+			expect.stringContaining("act=a_check"),
+		]);
+		expect(out.map(line => JSON.parse(line))).toContainEqual(
+			expect.objectContaining({
+				event: "wait:complete",
+				data: expect.objectContaining({ appId: 42, version: 9, environment: "production" }),
+			}),
+		);
+	});
+
+	it("wait reports a pending VK confirmation without submitting a code", async () => {
+		const requests = createFetchSpy(
+			route([
+				[
+					"act=a_check",
+					() => ({ body: { ts: 2, events: [{ data: { type: "success", code: 205 } }] } }),
+				],
+				...deployRoute(),
+			]),
+		);
+		const code = await main(["wait", "9", "--app-id", "42"], {
+			stdout,
+			stderr,
+			stdin: { isTTY: true },
+			env: env({ VKMA_ACCESS_TOKEN: "sample-token" }),
+			cwd: root,
+			fetchImpl: requests.fetchImpl,
+		});
+		expect(code).toBe(1);
+		expect(err.join("")).toContain("requires a confirmation code");
+		expect(requests.calls).toHaveLength(2);
+	});
+
 	it("prints help and exits 0", async () => {
 		const code = await main(["--help"], { stdout, stderr, stdin, env: env(), cwd: root });
 		expect(code).toBe(0);

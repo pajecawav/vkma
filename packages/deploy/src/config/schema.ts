@@ -13,6 +13,8 @@ import {
 	DEFAULT_API_HOST,
 	DEFAULT_OAUTH_HOST,
 	DEFAULT_QUEUE_TIMEOUT_SEC,
+	DEFAULT_REQUEST_TIMEOUT_SEC,
+	DEFAULT_UPLOAD_TIMEOUT_SEC,
 	MAX_QUEUE_TIMEOUT_SEC,
 	LEGACY_API_VERSION,
 	OAUTH_CLIENT_ID,
@@ -181,6 +183,23 @@ export const DeployConfigSchema = Type.Object(
 				description: "Max seconds to wait for the hosting queue before failing.",
 			}),
 		),
+		requestTimeoutSec: Type.Optional(
+			Type.Integer({
+				minimum: 1,
+				maximum: MAX_QUEUE_TIMEOUT_SEC,
+				default: DEFAULT_REQUEST_TIMEOUT_SEC,
+				description:
+					"Max seconds for each deploy API phase before entering the hosting queue.",
+			}),
+		),
+		uploadTimeoutSec: Type.Optional(
+			Type.Integer({
+				minimum: 1,
+				maximum: MAX_QUEUE_TIMEOUT_SEC,
+				default: DEFAULT_UPLOAD_TIMEOUT_SEC,
+				description: "Max seconds for the bundle upload, including retries.",
+			}),
+		),
 	},
 	{
 		// Strict: a misspelled field (e.g. static_path in a new-format file)
@@ -221,6 +240,8 @@ export interface ResolvedConfig {
 	readonly apiVersion: string;
 	readonly oauthClientId: number;
 	readonly queueTimeoutSec: number;
+	readonly requestTimeoutSec?: number;
+	readonly uploadTimeoutSec?: number;
 }
 
 /** Where each non-default value came from, reported by `vkma-deploy config`.
@@ -254,6 +275,8 @@ export const CONFIG_DEFAULTS = {
 	apiVersion: API_VERSION,
 	oauthClientId: OAUTH_CLIENT_ID,
 	queueTimeoutSec: DEFAULT_QUEUE_TIMEOUT_SEC,
+	requestTimeoutSec: DEFAULT_REQUEST_TIMEOUT_SEC,
+	uploadTimeoutSec: DEFAULT_UPLOAD_TIMEOUT_SEC,
 	environment: "both" as const,
 } as const;
 
