@@ -42,6 +42,8 @@ export interface ApprovalRequest {
 
 interface ConnState {
 	channel: HostChannel;
+	admissionTimer?: ReturnType<typeof setTimeout>;
+	challengeAnswered?: boolean;
 	claim?: ParsedHello;
 	requestId?: string;
 	/** Set by the first hello; frozen afterwards, one connection, one
@@ -59,6 +61,9 @@ interface ConnState {
 	 * it is set, every message type parks, hello included. */
 	admitted?: boolean;
 }
+
+const HELLO_TIMEOUT_MS = 15_000;
+const APPROVAL_TIMEOUT_MS = 120_000;
 
 export class InspectHost {
 	public readonly store = new DevtoolsStore();
@@ -92,6 +97,7 @@ export class InspectHost {
 	public dispose(): void {
 		clearInterval(this.fingerprintTimer);
 		for (const state of this.conns) {
+			clearTimeout(state.admissionTimer);
 			state.channel.close();
 		}
 		this.conns.clear();
@@ -168,7 +174,9 @@ export class InspectHost {
 			channel.close();
 			return;
 		}
-		this.conns.add({ channel, buffered: [], parkedBytes: 0 });
+		const state: ConnState = { channel, buffered: [], parkedBytes: 0 };
+		this.conns.add(state);
+		this.scheduleAdmissionExpiry(state, HELLO_TIMEOUT_MS);
 	}
 
 	public dropChannel(channel: HostChannel): void {
@@ -177,6 +185,7 @@ export class InspectHost {
 			return;
 		}
 		this.conns.delete(state);
+		clearTimeout(state.admissionTimer);
 		if (state.clientId !== undefined && this.byClient.get(state.clientId) === state) {
 			this.byClient.delete(state.clientId);
 		}
@@ -268,11 +277,15 @@ export class InspectHost {
 	// --- internals -------------------------------------------------------------------
 
 	private async answerChallenge(state: ConnState, message: ParsedChallenge): Promise<void> {
+		if (state.challengeAnswered) {
+			return;
+		}
 		const signer = this.signer;
 		const binding = state.channel.binding();
 		if (signer === undefined || binding === undefined) {
 			return; // key still loading, the inspector redials
 		}
+		state.challengeAnswered = true;
 		try {
 			const sig = await signer(challengeTranscript(binding, message.nonce));
 			state.channel.send({
@@ -318,7 +331,13 @@ export class InspectHost {
 		return JSON.stringify([hello.info.clientId, hello.resumeKey]);
 	}
 
+	private scheduleAdmissionExpiry(state: ConnState, timeout: number): void {
+		clearTimeout(state.admissionTimer);
+		state.admissionTimer = setTimeout(() => this.dropChannel(state.channel), timeout);
+	}
+
 	private admit(state: ConnState, hello: ParsedHello): boolean {
+		clearTimeout(state.admissionTimer);
 		const parked = state.buffered;
 		state.pending = undefined;
 		state.buffered = [];
@@ -367,6 +386,7 @@ export class InspectHost {
 						info,
 						receivedAt: Date.now(),
 					};
+					this.scheduleAdmissionExpiry(state, APPROVAL_TIMEOUT_MS);
 					this.publishApprovals();
 					return;
 				}

@@ -65,6 +65,32 @@ afterEach(() => {
 });
 
 describe("InspectHost", () => {
+	it("expires channels waiting for hello or approval without closing an admitted channel", () => {
+		vi.useFakeTimers();
+		const host = new InspectHost();
+		try {
+			const silent = new FakeChannel();
+			const pending = new FakeChannel();
+			const admitted = new FakeChannel();
+			for (const channel of [silent, pending, admitted]) {
+				host.addChannel(channel);
+			}
+			host.handleMessage(admitted, hello(info("admitted")));
+			host.approve(host.pendingApprovals()[0].requestId, false);
+			host.handleMessage(pending, hello(info("pending")));
+
+			vi.advanceTimersByTime(15_000);
+			expect(silent.closed).toBe(true);
+			expect(pending.closed).toBe(false);
+			vi.advanceTimersByTime(105_000);
+			expect(pending.closed).toBe(true);
+			expect(admitted.closed).toBe(false);
+			expect(host.pendingApprovals()).toEqual([]);
+		} finally {
+			host.dispose();
+		}
+	});
+
 	it("answers a challenge before admission — verification precedes credentials", async () => {
 		const host = new InspectHost();
 		host.setSigner(async nonce => `sig(${nonce})`);
