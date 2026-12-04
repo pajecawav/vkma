@@ -19,7 +19,7 @@ const usersGetResponse = [
 		id: 743101,
 		first_name: "Александр",
 		last_name: "Соколов",
-		screen_name: "alex.planner",
+		screen_name: "alex.lists",
 		sex: 2,
 		bdate: "14.05.1994",
 		city: { id: 1, title: "Москва" },

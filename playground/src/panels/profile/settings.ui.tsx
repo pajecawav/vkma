@@ -20,17 +20,20 @@ export default function ProfileSettingsPanel(): ReactElement {
 
 	useEffect(() => {
 		if (section === "privacy") {
-			document.getElementById("planner-privacy")?.scrollIntoView({ block: "start" });
+			document.getElementById("lists-privacy")?.scrollIntoView({ block: "start" });
 		}
 	}, [section]);
 
 	return (
 		<>
-			<PanelHeader before={<PanelHeaderBack onClick={() => navigator.back()} />}>
+			<PanelHeader
+				delimiter="none"
+				before={<PanelHeaderBack onClick={() => navigator.back()} />}
+			>
 				Настройки
 			</PanelHeader>
 			<SettingsControls />
-			<Group header={<Header size="s">Дополнительно</Header>}>
+			<Group separator="hide" header={<Header size="s">Дополнительно</Header>}>
 				<CellButton
 					before={<Icon28SlidersOutline />}
 					subtitle="Быстрое окно настроек поверх текущего экрана"
@@ -53,7 +56,8 @@ export default function ProfileSettingsPanel(): ReactElement {
 				)}
 			</Group>
 			<Group
-				id="planner-privacy"
+				separator="hide"
+				id="lists-privacy"
 				header={
 					<Header
 						size="s"
@@ -67,7 +71,7 @@ export default function ProfileSettingsPanel(): ReactElement {
 			>
 				<SimpleCell
 					multiline
-					subtitle="Встречи и приглашения живут внутри приложения. Настройки сохраняются и применяются сразу."
+					subtitle="Списки, дела и приглашения хранятся на этом устройстве. Настройки вида сохраняются отдельно через VK Storage."
 				>
 					Как хранятся данные
 				</SimpleCell>
@@ -76,11 +80,11 @@ export default function ProfileSettingsPanel(): ReactElement {
 					appearance="negative"
 					onClick={() => navigator.showPopout(resetPopout)}
 				>
-					Сбросить встречи и приглашения
+					Восстановить демо-данные
 				</CellButton>
 			</Group>
-			<Group style={{ paddingBottom: 72 }}>
-				<Footer>Сброс возвращает встречи и настройки в исходные значения.</Footer>
+			<Group separator="hide" style={{ paddingBottom: 72 }}>
+				<Footer>Сброс не меняет настройки вида и профиль VK.</Footer>
 			</Group>
 		</>
 	);

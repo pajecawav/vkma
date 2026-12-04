@@ -33,7 +33,7 @@ export default function ProfilePanel(): ReactElement {
 	if (loaderData === undefined) {
 		return (
 			<>
-				<PanelHeader>Профиль</PanelHeader>
+				<PanelHeader delimiter="none">Профиль</PanelHeader>
 				<PanelSpinner size="l" />
 			</>
 		);
@@ -44,9 +44,9 @@ export default function ProfilePanel(): ReactElement {
 
 	return (
 		<>
-			<PanelHeader>Профиль</PanelHeader>
+			<PanelHeader delimiter="none">Профиль</PanelHeader>
 			{user !== null ? (
-				<Group>
+				<Group separator="hide">
 					<Box
 						style={{
 							display: "flex",
@@ -64,13 +64,13 @@ export default function ProfilePanel(): ReactElement {
 					</Box>
 				</Group>
 			) : (
-				<Group>
+				<Group separator="hide">
 					<SimpleCell multiline subtitle={error ?? "Host не вернул данные пользователя"}>
 						Не удалось загрузить профиль VK
 					</SimpleCell>
 				</Group>
 			)}
-			<Group header={<Header size="s">Приложение</Header>}>
+			<Group separator="hide" header={<Header size="s">Приложение</Header>}>
 				<CellLink
 					before={<Icon28SettingsOutline />}
 					chevron="always"
@@ -80,7 +80,7 @@ export default function ProfilePanel(): ReactElement {
 				</CellLink>
 				<Cell
 					before={<Icon28SlidersOutline />}
-					subtitle="Уведомления, компактный список и фильтр по умолчанию"
+					subtitle="Компактный вид и фильтр по умолчанию"
 					onClick={() => void navigator.showGlobalModal(settingsModal)}
 				>
 					Быстрые настройки
@@ -89,7 +89,7 @@ export default function ProfilePanel(): ReactElement {
 					О приложении
 				</CellLink>
 			</Group>
-			<Group header={<Header size="s">VK</Header>}>
+			<Group separator="hide" header={<Header size="s">VK</Header>}>
 				<CellButton
 					before={<Icon28FavoriteOutline />}
 					onClick={() => void addAppToFavorites()}
@@ -97,7 +97,7 @@ export default function ProfilePanel(): ReactElement {
 					Добавить в избранное
 				</CellButton>
 			</Group>
-			<Group style={{ paddingBottom: 72 }}>
+			<Group separator="hide" style={{ paddingBottom: 72 }}>
 				<Footer>Ваш профиль приходит из VK, а настройки сохраняются в приложении.</Footer>
 			</Group>
 		</>

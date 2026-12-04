@@ -10,7 +10,7 @@ import {
 } from "@vkma.dev/router/preset";
 import { storyKeyOf } from "@vkma.dev/router/vkui";
 import {
-	Icon28CalendarOutline,
+	Icon28ListCheckOutline,
 	Icon28MailOutline,
 	Icon28UserCircleOutline,
 } from "@vkontakte/icons";
@@ -31,9 +31,9 @@ import {
 import type { ComponentType } from "react";
 import { DebugOverlay } from "./debug";
 import { invitationsPanel } from "./panels/invitations/invitations.panel";
-import { plansPanel } from "./panels/plans/plans.panel";
+import { listsPanel } from "./panels/lists/lists.panel";
 import { profilePanel } from "./panels/profile/profile.panel";
-import { dismissNotice, usePlannerState } from "./store";
+import { dismissNotice, useAppState } from "./store";
 
 const CellLink = createVkLink(Cell);
 const TabbarItemLink = createVkLink(TabbarItem);
@@ -43,12 +43,12 @@ interface TabConfig {
 	label: string;
 	// the typed hub handles: all tab roots are param-less, so the links
 	// demand no params; a bare `PanelPage` default would demand them
-	page: typeof plansPanel | typeof invitationsPanel | typeof profilePanel;
+	page: typeof listsPanel | typeof invitationsPanel | typeof profilePanel;
 	Icon: ComponentType;
 }
 
 const TABS: TabConfig[] = [
-	{ id: "plans", label: "Планы", page: plansPanel, Icon: Icon28CalendarOutline },
+	{ id: "lists", label: "Списки", page: listsPanel, Icon: Icon28ListCheckOutline },
 	{
 		id: "invitations",
 		label: "Приглашения",
@@ -62,7 +62,7 @@ export function AppShell({ app }: { app: AppHandle }) {
 	useInflate(app);
 	const activeStory = useActiveStory(app);
 	const { viewWidth } = useAdaptivityConditionalRender();
-	const { notice } = usePlannerState();
+	const { notice } = useAppState();
 
 	if (activeStory === null) {
 		return (
@@ -79,17 +79,17 @@ export function AppShell({ app }: { app: AppHandle }) {
 				{viewWidth.tabletPlus && (
 					<SplitCol
 						className={viewWidth.tabletPlus.className}
-						width="280px"
-						maxWidth="280px"
+						width="248px"
+						maxWidth="248px"
 						fixed
 					>
 						<Panel>
-							<PanelHeader>
+							<PanelHeader delimiter="none">
 								<PanelHeaderContent subtitle="VKMA Playground">
-									Планировщик
+									Списки
 								</PanelHeaderContent>
 							</PanelHeader>
-							<Group>
+							<Group separator="hide">
 								{TABS.map(({ id, label, page, Icon }) => (
 									<CellLink
 										key={id}
@@ -105,17 +105,20 @@ export function AppShell({ app }: { app: AppHandle }) {
 						</Panel>
 					</SplitCol>
 				)}
-				<SplitCol maxWidth="900px" stretchedOnMobile autoSpaced>
+				<SplitCol maxWidth="760px" stretchedOnMobile autoSpaced>
 					<Epic
 						activeStory={activeStory}
 						tabbar={
 							viewWidth.tabletMinus && (
-								<Tabbar className={viewWidth.tabletMinus.className}>
+								<Tabbar
+									className={`${viewWidth.tabletMinus.className ?? ""} playground-tabbar`}
+								>
 									{TABS.map(({ id, label, page, Icon }) => (
 										<TabbarItemLink
 											key={id}
 											label={label}
 											selected={activeStory === id}
+											className="playground-tabbar__link"
 											page={page}
 											replace
 										>

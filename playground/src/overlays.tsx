@@ -7,7 +7,7 @@ import {
 import { Alert, ModalPageHeader, PanelHeaderClose } from "@vkontakte/vkui";
 import type { ReactElement } from "react";
 import { SettingsControls } from "./panels/profile/settings-controls";
-import { resetPlanner } from "./store";
+import { resetLists } from "./store";
 
 const noop = (): void => undefined;
 
@@ -38,12 +38,12 @@ export function SettingsModal(): ReactElement {
 
 export const settingsModal = defineGlobalModal("settings", { component: SettingsModal });
 
-/** App-wide confirmation for restoring the planner fixtures. */
+/** App-wide confirmation for restoring the demo fixtures. */
 export function ResetPopout({ onClose }: { onClose: () => void }): ReactElement {
 	return (
 		<Alert
-			title="Сбросить данные планировщика?"
-			description="Встречи и приглашения вернутся к исходному списку. Настройки и профиль VK не изменятся."
+			title="Восстановить демо-данные?"
+			description="Ваши списки, дела и ответы на приглашения на этом устройстве будут заменены примерами."
 			actionsLayout="horizontal"
 			dismissLabel="Отмена"
 			actions={[
@@ -55,7 +55,7 @@ export function ResetPopout({ onClose }: { onClose: () => void }): ReactElement 
 					// the router popout is already unmounted by onClose.
 					autoCloseDisabled: true,
 					action: ({ close } = {}) => {
-						resetPlanner();
+						resetLists();
 						close?.();
 					},
 				},

@@ -2,7 +2,7 @@ import { createVkLink, useNavigator, usePanelSearch } from "@vkma.dev/router/pre
 import { Caption, Footer, Group, Header, PanelHeader, RichCell, SimpleCell } from "@vkontakte/vkui";
 import { useEffect, type ReactElement } from "react";
 import { personOf, type Invitation } from "../../data";
-import { showNotice, usePlannerState } from "../../store";
+import { showNotice, useAppState } from "../../store";
 import { InitialsAvatar } from "../../ui";
 import { invitationPanel, invitationsPanel } from "./invitations.panel";
 
@@ -40,8 +40,7 @@ function InvitationRow({ invitation }: { invitation: Invitation }): ReactElement
 			multiline
 			before={<InitialsAvatar name={sender.name} size={48} />}
 			overTitle={sender.name}
-			subtitle={`${invitation.day}, ${invitation.time}`}
-			extraSubtitle={invitation.place}
+			subtitle={invitation.note}
 			meta={
 				<Caption style={{ color: statusColor(invitation) }}>
 					{invitationStatus(invitation)}
@@ -58,7 +57,7 @@ function InvitationRow({ invitation }: { invitation: Invitation }): ReactElement
 
 export default function InvitationsPanel(): ReactElement {
 	const navigator = useNavigator();
-	const { invitations } = usePlannerState();
+	const { invitations } = useAppState();
 	const redirectedFrom = usePanelSearch(invitationsPanel)?.redirectedFrom;
 	const pending = invitations.filter(invitation => invitation.status === "pending");
 	const answered = invitations.filter(invitation => invitation.status !== "pending");
@@ -74,8 +73,9 @@ export default function InvitationsPanel(): ReactElement {
 
 	return (
 		<>
-			<PanelHeader>Приглашения</PanelHeader>
+			<PanelHeader delimiter="none">Приглашения</PanelHeader>
 			<Group
+				separator="hide"
 				header={
 					<Header size="s" indicator={pending.length}>
 						Ожидают ответа
@@ -93,14 +93,14 @@ export default function InvitationsPanel(): ReactElement {
 				)}
 			</Group>
 			{answered.length > 0 && (
-				<Group header={<Header size="s">История</Header>}>
+				<Group separator="hide" header={<Header size="s">История</Header>}>
 					{answered.map(invitation => (
 						<InvitationRow key={invitation.id} invitation={invitation} />
 					))}
 				</Group>
 			)}
-			<Group>
-				<Footer>Принятые приглашения добавляются в общий список встреч.</Footer>
+			<Group separator="hide">
+				<Footer>Принятые приглашения появятся во вкладке «Общие».</Footer>
 			</Group>
 		</>
 	);

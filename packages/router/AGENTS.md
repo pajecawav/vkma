@@ -4,7 +4,7 @@
 on top of TanStack Router, successor to `@vkontakte/vk-mini-apps-router`
 (**feature parity, not API parity**). The four layers are implemented and
 were validated end-to-end in the historical spike playground;
-`playground/` is now the permanent planner/manual-e2e target.
+`playground/` is now the permanent task-list/manual-e2e target.
 `DESIGN.md` is the source of truth for decisions, spike verdicts and
 implementation notes — read it before touching anything here.
 
@@ -26,11 +26,11 @@ implementation notes — read it before touching anything here.
   arbitrary components, `preload="intent"`), `overlays.ts` (typed overlay
   handles: brands, `defineGlobalModal`/`definePopout`, phantom props
   extraction, runtime handle maps).
-- `playground/` — the permanent planner and router showcase (a
+- `playground/` — the permanent task-list app and router showcase (a
   VKUI navigation-guide style app: Epic/Tabbar + desktop sidebar, three
   stories driven by the router, alongside bridge/devtools/api-schema/deploy
-  scenarios). It CONSUMES the package (`pnpm --filter @vkma.dev/router build`
-  before its dev server — it resolves `dist`). Unknown URLs and `notFound()`
+  scenarios). `pnpm playground` builds its workspace dependencies; the app
+  resolves their `dist` exports. Unknown URLs and `notFound()`
   throws render the VKUI NotFound — never a first-story fallback (an unmatched
   lazy panel would spin forever). The feature index in «О приложении» is the
   manual-e2e script: every row is a deep link to one scenario. New design

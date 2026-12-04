@@ -1,17 +1,13 @@
 import bridge from "@vkma.dev/bridge";
-import type { Meeting } from "./data";
 import { errorText, showNotice } from "./store";
 
-export function meetingLink(meeting: Meeting): string {
+export async function shareList(id: string): Promise<boolean> {
 	const url = new URL(window.location.href);
-	url.hash = `/meeting/${meeting.id}`;
-	return url.toString();
-}
-
-export async function shareMeeting(meeting: Meeting): Promise<boolean> {
+	url.search = "";
+	url.hash = `/list/${encodeURIComponent(id)}`;
 	try {
-		await bridge.send("VKWebAppShare", { link: meetingLink(meeting) });
-		showNotice("Ссылка на встречу отправлена");
+		await bridge.send("VKWebAppShare", { link: url.href });
+		showNotice("Ссылка на список отправлена");
 		return true;
 	} catch (error) {
 		showNotice(`Поделиться не удалось: ${errorText(error)}`);
@@ -30,24 +26,18 @@ export async function showInviteBox(): Promise<boolean> {
 	}
 }
 
-export async function showPlannerTour(): Promise<void> {
+export async function showListsTour(): Promise<void> {
 	try {
 		const result = await bridge.send("VKWebAppShowSlidesSheet", {
 			slides: [
 				{
-					title: "Соберите расписание",
-					subtitle: "Создавайте встречи и открывайте их по прямым ссылкам.",
+					title: "Соберите всё в списке",
+					subtitle: "Запишите дела и отмечайте выполненное.",
 					media: { type: "image", url: "https://vk.ru/images/camera_200.png" },
 				},
 				{
-					title: "Позовите участников",
-					subtitle: "Друзья, приглашения и шеринг работают через VK Bridge.",
-					media: { type: "image", url: "https://vk.ru/images/camera_200.png" },
-				},
-				{
-					title: "Настройте окружение",
-					subtitle:
-						"Отладочный режим помогает поймать ошибки и настроить поведение host.",
+					title: "Позовите друзей",
+					subtitle: "Поделитесь демо-списком или отправьте приглашение в VK.",
 					media: { type: "image", url: "https://vk.ru/images/camera_200.png" },
 				},
 			],
@@ -61,7 +51,7 @@ export async function showPlannerTour(): Promise<void> {
 export async function addAppToFavorites(): Promise<boolean> {
 	try {
 		await bridge.send("VKWebAppAddToFavorites", {});
-		showNotice("Планировщик добавлен в избранное VK");
+		showNotice("«Списки» добавлены в избранное VK");
 		return true;
 	} catch (error) {
 		showNotice(`В избранное не добавлено: ${errorText(error)}`);

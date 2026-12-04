@@ -1,124 +1,129 @@
-export interface Person {
-	id: string;
+import * as v from "valibot";
+
+interface Person {
 	name: string;
-	role: string;
 }
 
-export const PEOPLE: Record<string, Person> = {
-	anna: { id: "anna", name: "Аня Смирнова", role: "Продукт" },
-	boris: { id: "boris", name: "Борис Кузнецов", role: "Разработка" },
-	vera: { id: "vera", name: "Вера Лебедева", role: "Дизайн" },
-	gleb: { id: "gleb", name: "Глеб Морозов", role: "Исследования" },
-	dasha: { id: "dasha", name: "Даша Ким", role: "Разработка" },
+const PEOPLE: Record<string, Person> = {
+	me: { name: "Вы" },
+	anna: { name: "Аня Смирнова" },
+	boris: { name: "Борис Кузнецов" },
+	vera: { name: "Вера Лебедева" },
+	gleb: { name: "Глеб Морозов" },
 };
 
-export interface Meeting {
-	id: string;
-	title: string;
-	description: string;
-	day: string;
-	time: string;
-	place: string;
-	organizerId: string;
-	attendeeIds: string[];
+export function personOf(id: string): Person {
+	return PEOPLE[id] ?? { name: "Участник списка" };
 }
 
-export type MeetingInput = Pick<Meeting, "title" | "description" | "day" | "time" | "place">;
+const taskSchema = v.object({
+	id: v.string(),
+	title: v.string(),
+	note: v.string(),
+	done: v.boolean(),
+});
 
-export const INITIAL_MEETINGS: Meeting[] = [
+const listSchema = v.object({
+	id: v.string(),
+	title: v.string(),
+	description: v.string(),
+	ownerId: v.string(),
+	memberIds: v.array(v.string()),
+	tasks: v.array(taskSchema),
+});
+
+const invitationSchema = v.object({
+	id: v.string(),
+	title: v.string(),
+	fromId: v.string(),
+	note: v.string(),
+	status: v.picklist(["pending", "accepted", "declined"]),
+});
+
+export const localDataSchema = v.object({
+	lists: v.array(listSchema),
+	invitations: v.array(invitationSchema),
+});
+
+export type Task = v.InferOutput<typeof taskSchema>;
+export type TaskInput = Pick<Task, "title" | "note">;
+export type TaskList = v.InferOutput<typeof listSchema>;
+export type ListInput = Pick<TaskList, "title" | "description">;
+export type Invitation = v.InferOutput<typeof invitationSchema>;
+export type InvitationStatus = Invitation["status"];
+
+export const INITIAL_LISTS: TaskList[] = [
 	{
-		id: "navigation",
-		title: "Ревью мобильной навигации",
-		description:
-			"Пройдём холодные deep links, возврат по истории и жесты на iOS. Зафиксируем сценарии перед релизом.",
-		day: "Сегодня",
-		time: "15:00–15:45",
-		place: "Переговорная «Север»",
-		organizerId: "anna",
-		attendeeIds: ["anna", "boris", "vera", "dasha"],
+		id: "trip",
+		title: "Поездка в Карелию",
+		description: "Всё, что нужно успеть до пятницы. Выезжаем вечерним поездом.",
+		ownerId: "me",
+		memberIds: ["me", "anna", "boris"],
+		tasks: [
+			{
+				id: "tickets",
+				title: "Купить билеты на поезд",
+				note: "Поезд в 19:45 с Ладожского вокзала. Проверить, чтобы места были рядом.",
+				done: true,
+			},
+			{
+				id: "stay",
+				title: "Подтвердить бронь домика",
+				note: "Уточнить у хозяев, можно ли заехать после 22:00.",
+				done: false,
+			},
+			{ id: "packing", title: "Собрать аптечку", note: "", done: false },
+			{
+				id: "map",
+				title: "Скачать карту без интернета",
+				note: "Сохранить маршрут от вокзала до домика.",
+				done: false,
+			},
+		],
 	},
 	{
-		id: "release",
-		title: "Планирование релиза",
-		description:
-			"Соберём изменения bridge и devtools, проверим чеклист и назначим ответственных.",
-		day: "Завтра",
-		time: "11:30–12:15",
-		place: "Видеозвонок",
-		organizerId: "boris",
-		attendeeIds: ["boris", "dasha"],
+		id: "groceries",
+		title: "Продукты",
+		description: "На ужин и завтраки до конца недели.",
+		ownerId: "me",
+		memberIds: ["me"],
+		tasks: [
+			{ id: "tomatoes", title: "Помидоры", note: "Для пасты.", done: false },
+			{ id: "bread", title: "Хлеб", note: "", done: false },
+			{ id: "milk", title: "Овсяное молоко", note: "", done: true },
+		],
 	},
 	{
-		id: "coffee",
-		title: "Прогулка и кофе",
-		description: "Небольшая неформальная встреча после недели релизов. Можно приходить позже.",
-		day: "Суббота",
-		time: "12:00–13:00",
-		place: "Кофейня у парка",
-		organizerId: "vera",
-		attendeeIds: ["vera", "anna", "gleb"],
-	},
-	{
-		id: "retro",
-		title: "Ретро команды",
-		description: "Что оставляем, что чиним и какие эксперименты больше не повторяем.",
-		day: "Понедельник",
-		time: "16:00–17:00",
-		place: "Комната 4.2",
-		organizerId: "dasha",
-		attendeeIds: ["dasha", "boris", "anna", "vera", "gleb"],
+		id: "housewarming",
+		title: "Новоселье у Веры",
+		description: "Готовимся вместе к субботе.",
+		ownerId: "vera",
+		memberIds: ["vera", "me", "anna"],
+		tasks: [
+			{ id: "playlist", title: "Собрать плейлист", note: "", done: true },
+			{
+				id: "cake",
+				title: "Забрать торт",
+				note: "В пекарне на углу после 14:00.",
+				done: false,
+			},
+		],
 	},
 ];
 
-export type InvitationStatus = "pending" | "accepted" | "declined";
-
-export interface Invitation {
-	id: string;
-	title: string;
-	fromId: string;
-	day: string;
-	time: string;
-	place: string;
-	note: string;
-	status: InvitationStatus;
-}
-
 export const INITIAL_INVITATIONS: Invitation[] = [
 	{
-		id: "run",
-		title: "Субботняя пробежка",
+		id: "picnic",
+		title: "Пикник в парке",
 		fromId: "gleb",
-		day: "Суббота",
-		time: "10:30",
-		place: "Главный вход в парк",
-		note: "Спокойный темп, потом завтрак. Дай знать до вечера пятницы.",
-		status: "pending",
-	},
-	{
-		id: "lecture",
-		title: "Открытый лекторий по интерфейсам",
-		fromId: "vera",
-		day: "Вторник",
-		time: "18:00",
-		place: "Аудитория 3",
-		note: "Будет разбор навигации в мини-приложениях и время для вопросов.",
+		note: "Давай запишем, кто что принесёт. Я возьму плед и термос.",
 		status: "pending",
 	},
 	{
 		id: "expired",
-		title: "Прошедшая встреча",
-		fromId: "boris",
-		day: "Вчера",
-		time: "12:00",
-		place: "—",
-		note: "Это приглашение больше не принимает ответы.",
+		title: "Подарок для Бори",
+		fromId: "anna",
+		note: "Список уже закрыт для новых участников.",
 		status: "declined",
 	},
 ];
-
-export function personOf(id: string): Person {
-	if (id === "me") {
-		return { id, name: "Вы", role: "Организатор" };
-	}
-	return PEOPLE[id] ?? { id, name: "Неизвестный участник", role: "Гость" };
-}

@@ -1,21 +1,24 @@
 import bridge from "@vkma.dev/bridge";
 import { useSyncExternalStore } from "react";
+import * as v from "valibot";
 import {
 	INITIAL_INVITATIONS,
-	INITIAL_MEETINGS,
+	INITIAL_LISTS,
+	localDataSchema,
 	type Invitation,
 	type InvitationStatus,
-	type Meeting,
-	type MeetingInput,
+	type ListInput,
+	type Task,
+	type TaskInput,
+	type TaskList,
 } from "./data";
 
-export type MeetingFilter = "all" | "mine" | "weekend";
+export type ListFilter = "all" | "mine" | "shared";
 export type SettingsStatus = "loading" | "ready" | "error";
 
-export interface PlannerSettings {
-	notifications: boolean;
+export interface ListSettings {
 	compactList: boolean;
-	defaultFilter: MeetingFilter;
+	defaultFilter: ListFilter;
 }
 
 interface Notice {
@@ -23,33 +26,57 @@ interface Notice {
 	text: string;
 }
 
-interface PlannerState {
-	meetings: Meeting[];
+interface AppState {
+	lists: TaskList[];
 	invitations: Invitation[];
-	settings: PlannerSettings;
+	settings: ListSettings;
 	settingsStatus: SettingsStatus;
 	notice: Notice | null;
 }
 
-export const DEFAULT_SETTINGS: PlannerSettings = {
-	notifications: true,
+const DEFAULT_SETTINGS: ListSettings = {
 	compactList: false,
 	defaultFilter: "all",
 };
 
-const SETTINGS_KEY = "vkma-planner-settings";
+const SETTINGS_KEY = "vkma-list-settings";
+const LOCAL_KEY = "vkma:lists:v1";
 const listeners = new Set<() => void>();
 let noticeId = 0;
-let state: PlannerState = {
-	meetings: INITIAL_MEETINGS,
-	invitations: INITIAL_INVITATIONS,
+let state: AppState = {
+	...loadLocalData(),
 	settings: DEFAULT_SETTINGS,
 	settingsStatus: "loading",
 	notice: null,
 };
 
-function setState(patch: Partial<PlannerState>): void {
+function loadLocalData(): Pick<AppState, "lists" | "invitations"> {
+	try {
+		const raw = localStorage.getItem(LOCAL_KEY);
+		if (raw !== null) {
+			const result = v.safeParse(localDataSchema, JSON.parse(raw));
+			if (result.success) {
+				return result.output;
+			}
+		}
+	} catch {
+		// Storage can be unavailable in embedded browsers.
+	}
+	return { lists: INITIAL_LISTS, invitations: INITIAL_INVITATIONS };
+}
+
+function setState(patch: Partial<AppState>): void {
 	state = { ...state, ...patch };
+	if (patch.lists !== undefined || patch.invitations !== undefined) {
+		try {
+			localStorage.setItem(
+				LOCAL_KEY,
+				JSON.stringify({ lists: state.lists, invitations: state.invitations }),
+			);
+		} catch {
+			// Keep the app usable for the current session.
+		}
+	}
 	for (const listener of listeners) {
 		listener();
 	}
@@ -60,24 +87,16 @@ function subscribe(listener: () => void): () => void {
 	return () => listeners.delete(listener);
 }
 
-function getState(): PlannerState {
+function getState(): AppState {
 	return state;
 }
 
-export function usePlannerState(): PlannerState {
+export function useAppState(): AppState {
 	return useSyncExternalStore(subscribe, getState, getState);
 }
 
-export function findMeeting(id: string): Meeting | undefined {
-	return state.meetings.find(meeting => meeting.id === id);
-}
-
-export function meetingOf(id: string): Meeting {
-	const meeting = findMeeting(id);
-	if (meeting === undefined) {
-		throw new Error(`Unknown meeting "${id}" — the route guard should have caught it`);
-	}
-	return meeting;
+export function findList(id: string): TaskList | undefined {
+	return state.lists.find(list => list.id === id);
 }
 
 export function invitationOf(id: string): Invitation {
@@ -96,51 +115,71 @@ export function dismissNotice(): void {
 	setState({ notice: null });
 }
 
-export function addMeeting(input: MeetingInput): Meeting {
-	const meeting: Meeting = {
+export function addList(input: ListInput): TaskList {
+	const list: TaskList = {
 		...input,
-		id: `custom-${Date.now()}`,
-		organizerId: "me",
-		attendeeIds: ["me"],
+		id: crypto.randomUUID(),
+		ownerId: "me",
+		memberIds: ["me"],
+		tasks: [],
 	};
-	setState({ meetings: [...state.meetings, meeting] });
-	return meeting;
+	setState({ lists: [list, ...state.lists] });
+	return list;
 }
 
-export function updateMeeting(id: string, input: MeetingInput): void {
+export function updateList(id: string, input: Partial<ListInput>): void {
+	setState({ lists: state.lists.map(list => (list.id === id ? { ...list, ...input } : list)) });
+}
+
+export function removeList(id: string): void {
+	setState({ lists: state.lists.filter(list => list.id !== id) });
+}
+
+function changeTasks(listId: string, change: (tasks: Task[]) => Task[]): void {
 	setState({
-		meetings: state.meetings.map(meeting =>
-			meeting.id === id ? { ...meeting, ...input } : meeting,
+		lists: state.lists.map(list =>
+			list.id === listId ? { ...list, tasks: change(list.tasks) } : list,
 		),
 	});
 }
 
-export function removeMeeting(id: string): void {
-	setState({ meetings: state.meetings.filter(meeting => meeting.id !== id) });
+export function addTask(listId: string, input: TaskInput): void {
+	changeTasks(listId, tasks => [...tasks, { ...input, id: crypto.randomUUID(), done: false }]);
+}
+
+export function updateTask(
+	listId: string,
+	id: string,
+	patch: Partial<TaskInput & { done: boolean }>,
+): void {
+	changeTasks(listId, tasks =>
+		tasks.map(task => (task.id === id ? { ...task, ...patch } : task)),
+	);
 }
 
 export function answerInvitation(id: string, status: Exclude<InvitationStatus, "pending">): void {
 	const invitation = invitationOf(id);
+	if (invitation.status !== "pending") {
+		return;
+	}
 	setState({
 		invitations: state.invitations.map(candidate =>
 			candidate.id === id ? { ...candidate, status } : candidate,
 		),
-		meetings:
-			status === "accepted" && findMeeting(`invitation-${id}`) === undefined
+		lists:
+			status === "accepted"
 				? [
-						...state.meetings,
+						...state.lists,
 						{
 							id: `invitation-${id}`,
 							title: invitation.title,
 							description: invitation.note,
-							day: invitation.day,
-							time: invitation.time,
-							place: invitation.place,
-							organizerId: invitation.fromId,
-							attendeeIds: [invitation.fromId, "me"],
+							ownerId: invitation.fromId,
+							memberIds: [invitation.fromId, "me"],
+							tasks: [],
 						},
 					]
-				: state.meetings,
+				: state.lists,
 	});
 }
 
@@ -160,7 +199,7 @@ export async function loadSettings(): Promise<void> {
 	}
 }
 
-export async function saveSettings(settings: PlannerSettings): Promise<boolean> {
+export async function saveSettings(settings: ListSettings): Promise<boolean> {
 	setState({ settings });
 	try {
 		await bridge.send("VKWebAppStorageSet", {
@@ -176,13 +215,13 @@ export async function saveSettings(settings: PlannerSettings): Promise<boolean> 
 	}
 }
 
-export function resetPlanner(): void {
+export function resetLists(): void {
 	setState({
-		meetings: INITIAL_MEETINGS,
+		lists: INITIAL_LISTS,
 		invitations: INITIAL_INVITATIONS,
 		notice: null,
 	});
-	showNotice("Встречи и приглашения вернулись к исходным данным");
+	showNotice("Демо-списки и приглашения восстановлены");
 }
 
 export function errorText(error: unknown): string {
@@ -195,23 +234,19 @@ export function errorText(error: unknown): string {
 	return error instanceof Error ? error.message : "неизвестная ошибка host";
 }
 
-function parseSettings(value: unknown): PlannerSettings {
+function parseSettings(value: unknown): ListSettings {
 	if (typeof value !== "object" || value === null) {
 		return DEFAULT_SETTINGS;
 	}
 	const record = value as Record<string, unknown>;
 	const filter = record["defaultFilter"];
 	return {
-		notifications:
-			typeof record["notifications"] === "boolean"
-				? record["notifications"]
-				: DEFAULT_SETTINGS.notifications,
 		compactList:
 			typeof record["compactList"] === "boolean"
 				? record["compactList"]
 				: DEFAULT_SETTINGS.compactList,
 		defaultFilter:
-			filter === "all" || filter === "mine" || filter === "weekend"
+			filter === "all" || filter === "mine" || filter === "shared"
 				? filter
 				: DEFAULT_SETTINGS.defaultFilter,
 	};

@@ -7,7 +7,7 @@ migration guide ships instead of drop-in compatibility.
 **Status: v0.1 implemented.** The original end-to-end validation used the
 former `packages/router/playground` spike app, removed after the playgrounds
 were consolidated. The current permanent manual-e2e target is
-`playground/`, a planner that consumes the built package rather than
+`playground/`, a VKUI task-list app that consumes the built package rather than
 copies of it. See "Spikes" for the validation history and "Implementation
 notes" for the hard-won invariants; `AGENTS.md` distills them for agents.
 

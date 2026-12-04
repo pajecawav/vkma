@@ -3,16 +3,16 @@ import { createApp, createVkHistory, NotFound } from "@vkma.dev/router/preset";
 import { ScreenSpinner } from "@vkontakte/vkui";
 import { resetPopout, settingsModal } from "./overlays";
 import { invitationsView } from "./panels/invitations/invitations.panel";
-import { createMeetingModal } from "./panels/plans/create.ui";
-import { plansView } from "./panels/plans/plans.panel";
+import { createListModal } from "./panels/lists/create.ui";
+import { listsView } from "./panels/lists/lists.panel";
 import { profileView } from "./panels/profile/profile.panel";
 import { AppShell } from "./shell";
 
 export const app = createApp({
 	root: props => <AppShell {...props} />,
-	views: [plansView, invitationsView, profileView],
+	views: [listsView, invitationsView, profileView],
 	// definitions double as the typed handles their call sites import
-	modals: { settings: settingsModal, create: createMeetingModal },
+	modals: { settings: settingsModal, create: createListModal },
 	popouts: { reset: resetPopout },
 });
 

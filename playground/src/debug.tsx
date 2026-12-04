@@ -18,8 +18,9 @@ import {
 	type ReactNode,
 } from "react";
 import { useHostLab } from "./host";
+import { RouteReadout } from "./route-readout";
 
-const DEBUG_KEY = "vkma:planner:debug";
+const DEBUG_KEY = "vkma:lists:debug";
 let debugArmed = false;
 try {
 	debugArmed = window.localStorage.getItem(DEBUG_KEY) === "1";
@@ -70,15 +71,6 @@ export function DebugOverlay(): ReactElement | null {
 }
 
 function HostLabPanel(): ReactElement {
-	const pathname = useRouterState({ select: state => state.location.pathname });
-	const searchStr = useRouterState({ select: state => state.location.searchStr });
-	const index = useRouterState({
-		select: state =>
-			(state.location.state as { __TSR_index?: number } | undefined)?.__TSR_index,
-	});
-	const modalId = useRouterState({
-		select: state => (state.location.search as { modal?: string } | undefined)?.modal,
-	});
 	const { snapshot, actions } = useHostLab();
 	const [jumpTarget, setJumpTarget] = useState("/about");
 
@@ -91,10 +83,7 @@ function HostLabPanel(): ReactElement {
 					</Header>
 				}
 			>
-				<SimpleCell subtitle={`index ${index ?? "null"} · modal ${modalId ?? "—"}`}>
-					{pathname}
-					{searchStr}
-				</SimpleCell>
+				<RouteReadout />
 				<SimpleCell multiline subtitle={`stack: ${snapshot.hostStack.join(" | ")}`}>
 					SetLocation: {snapshot.lastLocation || "—"}
 				</SimpleCell>

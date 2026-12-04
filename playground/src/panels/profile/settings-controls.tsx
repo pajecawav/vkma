@@ -1,38 +1,23 @@
 import { Footer, FormItem, Group, Header, Select, SimpleCell, Switch } from "@vkontakte/vkui";
 import { useId, type ReactElement } from "react";
-import { saveSettings, usePlannerState, type PlannerSettings } from "../../store";
+import { saveSettings, useAppState, type ListSettings } from "../../store";
 
 /** Controlled settings shared by the full panel and the global route modal. */
 export function SettingsControls(): ReactElement {
 	const filterId = useId();
-	const { settings, settingsStatus } = usePlannerState();
+	const { settings, settingsStatus } = useAppState();
 	const disabled = settingsStatus === "loading";
 
-	const update = (patch: Partial<PlannerSettings>): void => {
+	const update = (patch: Partial<ListSettings>): void => {
 		void saveSettings({ ...settings, ...patch });
 	};
 
 	return (
 		<>
-			<Group header={<Header size="s">Планировщик</Header>}>
+			<Group separator="hide" header={<Header size="s">Списки</Header>}>
 				<SimpleCell
 					Component="label"
-					subtitle="Показывать уведомления о событиях планировщика"
-					multiline
-					after={
-						<Switch
-							checked={settings.notifications}
-							disabled={disabled}
-							aria-label="Уведомления"
-							onChange={event => update({ notifications: event.target.checked })}
-						/>
-					}
-				>
-					Уведомления
-				</SimpleCell>
-				<SimpleCell
-					Component="label"
-					subtitle="Уменьшить расстояние между строками в списке встреч"
+					subtitle="Показывать списки без описаний"
 					multiline
 					after={
 						<Switch
@@ -45,26 +30,26 @@ export function SettingsControls(): ReactElement {
 				>
 					Компактный список
 				</SimpleCell>
-				<FormItem top="Встречи по умолчанию" htmlFor={filterId}>
+				<FormItem top="Списки по умолчанию" htmlFor={filterId}>
 					<Select
 						id={filterId}
 						value={settings.defaultFilter}
 						disabled={disabled}
 						options={[
-							{ value: "all", label: "Все встречи" },
-							{ value: "mine", label: "Мои встречи" },
-							{ value: "weekend", label: "Встречи в выходные" },
+							{ value: "all", label: "Все списки" },
+							{ value: "mine", label: "Личные списки" },
+							{ value: "shared", label: "Общие списки" },
 						]}
 						onChange={event => {
 							const value = event.target.value;
-							if (value === "all" || value === "mine" || value === "weekend") {
+							if (value === "all" || value === "mine" || value === "shared") {
 								update({ defaultFilter: value });
 							}
 						}}
 					/>
 				</FormItem>
 			</Group>
-			<Group>
+			<Group separator="hide">
 				<Footer>
 					{settingsStatus === "loading" &&
 						"Загружаем сохранённые настройки из VK Storage."}

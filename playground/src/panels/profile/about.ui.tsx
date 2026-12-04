@@ -12,7 +12,7 @@ import {
 	Title,
 } from "@vkontakte/vkui";
 import type { ReactElement } from "react";
-import { showPlannerTour } from "../../bridge-actions";
+import { showListsTour } from "../../bridge-actions";
 import { settingsModal } from "../../overlays";
 
 interface ChecklistItem {
@@ -25,28 +25,34 @@ interface ChecklistItem {
 const PANEL_SCENARIOS: ChecklistItem[] = [
 	{
 		href: "#/",
-		title: "Список встреч",
-		description: "Корневой маршрут, фильтры и возврат на первую панель.",
+		title: "Мои списки",
+		description: "Корневой экран и фильтры «Личные» / «Общие».",
 	},
 	{
-		href: "#/meeting/navigation?tab=people",
-		title: "Встреча на вкладке участников",
-		description: "Параметр tab=people выбирает вкладку при открытии ссылки.",
+		href: "#/list/trip?tasks=done",
+		title: "Готовые дела в поездке",
+		description: "Параметр tasks=done выбирает вкладку при открытии ссылки.",
+	},
+	{
+		href: "#/list/trip/task/stay",
+		title: "Редактирование дела",
+		description:
+			"Измените заметку и нажмите «Назад», чтобы проверить защиту от потери черновика.",
 	},
 ];
 
 const OVERLAY_SCENARIOS: ChecklistItem[] = [
 	{
-		href: "#/meeting/navigation/attendees/share",
+		href: "#/list/trip/members/share",
 		title: "Вложенная модалка по прямой ссылке",
 		description:
-			"В новой вкладке нажимайте «Назад»: ссылка → участники → встреча → расписание.",
+			"В новой вкладке нажимайте «Назад»: ссылка → участники → список дел → мои списки.",
 		freshTab: true,
 	},
 	{
-		href: "#/meeting/navigation/edit",
-		title: "Редактирование встречи",
-		description: "Прямая ссылка открывает форму поверх встречи.",
+		href: "#/list/trip/add",
+		title: "Добавление дела",
+		description: "Прямая ссылка открывает форму поверх списка.",
 	},
 	{
 		href: "#/invitation/expired",
@@ -86,28 +92,34 @@ export default function AboutPanel(): ReactElement {
 
 	return (
 		<>
-			<PanelHeader before={<PanelHeaderBack onClick={() => navigator.back()} />}>
+			<PanelHeader
+				delimiter="none"
+				before={<PanelHeaderBack onClick={() => navigator.back()} />}
+			>
 				О приложении
 			</PanelHeader>
-			<Group>
+			<Group separator="hide">
 				<Box style={{ display: "grid", gap: 8, padding: 20 }}>
-					<Title level="2">Планировщик встреч</Title>
+					<Title level="2">Списки</Title>
 					<Text>
-						Расписание собирает команда, а настройки и приглашения живут в общем
-						приложении. Здесь VKUI, VK Bridge и маршруты из vkma показаны в реальной
-						форме.
+						Мини-приложение на VKUI и маршрутизаторе VKMA. Можно вести свои дела,
+						открывать общие списки и пробовать действия VK.
 					</Text>
 				</Box>
 			</Group>
-			<Group>
+			<Group separator="hide">
 				<CellButton
-					subtitle="Небольшой рассказ по экранам"
-					onClick={() => void showPlannerTour()}
+					subtitle="Короткое знакомство со списками"
+					onClick={() => void showListsTour()}
 				>
 					Посмотреть тур
 				</CellButton>
+				<Cell Component="a" href="#/about?debug=1" chevron="always">
+					Открыть отладку хоста
+				</Cell>
 			</Group>
 			<Group
+				separator="hide"
 				header={
 					<Header size="m" subtitle="Каждая строка открывает отдельный сценарий">
 						Ручной чеклист
@@ -116,7 +128,7 @@ export default function AboutPanel(): ReactElement {
 			>
 				<ScenarioLinks items={PANEL_SCENARIOS} />
 			</Group>
-			<Group header={<Header size="s">Оверлеи, guard и ошибки</Header>}>
+			<Group separator="hide" header={<Header size="s">Оверлеи, guard и ошибки</Header>}>
 				<ScenarioLinks items={OVERLAY_SCENARIOS} />
 				<Cell
 					Component="a"
@@ -135,7 +147,7 @@ export default function AboutPanel(): ReactElement {
 					Глобальные настройки
 				</Cell>
 			</Group>
-			<Group>
+			<Group separator="hide">
 				<Footer>
 					Для полной проверки также используйте системную кнопку назад и swipe-back на
 					устройстве.

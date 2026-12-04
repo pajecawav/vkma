@@ -6,22 +6,23 @@ import {
 } from "@vkma.dev/router/preset";
 import { Box, Button, ButtonGroup, Text } from "@vkontakte/vkui";
 import { useState, type ReactElement } from "react";
-import { shareMeeting } from "../../bridge-actions";
-import { RouteReadout } from "../../route-readout";
-import { meetingOf } from "../../store";
-import { meetingPanel } from "./plans.panel";
+import { shareList } from "../../bridge-actions";
+import { useAppState } from "../../store";
+import { listPanel } from "./lists.panel";
 
-export default function ShareMeetingCard(): ReactElement {
-	const { id } = usePanelParams(meetingPanel);
-	// the handle carries the props phantom declared in plans.panel.tsx
-	const { note } = useModalProps(meetingPanel.modals.share) ?? {};
+export default function ShareListCard(): ReactElement | null {
+	const { id } = usePanelParams(listPanel);
+	const { note } = useModalProps(listPanel.modals["members.share"]) ?? {};
 	const navigator = useNavigator();
 	const [sending, setSending] = useState(false);
-	const meeting = meetingOf(id);
+	const list = useAppState().lists.find(candidate => candidate.id === id);
+	if (list === undefined) {
+		return null;
+	}
 
 	const share = async (): Promise<void> => {
 		setSending(true);
-		const shared = await shareMeeting(meeting);
+		const shared = await shareList(id);
 		setSending(false);
 		if (shared) {
 			navigator.hideModal();
@@ -30,8 +31,8 @@ export default function ShareMeetingCard(): ReactElement {
 
 	return (
 		<ModalCardSurface
-			title="Поделиться встречей"
-			description={note ?? "Выберите получателя в VK или мессенджер"}
+			title="Поделиться списком"
+			description={note ?? "Изменения хранятся на вашем устройстве и не попадут в ссылку."}
 			actions={
 				<ButtonGroup stretched gap="s">
 					<Button size="l" stretched loading={sending} onClick={() => void share()}>
@@ -50,17 +51,8 @@ export default function ShareMeetingCard(): ReactElement {
 			}
 		>
 			<Box padding="m" style={{ textAlign: "center" }}>
-				<Text weight="2">{meeting.title}</Text>
-				<Text
-					style={{
-						marginTop: 8,
-						color: "var(--vkui--color_text_secondary)",
-					}}
-				>
-					{meeting.day} · {meeting.time} · {meeting.place}
-				</Text>
+				<Text weight="2">{list.title}</Text>
 			</Box>
-			<RouteReadout />
 		</ModalCardSurface>
 	);
 }

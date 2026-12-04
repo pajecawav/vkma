@@ -1,11 +1,5 @@
 import { createVkLink, useNavigator, usePanelParams } from "@vkma.dev/router/preset";
-import {
-	Icon28CalendarOutline,
-	Icon28CancelOutline,
-	Icon28CheckCircleOutline,
-	Icon28ClockOutline,
-	Icon28PlaceOutline,
-} from "@vkontakte/icons";
+import { Icon28CancelOutline, Icon28CheckCircleOutline } from "@vkontakte/icons";
 import {
 	Box,
 	Button,
@@ -21,24 +15,29 @@ import {
 } from "@vkontakte/vkui";
 import type { ReactElement } from "react";
 import { personOf, type InvitationStatus } from "../../data";
-import { answerInvitation, invitationOf, showNotice, usePlannerState } from "../../store";
+import { answerInvitation, showNotice, useAppState } from "../../store";
 import { InitialsAvatar } from "../../ui";
+import { listPanel } from "../lists/lists.panel";
 import { invitationPanel, invitationsPanel } from "./invitations.panel";
 
 const CellButtonLink = createVkLink(CellButton);
 
 function answerNotice(status: Exclude<InvitationStatus, "pending">): string {
 	return status === "accepted"
-		? "Приглашение принято. Встреча добавлена в ваше расписание."
+		? "Приглашение принято. Список появился во вкладке «Общие»."
 		: "Приглашение отклонено.";
 }
 
-export default function InvitationPanel(): ReactElement {
+export default function InvitationPanel(): ReactElement | null {
 	const navigator = useNavigator();
 	const { id } = usePanelParams(invitationPanel);
-	usePlannerState();
-	const invitation = invitationOf(id);
+	const { invitations, lists } = useAppState();
+	const invitation = invitations.find(candidate => candidate.id === id);
+	if (invitation === undefined) {
+		return null;
+	}
 	const sender = personOf(invitation.fromId);
+	const list = lists.find(candidate => candidate.id === `invitation-${id}`);
 
 	const answer = (status: Exclude<InvitationStatus, "pending">): void => {
 		if (invitation.status !== "pending") {
@@ -50,10 +49,13 @@ export default function InvitationPanel(): ReactElement {
 
 	return (
 		<>
-			<PanelHeader before={<PanelHeaderBack onClick={() => navigator.back()} />}>
+			<PanelHeader
+				delimiter="none"
+				before={<PanelHeaderBack onClick={() => navigator.back()} />}
+			>
 				Приглашение
 			</PanelHeader>
-			<Group>
+			<Group separator="hide">
 				<Box
 					style={{
 						display: "flex",
@@ -71,20 +73,13 @@ export default function InvitationPanel(): ReactElement {
 					</Box>
 				</Box>
 			</Group>
-			<Group header={<Header size="s">Детали</Header>}>
-				<SimpleCell before={<Icon28CalendarOutline />}>{invitation.day}</SimpleCell>
-				<SimpleCell before={<Icon28ClockOutline />}>{invitation.time}</SimpleCell>
-				<SimpleCell before={<Icon28PlaceOutline />} multiline>
-					{invitation.place}
-				</SimpleCell>
-			</Group>
-			<Group header={<Header size="s">Сообщение</Header>}>
+			<Group separator="hide" header={<Header size="s">Сообщение</Header>}>
 				<Box style={{ padding: "0 16px 16px" }}>
 					<Text>{invitation.note}</Text>
 				</Box>
 			</Group>
 			{invitation.status === "pending" ? (
-				<Group>
+				<Group separator="hide">
 					<Box style={{ padding: 16 }}>
 						<ButtonGroup mode="horizontal" gap="m" stretched>
 							<Button size="l" stretched onClick={() => answer("accepted")}>
@@ -102,7 +97,7 @@ export default function InvitationPanel(): ReactElement {
 					</Box>
 				</Group>
 			) : (
-				<Group header={<Header size="s">Ваш ответ</Header>}>
+				<Group separator="hide" header={<Header size="s">Ваш ответ</Header>}>
 					<SimpleCell
 						before={
 							invitation.status === "accepted" ? (
@@ -115,7 +110,7 @@ export default function InvitationPanel(): ReactElement {
 						}
 						subtitle={
 							invitation.status === "accepted"
-								? "Встреча уже есть в вашем расписании"
+								? "Вы приняли приглашение в общий список"
 								: "Ответ уже отправлен, изменить его нельзя"
 						}
 						multiline
@@ -124,9 +119,13 @@ export default function InvitationPanel(): ReactElement {
 							? "Приглашение принято"
 							: "Приглашение отклонено"}
 					</SimpleCell>
-					<CellButtonLink page={invitationsPanel}>
-						Вернуться к приглашениям
-					</CellButtonLink>
+					{list === undefined ? (
+						<CellButtonLink page={invitationsPanel}>К приглашениям</CellButtonLink>
+					) : (
+						<CellButtonLink page={listPanel} params={{ id: list.id }}>
+							Открыть список
+						</CellButtonLink>
+					)}
 				</Group>
 			)}
 		</>

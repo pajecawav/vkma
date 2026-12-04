@@ -1,8 +1,7 @@
 import bridge from "@vkma.dev/bridge";
-import { ModalPageSurface, useNavigator, usePanelParams } from "@vkma.dev/router/preset";
+import { ModalPageSurface, useNavigator } from "@vkma.dev/router/preset";
 import {
 	Button,
-	Footer,
 	Group,
 	ModalPageHeader,
 	PanelHeaderClose,
@@ -12,9 +11,8 @@ import {
 } from "@vkontakte/vkui";
 import { useState, type ReactElement } from "react";
 import { showInviteBox } from "../../bridge-actions";
-import { errorText, meetingOf } from "../../store";
+import { errorText } from "../../store";
 import { InitialsAvatar } from "../../ui";
-import { meetingPanel } from "./plans.panel";
 
 type Friend = Awaited<ReturnType<typeof bridge.send<"VKWebAppGetFriends">>>["users"][number];
 type FriendsState =
@@ -25,8 +23,6 @@ type FriendsState =
 
 export default function InviteModal(): ReactElement {
 	const navigator = useNavigator();
-	const { id } = usePanelParams(meetingPanel);
-	const meeting = meetingOf(id);
 	const [friendsState, setFriendsState] = useState<FriendsState>({ status: "idle" });
 	const [inviting, setInviting] = useState(false);
 
@@ -42,8 +38,11 @@ export default function InviteModal(): ReactElement {
 
 	const invite = async (): Promise<void> => {
 		setInviting(true);
-		await showInviteBox();
+		const sent = await showInviteBox();
 		setInviting(false);
+		if (sent) {
+			navigator.hideModal();
+		}
 	};
 
 	return (
@@ -57,8 +56,7 @@ export default function InviteModal(): ReactElement {
 				</ModalPageHeader>
 			}
 		>
-			<Group>
-				<Footer>{meeting.title} · список друзей из VK</Footer>
+			<Group separator="hide">
 				{friendsState.status === "idle" && (
 					<Placeholder
 						title="Кого позвать?"
@@ -66,7 +64,7 @@ export default function InviteModal(): ReactElement {
 							<Button onClick={() => void loadFriends()}>Загрузить друзей VK</Button>
 						}
 					>
-						Список друзей VK загрузится по вашему действию.
+						Можно выбрать друзей в VK и пригласить их в приложение.
 					</Placeholder>
 				)}
 				{friendsState.status === "loading" && <PanelSpinner />}
@@ -101,9 +99,9 @@ export default function InviteModal(): ReactElement {
 						</SimpleCell>
 					))}
 			</Group>
-			<Group>
+			<Group separator="hide">
 				<Button size="l" stretched loading={inviting} onClick={() => void invite()}>
-					Выбрать знакомых в VK
+					Пригласить в приложение
 				</Button>
 			</Group>
 		</ModalPageSurface>
