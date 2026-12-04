@@ -917,6 +917,9 @@ importers:
       '@vkma.dev/devtools':
         specifier: workspace:*
         version: link:../packages/devtools
+      '@vkma.dev/tunnel':
+        specifier: workspace:*
+        version: link:../packages/tunnel
       cross-env:
         specifier: 'catalog:'
         version: 10.1.0
