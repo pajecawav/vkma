@@ -118,22 +118,20 @@ function encodeText(text: string | undefined, limitEncoded: number): string | un
 	if (text === undefined || text === "") {
 		return undefined;
 	}
-	let clean = text.replace(CONTROL, " ");
+	// Each UTF-16 code unit needs at least one UTF-8 byte; the extra
+	// unit keeps a surrogate pair intact at the initial slice boundary.
+	const byteLimit = Math.floor(limitEncoded / 4) * 3;
+	const clean = text.slice(0, byteLimit + 1).replace(CONTROL, " ");
 	if (clean.trim() === "") {
 		return undefined;
 	}
-	let encoded = Buffer.from(clean, "utf8").toString("base64");
-	while (Buffer.byteLength(encoded, "utf8") > limitEncoded) {
-		// Code-unit stepping can split a surrogate pair, which the terminal
-		// then shows as U+FFFD — an eyesore at the cut, never a protocol
-		// violation, and only reachable after 2048 decoded chars of msg.
-		clean = clean.slice(0, -1);
-		if (clean === "") {
-			return undefined;
-		}
-		encoded = Buffer.from(clean, "utf8").toString("base64");
+	const bytes = Buffer.from(clean, "utf8");
+	let end = Math.min(bytes.length, byteLimit);
+	// A continuation byte at the cut means we would split its code point.
+	while (end < bytes.length && ((bytes[end] ?? 0) & 0xc0) === 0x80) {
+		end -= 1;
 	}
-	return encoded;
+	return bytes.subarray(0, end).toString("base64");
 }
 
 function isId(id: string): boolean {

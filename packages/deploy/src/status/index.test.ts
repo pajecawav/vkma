@@ -111,6 +111,18 @@ describe("statusSequence()", () => {
 		expect((titlePair?.length ?? 0) - 6).toBeLessThanOrEqual(STATUS_LIMITS.titleEncoded);
 	});
 
+	it("does not split a Unicode code point at the UTF-8 limit", () => {
+		const title = `${"x".repeat(189)}🙂${"x".repeat(10_000)}`;
+		const sequence = statusSequence({ state: "working", title });
+		const encoded =
+			sequence
+				.slice(prefix.length, -ESC_ST.length)
+				.split(":")
+				.find(pair => pair.startsWith("title="))
+				?.slice(6) ?? "";
+		expect(decode(encoded)).toBe("x".repeat(189));
+	});
+
 	it("never exceeds the whole-sequence cap even with every field maxed", () => {
 		const sequence = statusSequence({
 			state: "blocked",
