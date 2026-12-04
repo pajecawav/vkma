@@ -45,7 +45,8 @@ One line gives the mini app:
   or `bottom-right`, default `bottom-right`); a placement picked in the
   panel is remembered per origin and wins over the configured initial
   value. The Rsbuild adapter (`@vkma.dev/devtools/rsbuild`) accepts the
-  same option.
+  same option. Set the CSS custom property `--vkma-devtools-fab-bottom-inset`
+  on the app's `:root` to leave space for its bottom navigation.
 
 ## What you get
 

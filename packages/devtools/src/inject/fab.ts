@@ -45,7 +45,7 @@ const STYLES = `
 .button {
   position: fixed;
   right: 16px;
-  bottom: 16px;
+  bottom: calc(16px + var(--vkma-devtools-fab-bottom-inset, 0px));
   z-index: 2147483646;
   display: grid;
   place-items: center;
@@ -86,10 +86,10 @@ const STYLES = `
 .panel {
   position: fixed;
   right: 16px;
-  bottom: 68px;
+  bottom: calc(68px + var(--vkma-devtools-fab-bottom-inset, 0px));
   z-index: 2147483645;
   width: min(520px, calc(100vw - 32px));
-  height: min(720px, calc(100vh - 100px));
+  height: min(720px, calc(100vh - 100px - var(--vkma-devtools-fab-bottom-inset, 0px)));
   border: none;
   border-radius: 12px;
   overflow: hidden;
