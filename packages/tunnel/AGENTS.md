@@ -51,9 +51,8 @@ Write comments, commits and docs in English.
   itself: `attach` passes the SDK's `connected` through, and the provider
   adds none of its own — a synthesized one reported every restart twice.
 - `src/providers/event-stream.ts` is the merged event stream every provider
-  hands to the core. It keeps a bounded tail until something iterates it,
-  streams live afterwards, and ends when the tunnel stops. The CLI and the
-  plugin never iterate it, so the buffer stays bounded.
+  hands to the core. The iterator keeps a bounded tail, dropping the oldest
+  unread event when full. `onEvent` sees all events; the CLI and plugin use it.
 - `src/providers/probe.ts` has two HTTP probes because the providers read
   different signals. `probeHttp` reports whether anything at all answered
   (opentunnel's watchdog). `httpStatus` reports what answered, and

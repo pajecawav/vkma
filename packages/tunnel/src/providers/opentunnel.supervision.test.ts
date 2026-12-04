@@ -3,7 +3,7 @@ import path from "node:path";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { TunnelEvent } from "../core/types.ts";
 import { OpenTunnelClientError, fakeSdk } from "../test-utils.ts";
-import { PRE_STREAM_EVENT_TAIL } from "./event-stream.ts";
+import { EVENT_TAIL } from "./event-stream.ts";
 import { opentunnelProvider } from "./opentunnel.ts";
 
 // The provider talks to the SDK; the fake mirrors the promise wrapper's contract.
@@ -266,7 +266,29 @@ describe("opentunnel provider — `events`", () => {
 			await iterator.return?.();
 		}
 
-		expect(seen).toHaveLength(PRE_STREAM_EVENT_TAIL);
+		expect(seen).toHaveLength(EVENT_TAIL);
 		expect(seen.every(event => event.type === "connection-opened")).toBe(true);
+	});
+
+	it("bounds unread events for a slow iterator without dropping callbacks", async () => {
+		const onEvent = vi.fn<(event: TunnelEvent) => void>();
+		const connection = await connect(undefined, onEvent);
+		const iterator = connection.events[Symbol.asyncIterator]();
+		await iterator.next();
+		for (let conn = 0; conn < 1000; conn++) {
+			fakeSdk.emit({ type: "connection-opened", conn, route: "@", peer: "203.0.113.7" });
+		}
+		await connection.close();
+
+		const seen: TunnelEvent[] = [];
+		for await (const event of connection.events) {
+			seen.push(event);
+		}
+		expect(seen).toHaveLength(EVENT_TAIL);
+		expect(seen[0]).toMatchObject({ type: "connection-opened", conn: 1001 - EVENT_TAIL });
+		expect(seen.at(-1)).toMatchObject({ type: "stopped" });
+		expect(
+			onEvent.mock.calls.filter(([event]) => event.type === "connection-opened"),
+		).toHaveLength(1000);
 	});
 });

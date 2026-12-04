@@ -3,19 +3,17 @@
  * AsyncIterable fed by `push`, mirrored to the caller's `onEvent`, ending
  * once `end()` was called and the queue is drained.
  *
- * Until something iterates, only a bounded tail is kept: the CLI and the
- * plugin drive `onEvent` alone, and every visitor connection adds events,
- * so an unbounded queue would grow for as long as the process lives.
+ * The iterable retains a bounded tail even with a slow reader: every
+ * visitor connection adds events. `onEvent` still sees every event.
  */
 
 import type { TunnelEvent } from "../core/types.ts";
 
 /**
- * Events kept for a consumer that has not started iterating `events`
- * yet. The oldest are dropped first; once a consumer iterates, nothing
- * is dropped any more.
+ * Maximum number of unread events kept for the iterator.
+ * The oldest are dropped first.
  */
-export const PRE_STREAM_EVENT_TAIL = 256;
+export const EVENT_TAIL = 256;
 
 export interface EventStream {
 	/** Queues one event, mirrors it to `onEvent` and wakes the iterator. */
@@ -27,11 +25,11 @@ export interface EventStream {
 
 export function createEventStream(
 	onEvent: ((event: TunnelEvent) => void) | undefined,
-	tail = PRE_STREAM_EVENT_TAIL,
 ): EventStream {
-	const queue: TunnelEvent[] = [];
+	const queue: (TunnelEvent | undefined)[] = [];
+	let read = 0;
+	let pendingCount = 0;
 	let notify: (() => void) | undefined;
-	let streaming = false;
 	let finished = false;
 	const wake = (): void => {
 		const pending = notify;
@@ -40,33 +38,36 @@ export function createEventStream(
 	};
 
 	async function* merged(): AsyncGenerator<TunnelEvent> {
-		streaming = true;
-		try {
-			for (;;) {
-				while (queue.length > 0) {
-					yield queue.shift() as TunnelEvent;
-				}
-				if (finished) {
-					return;
-				}
-				await new Promise<void>(resolve => {
-					notify = resolve;
-				});
+		for (;;) {
+			while (pendingCount > 0) {
+				const event = queue[read] as TunnelEvent;
+				queue[read] = undefined;
+				read = (read + 1) % EVENT_TAIL;
+				pendingCount -= 1;
+				yield event;
 			}
-		} finally {
-			// Left early (`break`) or drained to the end: back to the bounded tail.
-			streaming = false;
+			if (finished) {
+				return;
+			}
+			await new Promise<void>(resolve => {
+				notify = resolve;
+			});
 		}
 	}
 
 	return {
 		push(event) {
-			queue.push(event);
-			if (!streaming && queue.length > tail) {
-				queue.shift();
+			if (finished) {
+				return;
 			}
-			onEvent?.(event);
+			queue[(read + pendingCount) % EVENT_TAIL] = event;
+			if (pendingCount === EVENT_TAIL) {
+				read = (read + 1) % EVENT_TAIL;
+			} else {
+				pendingCount += 1;
+			}
 			wake();
+			onEvent?.(event);
 		},
 		end() {
 			finished = true;

@@ -60,8 +60,9 @@ export interface TunnelHandle {
 	/** The URL for the requested route (what the CLI prints). */
 	readonly primaryUrl: string;
 	/**
-	 * Lifecycle and traffic events. A bounded tail is buffered until the
-	 * first iteration starts, then events stream live. The iterable ENDS
+	 * Lifecycle and traffic events. A bounded tail is buffered; if the
+	 * reader falls behind, the oldest unread events are dropped. Use
+	 * `onEvent` for every event. The iterable ENDS
 	 * once the tunnel has stopped: after `stopped` on a clean stop; on a
 	 * fatal error it just ends and `closed` carries the error.
 	 */
