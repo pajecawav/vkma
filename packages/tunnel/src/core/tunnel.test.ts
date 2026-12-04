@@ -488,6 +488,33 @@ describe("createTunnel with the cloudflared provider", () => {
 		}
 	});
 
+	it("does not replace the target or hostname of an existing profile on failed attach", async () => {
+		const profile = "existing-cloudflared";
+		await mergeRecordFile(cfDir, profile, {
+			provider: "cloudflared",
+			hostname: "old.example.com",
+			lastTarget: "localhost:5173",
+			pid: 123,
+		});
+		const file = profileFilePath(cfDir, profile);
+		const before = await fs.readFile(file, "utf8");
+		await expect(
+			createTunnel({
+				provider: "cloudflared",
+				port: 8080,
+				profile,
+				dataDir: cfDir,
+				env: sandboxEnv,
+				cloudflared: {
+					mode: "token",
+					hostname: "new.example.com",
+					binary: path.join(cfDir, "missing"),
+				},
+			}),
+		).rejects.toMatchObject({ code: "E_CLOUDFLARED_MISSING" });
+		expect(await fs.readFile(file, "utf8")).toBe(before);
+	});
+
 	it("what the provider stored before a failure stays", async () => {
 		// The SDK provisions and saves the identity, and then the attach fails.
 		fakeSdk.failConnect = true;

@@ -61,6 +61,19 @@ describe("record files", () => {
 		expect(stats.mode & 0o777).toBe(0o600);
 	});
 
+	it("preserves independently updated fields from concurrent writers", async () => {
+		await mergeRecordFile(dataDir, "concurrent", { hostname: "app.example.com" });
+		await Promise.all([
+			mergeRecordFile(dataDir, "concurrent", { pid: 123 }),
+			mergeRecordFile(dataDir, "concurrent", { lastRoute: "mobile" }),
+		]);
+		expect(await readProfileRecord(dataDir, "concurrent")).toMatchObject({
+			hostname: "app.example.com",
+			pid: 123,
+			lastRoute: "mobile",
+		});
+	});
+
 	it("reads undefined for unknown profiles", async () => {
 		expect(await readProfileRecord(dataDir, "missing")).toBeUndefined();
 	});

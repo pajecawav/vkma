@@ -28,6 +28,7 @@ import {
 	readProfileRecordFile,
 	removeRecordIfUntouched,
 	tunnelDataDir,
+	withProfileStart,
 } from "./identity.ts";
 import { assertValidProfile, defaultProfile } from "./profile.ts";
 import type {
@@ -48,8 +49,8 @@ const PROVIDERS = {
 	[cloudflaredProvider.id]: cloudflaredProvider,
 } satisfies Readonly<Record<TunnelProviderId, TunnelProvider>>;
 
-export function getTunnelProvider(id: string): TunnelProvider {
-	const provider: TunnelProvider | undefined = PROVIDERS[id as TunnelProviderId];
+export function getTunnelProvider(id: string): TunnelProvider<TunnelProviderId> {
+	const provider = Object.hasOwn(PROVIDERS, id) ? PROVIDERS[id as TunnelProviderId] : undefined;
 	if (provider === undefined) {
 		throw new TunnelError(
 			"config",
@@ -80,8 +81,6 @@ const UNHANDLED_HOST_HEADER = [
 export async function createTunnel(options: CreateTunnelOptions): Promise<TunnelHandle> {
 	const providerId = options.provider ?? DEFAULT_PROVIDER;
 	const provider = getTunnelProvider(providerId);
-	// The provider's own teardown bound, for a caller capping its wait on it.
-	const closeTimeoutMs = provider.closeTimeoutMs?.();
 
 	const port = options.port;
 	if (!Number.isInteger(port) || port < 1 || port > 65535) {
@@ -139,7 +138,21 @@ export async function createTunnel(options: CreateTunnelOptions): Promise<Tunnel
 
 	// A run with nothing stable to store (a one-time URL) writes no record.
 	const storesIdentity = provider.persistentIdentity?.(connectOptions) !== false;
+	const connect = (): Promise<TunnelHandle> =>
+		connectTunnel(options, connectOptions, provider, route, storesIdentity);
+	return storesIdentity ? withProfileStart(dataDir, profile, connect) : connect();
+}
 
+async function connectTunnel(
+	options: CreateTunnelOptions,
+	connectOptions: TunnelProviderConnectOptions,
+	provider: TunnelProvider<TunnelProviderId>,
+	route: string,
+	storesIdentity: boolean,
+): Promise<TunnelHandle> {
+	const { dataDir, profile, host, port } = connectOptions;
+	const providerId = provider.id;
+	const closeTimeoutMs = provider.closeTimeoutMs?.();
 	// -- profile ownership ---------------------------------------------------
 	//
 	// A profile record belongs to ONE provider: two providers writing the
@@ -185,32 +198,14 @@ export async function createTunnel(options: CreateTunnelOptions): Promise<Tunnel
 
 	// -- shared metadata -----------------------------------------------------
 	//
-	// For `list`/`status` — the REAL target, stamped even when the run never
-	// reaches a healthy connection. The forwarding proxy (if any) is an
-	// implementation detail and must not leak here.
-	//
-	// `pid`/`startedAt` are deliberately NOT part of this stamp: they name
-	// the bridge HOLDER and are written only once this process has
-	// attached (below). Stamping them here would overwrite the incumbent's
-	// pid with our own before our first attach attempt — and the
-	// route-conflict hint, printed exactly while we are still fighting for
-	// the route, would always find itself.
+	// Reserve a new profile before the provider saves its identity. Leave an
+	// existing record alone until attach: it may still describe a live bridge.
 	const pid = options.pid ?? process.pid;
-	// A provider that knows its hostname up front gets it into the record
-	// now: the record is what `list`/`status` read, and unlike opentunnel
-	// this provider stores no identity of its own that would carry it.
 	const knownHostname = provider.knownHostname?.(connectOptions);
-	// The stamp itself is kept: a connect that fails takes it back (below).
 	const stamp: Record<string, unknown> = {
 		provider: providerId,
-		...(knownHostname === undefined ? {} : { hostname: knownHostname }),
-		lastTarget: `${host}:${String(port)}`,
-		lastRoute: route,
 		updatedAt: new Date().toISOString(),
 	};
-	if (storesIdentity) {
-		await mergeRecordFile(dataDir, profile, stamp);
-	}
 
 	// -- the Host header the target sees -------------------------------------
 	//
@@ -249,6 +244,9 @@ export async function createTunnel(options: CreateTunnelOptions): Promise<Tunnel
 
 	let connection: TunnelProviderConnection;
 	try {
+		if (storesIdentity && owner === undefined) {
+			await mergeRecordFile(dataDir, profile, stamp);
+		}
 		connection = await provider.connect({
 			...connectOptions,
 			host: forwardHost,
@@ -278,6 +276,10 @@ export async function createTunnel(options: CreateTunnelOptions): Promise<Tunnel
 			// First attach done: THIS process now holds the route.
 			const attachedAt = new Date().toISOString();
 			await mergeRecordFile(dataDir, profile, {
+				provider: providerId,
+				...(knownHostname === undefined ? {} : { hostname: knownHostname }),
+				lastTarget: `${host}:${String(port)}`,
+				lastRoute: route,
 				pid,
 				startedAt: attachedAt,
 				updatedAt: attachedAt,
