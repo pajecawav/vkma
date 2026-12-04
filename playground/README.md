@@ -24,10 +24,15 @@ The app uses the direct `@vkma.dev/bridge` import. Standalone browsers get a
 realistic fake host; a real signed VK iframe launch is detected automatically.
 Force a mode with `?vkma_host=fake|real` or `VITE_VKMA_HOST=fake|real`.
 
+Start with «Маршрут по встрече» on the schedule. The walkthrough opens a typed
+search link, then guides you through a parent modal, a nested modal, and back.
+The readout shows the visible address, the logical route when masked, and the
+physical history index. «Все сценарии» opens the manual checklist, including
+a cold link into the nested modal in a new tab.
+
 Open `#/?debug=1` to arm the host lab. It controls appearance, insets,
 adaptivity, viewport, latency, success/error/denial outcomes, storage and
-host-initiated navigation. `?debug=0` disarms it. The About panel contains the
-router deep-link checklist.
+host-initiated navigation. `?debug=0` disarms it.
 
 Meetings intentionally live in React state and reset on reload. Settings and
 the default filter use `VKWebAppStorage`; the fake host persists them locally.
