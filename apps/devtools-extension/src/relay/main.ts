@@ -10,6 +10,7 @@
  */
 import { RELAY_CHANNEL } from "@vkma.dev/protocol";
 import type { TapEvent } from "@vkma.dev/protocol/schemas";
+import { isRelaySource } from "../shared/relay-source.ts";
 
 interface BridgeHandle {
 	tap: {
@@ -17,14 +18,6 @@ interface BridgeHandle {
 		drain: () => TapEvent[];
 	};
 	send: (name: string, params?: Record<string, unknown>) => Promise<unknown>;
-}
-
-interface RelaySendRequest {
-	channel: typeof RELAY_CHANNEL;
-	kind: "send";
-	execId: number;
-	name: string;
-	params?: Record<string, unknown>;
 }
 
 const post = (message: unknown) => {
@@ -85,21 +78,34 @@ void (async () => {
 	// Execute requests come from the isolated-world collector; the send
 	// rides the app's OWN bridge instance, so real transports and real pairing.
 	window.addEventListener("message", (event: MessageEvent) => {
-		const message = event.data as RelaySendRequest | undefined;
+		if (!isRelaySource(event)) {
+			return;
+		}
+		const message = event.data as Record<string, unknown> | null;
 		if (
 			message === null ||
 			typeof message !== "object" ||
-			message.channel !== RELAY_CHANNEL ||
-			message.kind !== "send"
+			message["channel"] !== RELAY_CHANNEL ||
+			message["kind"] !== "send" ||
+			typeof message["execId"] !== "number" ||
+			!Number.isSafeInteger(message["execId"]) ||
+			typeof message["name"] !== "string"
 		) {
 			return;
 		}
-		handle.send(message.name, message.params).then(
+		const { execId, name, params } = message;
+		if (
+			params !== undefined &&
+			(typeof params !== "object" || params === null || Array.isArray(params))
+		) {
+			return;
+		}
+		handle.send(name, params as Record<string, unknown> | undefined).then(
 			payload =>
 				post({
 					channel: RELAY_CHANNEL,
 					kind: "send-result",
-					execId: message.execId,
+					execId,
 					ok: true,
 					payload,
 				}),
@@ -107,7 +113,7 @@ void (async () => {
 				post({
 					channel: RELAY_CHANNEL,
 					kind: "send-result",
-					execId: message.execId,
+					execId,
 					ok: false,
 					payload:
 						error instanceof Error

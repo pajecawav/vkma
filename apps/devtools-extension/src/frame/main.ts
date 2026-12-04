@@ -30,6 +30,7 @@ import {
 	relaySendResultSchema,
 } from "@vkma.dev/protocol/schemas";
 import { createClient, type WERPClient } from "werpc";
+import { isRelaySource } from "../shared/relay-source.ts";
 import { SniffUplink, childEnvelopeListener } from "./sniff.ts";
 
 const FLUSH_MS = 250;
@@ -137,6 +138,9 @@ async function main(): Promise<void> {
 	let queue: TapEvent[] = [];
 
 	window.addEventListener("message", event => {
+		if (!isRelaySource(event)) {
+			return;
+		}
 		const data: unknown = event.data;
 		if (typeof data !== "object" || data === null) {
 			return;
