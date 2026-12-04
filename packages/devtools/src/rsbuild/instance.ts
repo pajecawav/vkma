@@ -8,8 +8,11 @@ type Settings = { allowedOrigins: false | readonly string[]; mcp: McpSetting };
 interface CachedInstance {
 	settings: Settings;
 	instance: Promise<DevframeInstance>;
+	users: number;
+	retireTimer?: ReturnType<typeof setTimeout>;
 }
 
+const RESTART_GRACE_MS = 15_000;
 const global = globalThis as typeof globalThis & {
 	__vkmaRsbuildInstances__?: Map<string, CachedInstance>;
 };
@@ -40,9 +43,9 @@ export function getDevframeInstance(
 
 	const start = async () => {
 		if (previous) {
+			clearTimeout(previous.retireTimer);
 			const old = await previous.instance;
-			void old.context.then(stopStatusUpdates, () => {});
-			await old.close();
+			await closeInstance(old);
 		}
 		const instance = initDevframe(vkmaDevframe, {
 			base,
@@ -53,8 +56,7 @@ export function getDevframeInstance(
 		try {
 			await instance.ready;
 		} catch (error) {
-			void instance.context.then(stopStatusUpdates, () => {});
-			await instance.close();
+			await closeInstance(instance);
 			throw error;
 		}
 		return instance;
@@ -65,6 +67,44 @@ export function getDevframeInstance(
 		}
 		throw error;
 	});
-	instances.set(key, { settings, instance });
+	instances.set(key, { settings, instance, users: 0 });
 	return instance;
+}
+
+async function closeInstance(instance: DevframeInstance): Promise<void> {
+	void instance.context.then(stopStatusUpdates, () => {});
+	await instance.close();
+}
+
+export async function acquireDevframeInstance(root: string, base: string, options: Settings) {
+	const instance = getDevframeInstance(root, base, options);
+	const key = JSON.stringify([root, base]);
+	const entry = instances.get(key);
+	if (entry === undefined) {
+		throw new Error("Missing Rsbuild devtools instance");
+	}
+	clearTimeout(entry.retireTimer);
+	entry.users++;
+	let released = false;
+	return {
+		instance: await instance,
+		release: () => {
+			if (released) {
+				return;
+			}
+			released = true;
+			if (--entry.users !== 0 || instances.get(key) !== entry) {
+				return;
+			}
+			// A quick restart reuses the side-car and history. A final stop
+			// in a long-lived Node process releases the socket and store.
+			entry.retireTimer = setTimeout(() => {
+				instances.delete(key);
+				void instance.then(closeInstance).catch(error => {
+					console.warn("[vkma] could not close the Rsbuild devtools instance:", error);
+				});
+			}, RESTART_GRACE_MS);
+			entry.retireTimer.unref?.();
+		},
+	};
 }

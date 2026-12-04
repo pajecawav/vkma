@@ -1,5 +1,5 @@
 import { expect, test, vi } from "vitest";
-import { getDevframeInstance } from "./instance.ts";
+import { acquireDevframeInstance, getDevframeInstance } from "./instance.ts";
 
 const { init } = vi.hoisted(() => ({
 	init: vi.fn((_definition: unknown, _options: unknown) => ({
@@ -49,4 +49,27 @@ test("projects that share a mount path keep separate instances", async () => {
 	const second = await getDevframeInstance("/test/second", "/__vkma/", settings);
 	expect(second).not.toBe(first);
 	expect(first.close).not.toHaveBeenCalled();
+});
+
+test("a quick restart keeps history, while the last close retires the side-car", async () => {
+	vi.useFakeTimers();
+	try {
+		const root = "/test/restart";
+		const base = "/__vkma/";
+		const settings = { allowedOrigins: false, mcp: false } as const;
+		const first = await acquireDevframeInstance(root, base, settings);
+		first.release();
+		await vi.advanceTimersByTimeAsync(1_000);
+		const restarted = await acquireDevframeInstance(root, base, settings);
+		expect(restarted.instance).toBe(first.instance);
+		await vi.advanceTimersByTimeAsync(20_000);
+		expect(first.instance.close).not.toHaveBeenCalled();
+
+		restarted.release();
+		await vi.advanceTimersByTimeAsync(20_000);
+		expect(first.instance.close).toHaveBeenCalledOnce();
+		expect(await getDevframeInstance(root, base, settings)).not.toBe(first.instance);
+	} finally {
+		vi.useRealTimers();
+	}
 });

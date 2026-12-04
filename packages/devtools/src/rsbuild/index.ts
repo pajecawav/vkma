@@ -4,7 +4,7 @@ import type { McpSetting } from "devframe/types";
 import { vkmaDevframe } from "../node/definition.ts";
 import { injectSnippet } from "../shared/inject-snippet.ts";
 import { TAP_IMPORTERS } from "../shared/tap-importers.ts";
-import { getDevframeInstance } from "./instance.ts";
+import { acquireDevframeInstance } from "./instance.ts";
 
 export interface VkmaRsbuildOptions {
 	/** Mount base for the panel and the RPC bridge. Default `/__vkma/`. */
@@ -17,12 +17,11 @@ export interface VkmaRsbuildOptions {
 	 */
 	alias?: boolean;
 	/**
-	 * Expose the MCP tools (`vkma:mcp-state`, `vkma:mcp-execute`) at
+	 * Expose MCP tools for listing clients, querying events and executing Bridge calls at
 	 * `<base>__mcp` (Streamable-HTTP) for coding agents and MCP Inspector.
-	 * Off by default. The route's only built-in protection is the Origin
-	 * check, so turn it on deliberately: pass `true`, or a full
-	 * `McpRouteOptions` (bearer `authorization` token, extra `origins`) to
-	 * harden a tunnel/LAN setup. Default `false`.
+	 * Off by default. `true` requires an allowed Origin and a loopback peer.
+	 * Use an explicit `McpRouteOptions` with `authorization` and `allowedOrigins`
+	 * for a tunnel or LAN.
 	 */
 	mcp?: McpSetting;
 	/**
@@ -57,6 +56,11 @@ export function vkmaDevtoolsRsbuild(options: VkmaRsbuildOptions = {}): RsbuildPl
 		name: "vkma-devtools",
 		setup(api) {
 			const dev = api.context.action === "dev";
+			let releaseDevframe: (() => void) | undefined;
+			api.onCloseDevServer(() => {
+				releaseDevframe?.();
+				releaseDevframe = undefined;
+			});
 
 			api.modifyBundlerChain((chain, { isDev }) => {
 				if (!isDev || options.alias === false) {
@@ -108,10 +112,15 @@ export function vkmaDevtoolsRsbuild(options: VkmaRsbuildOptions = {}): RsbuildPl
 						if (ctx.action !== "dev") {
 							return;
 						}
-						const instance = await getDevframeInstance(api.context.rootPath, base, {
-							allowedOrigins: options.allowedOrigins ?? false,
-							mcp: options.mcp ?? false,
-						});
+						const { instance, release } = await acquireDevframeInstance(
+							api.context.rootPath,
+							base,
+							{
+								allowedOrigins: options.allowedOrigins ?? false,
+								mcp: options.mcp ?? false,
+							},
+						);
+						releaseDevframe = release;
 						// `/__vkma` (no trailing slash) would resolve the panel's
 						// relative asset URLs against the parent directory,
 						// causing a white screen. Redirect to the slashed base, query included.
