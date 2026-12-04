@@ -220,6 +220,21 @@ function Sections({ connection }: { connection: InspectConnection }) {
 					onDeleteClient={clientId => {
 						void connection.deleteClients([clientId]).catch(() => {});
 					}}
+					renderClientActions={clientId =>
+						connection.clients.some(
+							client => client.clientId === clientId && client.canRevokeAccess,
+						) ? (
+							<div className="px-3 py-2">
+								<Button
+									variant="outline"
+									size="sm"
+									onClick={() => connection.revokeClient(clientId)}
+								>
+									Revoke access
+								</Button>
+							</div>
+						) : null
+					}
 				/>
 			</div>
 		</div>

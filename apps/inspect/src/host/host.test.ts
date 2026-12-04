@@ -65,6 +65,52 @@ afterEach(() => {
 });
 
 describe("InspectHost", () => {
+	it("revokes a client's saved approval and active channel without removing history or other grants", () => {
+		const host = new InspectHost();
+		const revoked = new FakeChannel();
+		const other = new FakeChannel();
+		host.addChannel(revoked);
+		host.addChannel(other);
+		host.handleMessage(revoked, hello(info("revoked")));
+		host.approve(host.pendingApprovals()[0].requestId, true);
+		host.handleMessage(other, hello(info("other")));
+		host.approve(host.pendingApprovals()[0].requestId, true);
+		host.handleMessage(revoked, events("revoked", [tapSend(1)]));
+		host.revokeClient("revoked");
+
+		expect(revoked.closed).toBe(true);
+		expect(other.closed).toBe(false);
+		expect(host.snapshot().events).toMatchObject([{ clientId: "revoked" }]);
+		expect(
+			host.snapshot().clients.find(client => client.clientId === "revoked")?.canRevokeAccess,
+		).toBe(false);
+		host.dispose();
+
+		const reloaded = new InspectHost();
+		const revokedAgain = new FakeChannel();
+		const otherAgain = new FakeChannel();
+		reloaded.addChannel(revokedAgain);
+		reloaded.addChannel(otherAgain);
+		reloaded.handleMessage(revokedAgain, hello(info("revoked")));
+		reloaded.handleMessage(otherAgain, hello(info("other")));
+		expect(reloaded.pendingApprovals().map(request => request.clientId)).toEqual(["revoked"]);
+		expect(reloaded.snapshot().clients.map(client => client.clientId)).toEqual(["other"]);
+		reloaded.dispose();
+	});
+
+	it("can revoke an offline client's remembered approval from its retained card", () => {
+		const host = new InspectHost();
+		const channel = new FakeChannel();
+		host.addChannel(channel);
+		host.handleMessage(channel, hello(info("offline")));
+		host.approve(host.pendingApprovals()[0].requestId, true);
+		host.dropChannel(channel);
+		expect(host.snapshot().clients[0].canRevokeAccess).toBe(true);
+		host.revokeClient("offline");
+		expect(host.snapshot().clients[0].canRevokeAccess).toBe(false);
+		host.dispose();
+	});
+
 	it("expires channels waiting for hello or approval without closing an admitted channel", () => {
 		vi.useFakeTimers();
 		const host = new InspectHost();

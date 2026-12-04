@@ -40,6 +40,10 @@ export interface ApprovalRequest {
 	receivedAt: number;
 }
 
+export interface InspectClientStatus extends ClientStatus {
+	canRevokeAccess: boolean;
+}
+
 interface ConnState {
 	channel: HostChannel;
 	admissionTimer?: ReturnType<typeof setTimeout>;
@@ -68,7 +72,7 @@ const APPROVAL_TIMEOUT_MS = 120_000;
 export class InspectHost {
 	public readonly store = new DevtoolsStore();
 	public readonly timelineHub = new BatchedHub<WireEvent>(100);
-	public readonly clientsHub = new Hub<ClientStatus[]>();
+	public readonly clientsHub = new Hub<InspectClientStatus[]>();
 	public readonly sessionResetHub = new Hub<{ clientId: string }>();
 	public readonly approvalsHub = new Hub<ApprovalRequest[]>();
 
@@ -151,6 +155,16 @@ export class InspectHost {
 		}
 	}
 
+	public revokeClient(clientId: string): void {
+		const state = this.byClient.get(clientId);
+		this.gate.revokeClient(clientId, state?.claim && this.principal(state.claim));
+		if (state !== undefined) {
+			this.dropChannel(state.channel);
+		} else {
+			this.broadcastClients();
+		}
+	}
+
 	/** Rotate: trust is re-anchored to a fresh capability. Remembered
 	 * approvals from the old id's world must not survive it. */
 	public clearApprovals(): void {
@@ -188,6 +202,7 @@ export class InspectHost {
 		clearTimeout(state.admissionTimer);
 		if (state.clientId !== undefined && this.byClient.get(state.clientId) === state) {
 			this.byClient.delete(state.clientId);
+			this.broadcastClients();
 		}
 		if (state.pending !== undefined) {
 			this.publishApprovals();
@@ -228,11 +243,11 @@ export class InspectHost {
 
 	// --- panel surface ---------------------------------------------------------------
 
-	public snapshot(): DevtoolsState {
+	public snapshot(): Omit<DevtoolsState, "clients"> & { clients: InspectClientStatus[] } {
 		return {
 			runId: this.store.runId,
 			events: this.store.snapshotEvents(),
-			clients: this.store.listClients(),
+			clients: this.listClients(),
 		};
 	}
 
@@ -465,7 +480,17 @@ export class InspectHost {
 	}
 
 	private broadcastClients(): void {
-		this.clientsHub.publish(this.store.listClients());
+		this.clientsHub.publish(this.listClients());
+	}
+
+	private listClients(): InspectClientStatus[] {
+		const approved = this.gate.approvedClientIds();
+		return this.store.listClients().map(client =>
+			Object.assign(client, {
+				canRevokeAccess:
+					approved.has(client.clientId) || this.byClient.has(client.clientId),
+			}),
+		);
 	}
 
 	private publishApprovals(): void {

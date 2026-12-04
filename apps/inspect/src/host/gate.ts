@@ -37,6 +37,22 @@ function readApproved(): string[] {
 	}
 }
 
+function approvedClientId(principal: string): string | undefined {
+	try {
+		const parsed: unknown = JSON.parse(principal);
+		if (
+			Array.isArray(parsed) &&
+			typeof parsed[0] === "string" &&
+			typeof parsed[1] === "string"
+		) {
+			return parsed[0];
+		}
+	} catch {
+		return undefined;
+	}
+	return undefined;
+}
+
 export class Gate {
 	/** In-memory denials for this panel load. */
 	private readonly denied = new Set<string>();
@@ -52,6 +68,31 @@ export class Gate {
 
 	public isApproved(clientId: string): boolean {
 		return readApproved().includes(clientId);
+	}
+
+	public approvedClientIds(): Set<string> {
+		const ids = new Set<string>();
+		for (const principal of readApproved()) {
+			const id = approvedClientId(principal);
+			if (id !== undefined) {
+				ids.add(id);
+			}
+		}
+		return ids;
+	}
+
+	public revokeClient(clientId: string, activePrincipal?: string): void {
+		if (activePrincipal !== undefined) {
+			this.denied.add(activePrincipal);
+		}
+		const approved = readApproved().filter(principal => {
+			if (approvedClientId(principal) !== clientId) {
+				return true;
+			}
+			this.denied.add(principal);
+			return false;
+		});
+		writeStore(APPROVED_KEY, JSON.stringify(approved));
 	}
 
 	public approve(clientId: string, remember: boolean): void {
