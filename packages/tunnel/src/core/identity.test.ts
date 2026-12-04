@@ -1,5 +1,7 @@
+import { execFile } from "node:child_process";
 import fs from "node:fs/promises";
 import path from "node:path";
+import { promisify } from "node:util";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
 	listProfileRecords,
@@ -71,6 +73,24 @@ describe("record files", () => {
 			hostname: "app.example.com",
 			pid: 123,
 			lastRoute: "mobile",
+		});
+	});
+
+	it("recovers a profile locked by a terminated process", async () => {
+		const profile = "abandoned";
+		const file = profileFilePath(dataDir, profile);
+		const moduleUrl = new URL("./profile-lock.ts", import.meta.url);
+		await promisify(execFile)(process.execPath, [
+			"--input-type=module",
+			"-e",
+			`import { withProfileLock } from ${JSON.stringify(moduleUrl.href)};
+			await withProfileLock(process.argv[1], () => process.exit(0));`,
+			file,
+		]);
+		expect(await fs.readdir(`${file}.lock`)).toHaveLength(1);
+		await mergeRecordFile(dataDir, profile, { hostname: "app.example.com" });
+		expect(await readProfileRecord(dataDir, profile)).toMatchObject({
+			hostname: "app.example.com",
 		});
 	});
 

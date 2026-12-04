@@ -18,8 +18,7 @@ import { randomBytes } from "node:crypto";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import lockfile from "proper-lockfile";
-import { TunnelError } from "../errors.ts";
+import { withProfileLock } from "./profile-lock.ts";
 
 /** Fields every provider record must keep for the shared CLI surface. */
 export interface ProfileRecord {
@@ -72,57 +71,13 @@ export function profileFilePath(dataDir: string, profile: string): string {
 	return path.join(dataDir, `${profile}.json`);
 }
 
-async function withProfileLock<T>(
-	file: string,
-	action: () => Promise<T>,
-	stale: number,
-): Promise<T> {
-	await fs.mkdir(path.dirname(file), { recursive: true });
-	let compromised: Error | undefined;
-	const release = await lockfile
-		.lock(file, {
-			realpath: false,
-			stale,
-			retries: { retries: 20, factor: 1, minTimeout: 75 },
-			onCompromised: error => {
-				compromised = error;
-			},
-		})
-		.catch((error: NodeJS.ErrnoException) => {
-			if (error.code !== "ELOCKED") {
-				throw error;
-			}
-			throw new TunnelError(
-				"user",
-				"Another operation is using this tunnel profile; try again shortly",
-				{
-					code: "E_PROFILE_BUSY",
-					cause: error,
-				},
-			);
-		});
-	try {
-		const result = await action();
-		if (compromised !== undefined) {
-			throw compromised;
-		}
-		return result;
-	} finally {
-		await release().catch(error => {
-			if (compromised === undefined) {
-				throw error;
-			}
-		});
-	}
-}
-
 /** Provisioning and reset cannot run together, even across processes. */
 export function withProfileStart<T>(
 	dataDir: string,
 	profile: string,
 	action: () => Promise<T>,
 ): Promise<T> {
-	return withProfileLock(`${profileFilePath(dataDir, profile)}.start`, action, 10_000);
+	return withProfileLock(`${profileFilePath(dataDir, profile)}.start`, action);
 }
 
 /** Reads one profile record, or undefined when the profile has no identity. */
@@ -190,20 +145,16 @@ export async function removeRecordIfUntouched(
 	stamp: Record<string, unknown>,
 ): Promise<boolean> {
 	const file = profileFilePath(dataDir, profile);
-	return withProfileLock(
-		file,
-		async () => {
-			const raw = await readRawRecord(file);
-			if (raw === undefined) {
-				return false;
-			}
-			const untouched =
-				Object.keys(raw).length === Object.keys(stamp).length &&
-				Object.keys(stamp).every(key => Object.hasOwn(raw, key) && raw[key] === stamp[key]);
-			return untouched ? unlinkRecord(file) : false;
-		},
-		5_000,
-	);
+	return withProfileLock(file, async () => {
+		const raw = await readRawRecord(file);
+		if (raw === undefined) {
+			return false;
+		}
+		const untouched =
+			Object.keys(raw).length === Object.keys(stamp).length &&
+			Object.keys(stamp).every(key => Object.hasOwn(raw, key) && raw[key] === stamp[key]);
+		return untouched ? unlinkRecord(file) : false;
+	});
 }
 
 /**
@@ -248,7 +199,7 @@ export async function listProfileRecords(dataDir: string): Promise<ProfileRecord
 export async function removeProfileRecord(dataDir: string, profile: string): Promise<boolean> {
 	const file = profileFilePath(dataDir, profile);
 	return withProfileStart(dataDir, profile, () =>
-		withProfileLock(file, () => unlinkRecord(file), 5_000),
+		withProfileLock(file, () => unlinkRecord(file)),
 	);
 }
 
@@ -339,7 +290,7 @@ export async function mergeRecordFile(
 	patch: Record<string, unknown>,
 ): Promise<void> {
 	const filePath = profileFilePath(dataDir, profile);
-	await withProfileLock(filePath, () => writeRecord(filePath, patch), 5_000);
+	await withProfileLock(filePath, () => writeRecord(filePath, patch));
 }
 
 async function writeRecord(filePath: string, patch: Record<string, unknown>): Promise<void> {
