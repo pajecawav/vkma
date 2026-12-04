@@ -59,7 +59,7 @@ While a tunnel is live, the plugin raises the server's keep-alive timeout to two
 
 ## CLI with Vite's own dev or preview server
 
-Vite's DNS-rebinding protection rejects any request whose `Host` header is not `localhost`. A tunnel would get "Blocked request" without further setup. The package therefore puts a small loopback proxy in front of your server, in the CLI and in the plugin. The proxy rewrites the tunnel hostname into a `*.localhost` alias of the same byte length, for example `m3f2vu5sb237.opentunnel.xyz` into `m3f2vu5sb237.open.localhost`. Vite always allows `*.localhost`. Because the length stays the same, the proxy rewrites `Host`, `Origin` and `Referer` by replacing bytes, and WebSocket upgrades pass through unchanged. Your Vite config needs no change.
+Vite's DNS-rebinding protection rejects unknown `Host` headers. The CLI and plugin put a loopback HTTP proxy in front of your server for opentunnel. It changes the tunnel hostname in `Host`, `Origin` and `Referer` to a `*.localhost` alias, which Vite accepts. Request bodies and WebSocket traffic pass through unchanged. Your Vite config needs no change.
 
 Turn the proxy off with `--no-host-rewrite` or `hostRewrite: false`. Do it when the target serves its own TLS or routes on the public `Host`.
 

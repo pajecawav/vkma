@@ -114,9 +114,8 @@ export interface CreateTunnelOptions {
 	 * Rewrite the tunnel hostname to a same-length `*.localhost` alias in
 	 * requests forwarded to the local target (default `true`). Vite's
 	 * DNS-rebinding protection (dev AND preview) rejects foreign Host
-	 * headers; `*.localhost` is always allowed, and the alias matching the
-	 * tunnel hostname's byte length makes the rewrite a pure byte
-	 * substitution — WebSocket upgrades and pipelining pass through.
+	 * headers; `*.localhost` is always allowed. The proxy rewrites request
+	 * headers and preserves body and WebSocket traffic.
 	 * Turn off when the local target genuinely needs the public Host
 	 * (e.g. virtual-host routing) or serves its own TLS.
 	 */

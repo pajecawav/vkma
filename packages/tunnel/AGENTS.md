@@ -73,12 +73,9 @@ Write comments, commits and docs in English.
   for `respawnResetMs` after it settled resets the count on its death), a
   hard-capped teardown and the health watchdog.
   `cloudflared.fake.mjs` is its test double and is not published.
-- `src/proxy.ts` is the loopback host-rewriting forward proxy. It swaps the
-  tunnel hostname for a same-length `*.localhost` alias by pure byte
-  substitution, so WS upgrades pass through. It holds back a suffix that may
-  still complete into the hostname and releases it after a 50 ms idle window
-  (`HOLD_FLUSH_MS`). Keep that release: without it, a request body or WS
-  frame whose last byte is a hostname prefix hangs forever.
+- `src/proxy.ts` is the loopback HTTP proxy. It rewrites the tunnel authority
+  in `Host`, `Origin` and `Referer`; parsed HTTP bodies and upgraded sockets
+  use streams so their bytes pass through unchanged with backpressure.
 - `src/cli/` holds the argv parser, `logger.ts` (pretty, json and quiet
   renderers and the elapsed-time spinner, adapted from deploy's CliLogger),
   `main.ts` (dispatch and rendering; it returns exit codes instead of calling
@@ -107,10 +104,9 @@ tells a well-meant change from a breaking one.
    `reset` is the only way to rotate it. A provider record keeps the shared
    fields `hostname`, `lastTarget`, `lastRoute`, `pid`, `startedAt`,
    `createdAt` and `updatedAt`, because the CLI's `list` and `status` read
-   them without knowing the provider. `pid` and `startedAt` name the process
-   that holds the bridge: the core stamps them only after a successful
-   attach. A stamp at
-   start would overwrite the incumbent's pid before our first attempt, and
+   them without knowing the provider. The core stamps the target, route and
+   holder (`pid` and `startedAt`) only after a successful attach. A stamp at
+   start would overwrite the incumbent's metadata before our first attempt, and
    the route-conflict hint would then always find itself. The hint
    (`src/cli/conflict-hint.ts`, shared by CLI and plugin) tells a live holder
    ("stop it") from a dead one ("the service still holds its route").
@@ -149,6 +145,11 @@ tells a well-meant change from a breaking one.
     promise a lost URL for a cloudflared record too, whose tunnel lives in
     the account and keeps its hostname.
 
+    Provisioning and reset share a per-profile lock. Record updates take a
+    separate lock because the SDK writes credentials during provisioning.
+    `profile-lock.ts` uses the owner PID to reclaim locks left by a dead local
+    process; it installs no signal listeners.
+
 2. **Layering is fixed**: CLI flags and plugin options > config file >
    defaults. The plugin always tunnels the Vite server it is attached to.
    Its `port` and `host` options retarget it; the config-file keys belong to
@@ -157,7 +158,7 @@ tells a well-meant change from a breaking one.
    at the launch directory, and a relative `cloudflared.binary` named by a
    plugin option resolves there. There is no environment layer for config by
    design. The SDK reads `OPENTUNNEL_API` itself; leave it to the SDK.
-3. **The library reads `process` in five places only.** `process.env` is the
+3. **The library keeps `process` access at the boundaries.** `process.env` is the
    default value of the injected `env` (data dir, PATH). `process.cwd()` is
    the default `cwd` of `resolveTunnelConfig` and of `createTunnel` — the
    default profile's name, and the base of a relative `cloudflared.binary`
@@ -166,7 +167,9 @@ tells a well-meant change from a breaking one.
    lookup (on Windows a bare name is `name.exe` and the variable is `Path`).
    Config loading installs the documented `stripTypeScriptTypes` warning
    shim. `process.pid` is stamped into the profile record so that a route
-   conflict can point at the rival process. Console logging and the browser
+   conflict can point at the rival process. The profile lock uses `process.pid`
+   and `process.kill(pid, 0)` to distinguish live owners from stale locks.
+   Console logging and the browser
    opener belong to `src/cli*` and `src/vite.ts` only.
 4. **A fatal tunnel leaves the dev server running.** The plugin prints a red
    line (devtools policy). The browser opener belongs under the same rule:
@@ -207,7 +210,7 @@ tells a well-meant change from a breaking one.
       cloudflared child outlived Vite, and the tunnel came up on a server
       that was gone and printed its banner. A tunnel that goes live
       supersedes the other starts the same way.
-    - `installExitGuard` owns SIGINT and SIGHUP while a tunnel is live: it
+    - `installExitGuard` owns SIGINT and SIGHUP from startup through shutdown: it
       closes the tunnel and exits with 128 + signal. Node's signal listeners
       are additive, and the default "die on SIGINT" applies only while no
       listener exists, so the handler has to exit by itself. It leaves a
@@ -220,8 +223,8 @@ tells a well-meant change from a breaking one.
    `config.server.allowedHosts` and still gets 403). Two mechanisms cover the
    cases, and both are needed:
     - The core routes requests through the host-rewriting proxy
-      (`hostRewrite`, on by default). A same-length `*.localhost` alias is
-      always allowed, the byte substitution stays trivial, and the CLI is
+      (`hostRewrite`, on by default). A `*.localhost` alias is always
+      allowed, and the CLI is
       covered too, since it cannot touch the user's vite config. A first run
       attaches straight to the target and switches the live bridge to the
       proxy afterwards; when the bridge refuses that switch, the tunnel
