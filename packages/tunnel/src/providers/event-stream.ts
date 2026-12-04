@@ -31,6 +31,7 @@ export function createEventStream(
 	let pendingCount = 0;
 	let notify: (() => void) | undefined;
 	let finished = false;
+	let cancelled = false;
 	const wake = (): void => {
 		const pending = notify;
 		notify = undefined;
@@ -38,7 +39,7 @@ export function createEventStream(
 	};
 
 	async function* merged(): AsyncGenerator<TunnelEvent> {
-		for (;;) {
+		while (!cancelled) {
 			while (pendingCount > 0) {
 				const event = queue[read] as TunnelEvent;
 				queue[read] = undefined;
@@ -55,24 +56,41 @@ export function createEventStream(
 		}
 	}
 
+	const iterator = merged();
+	const iterable: AsyncIterableIterator<TunnelEvent> = {
+		[Symbol.asyncIterator]() {
+			return this;
+		},
+		next: () => iterator.next(),
+		return: () => {
+			cancelled = true;
+			queue.length = 0;
+			pendingCount = 0;
+			wake();
+			return iterator.return(undefined);
+		},
+	};
+
 	return {
 		push(event) {
 			if (finished) {
 				return;
 			}
-			queue[(read + pendingCount) % EVENT_TAIL] = event;
-			if (pendingCount === EVENT_TAIL) {
-				read = (read + 1) % EVENT_TAIL;
-			} else {
-				pendingCount += 1;
+			if (!cancelled) {
+				queue[(read + pendingCount) % EVENT_TAIL] = event;
+				if (pendingCount === EVENT_TAIL) {
+					read = (read + 1) % EVENT_TAIL;
+				} else {
+					pendingCount += 1;
+				}
+				wake();
 			}
-			wake();
 			onEvent?.(event);
 		},
 		end() {
 			finished = true;
 			wake();
 		},
-		iterable: merged(),
+		iterable,
 	};
 }

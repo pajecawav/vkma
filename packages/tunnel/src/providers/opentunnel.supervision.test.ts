@@ -192,6 +192,25 @@ describe("opentunnel provider — the health watchdog", () => {
 });
 
 describe("opentunnel provider — `events`", () => {
+	it("cancels a pending read without stopping the tunnel or its callbacks", async () => {
+		const onEvent = vi.fn<(event: TunnelEvent) => void>();
+		const connection = await connect(undefined, onEvent);
+		const iterator = connection.events[Symbol.asyncIterator]();
+		try {
+			await iterator.next(); // connecting
+			await iterator.next(); // connected
+			const read = iterator.next();
+			await within(Promise.all([read, iterator.return?.()]), 500, "iterator cancellation");
+			expect(await read).toMatchObject({ done: true });
+			expect(connection.status().state).toBe("connected");
+			const event = { type: "certificate-renewed", expiry: "2027-01-01T00:00:00.000Z" };
+			fakeSdk.emit(event);
+			expect(onEvent).toHaveBeenLastCalledWith(event);
+		} finally {
+			await connection.close();
+		}
+	});
+
 	/** Drains the stream to its end; fails instead of hanging if it never ends. */
 	const drain = (events: AsyncIterable<TunnelEvent>): Promise<TunnelEvent[]> =>
 		within(
