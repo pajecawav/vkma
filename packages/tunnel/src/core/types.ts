@@ -134,6 +134,8 @@ export interface CreateTunnelOptions {
 /** What a provider needs to serve one tunnel. */
 export interface TunnelProviderConnectOptions {
 	readonly profile: string;
+	/** Reservation ID for provider writes; null for a legacy record, undefined for no reservation. */
+	readonly recordId?: string | null;
 	readonly host: string;
 	readonly port: number;
 	/** The `opentunnel` section as the caller gave it; the provider applies its defaults. */

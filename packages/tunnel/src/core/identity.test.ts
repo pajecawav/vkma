@@ -94,6 +94,24 @@ describe("record files", () => {
 		});
 	});
 
+	it("does not let a previous provider save resurrect or replace a reset profile", async () => {
+		const profile = "reset-reservation";
+		const stale = { hostname: "old.example.com" };
+		await mergeRecordFile(dataDir, profile, { ...stale, recordId: "old" });
+		await removeProfileRecord(dataDir, profile);
+		await expect(mergeRecordFile(dataDir, profile, stale, "old")).rejects.toMatchObject({
+			code: "E_PROFILE_RESET",
+		});
+		expect(await readProfileRecord(dataDir, profile)).toBeUndefined();
+		await mergeRecordFile(dataDir, profile, { recordId: "new", hostname: "new.example.com" });
+		await expect(mergeRecordFile(dataDir, profile, stale, "old")).rejects.toMatchObject({
+			code: "E_PROFILE_RESET",
+		});
+		expect(await readProfileRecord(dataDir, profile)).toMatchObject({
+			hostname: "new.example.com",
+		});
+	});
+
 	it("reads undefined for unknown profiles", async () => {
 		expect(await readProfileRecord(dataDir, "missing")).toBeUndefined();
 	});

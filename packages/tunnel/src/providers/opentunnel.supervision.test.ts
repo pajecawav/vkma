@@ -158,6 +158,37 @@ describe("opentunnel provider — the health watchdog", () => {
 			await connection?.close().catch(() => undefined);
 		}
 	});
+
+	it("does not reattach after close while a watchdog restart is in flight", async () => {
+		vi.stubGlobal(
+			"fetch",
+			vi.fn(async (input: unknown) => {
+				if (String(input).startsWith("https://")) {
+					throw new Error("connection reset");
+				}
+				return new Response(null, { status: 200 });
+			}),
+		);
+		vi.useFakeTimers();
+		fakeSdk.closeDelayMs = 20;
+		const connection = await opentunnelProvider.connect({
+			profile: "watched",
+			host: "127.0.0.1",
+			port: 5173,
+			dataDir,
+			keepAlive: true,
+		});
+		try {
+			await vi.advanceTimersByTimeAsync(40_001);
+			expect(fakeSdk.stats.closes).toBe(1);
+			const closing = connection.close();
+			await vi.advanceTimersByTimeAsync(50);
+			await closing;
+			expect(fakeSdk.stats.attaches).toBe(1);
+		} finally {
+			await connection.close();
+		}
+	});
 });
 
 describe("opentunnel provider — `events`", () => {

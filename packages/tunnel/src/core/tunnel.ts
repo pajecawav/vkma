@@ -12,6 +12,7 @@
  * provider's capabilities.
  */
 
+import { randomUUID } from "node:crypto";
 import {
 	DEFAULT_HOST,
 	DEFAULT_PROVIDER,
@@ -180,6 +181,11 @@ async function connectTunnel(
 	const existing = stored?.record;
 	// Undefined when the profile has no record file at all.
 	const owner = stored?.owner;
+	const recordId = storesIdentity
+		? owner === undefined
+			? randomUUID()
+			: (stored?.recordId ?? null)
+		: undefined;
 	if (owner !== undefined && owner !== providerId) {
 		throw new TunnelError(
 			"config",
@@ -206,6 +212,7 @@ async function connectTunnel(
 	const knownHostname = provider.knownHostname?.(connectOptions);
 	const stamp: Record<string, unknown> = {
 		provider: providerId,
+		recordId,
 		updatedAt: new Date().toISOString(),
 	};
 
@@ -252,6 +259,7 @@ async function connectTunnel(
 		}
 		connection = await provider.connect({
 			...connectOptions,
+			recordId,
 			host: forwardHost,
 			port: forwardPort,
 		});
@@ -317,6 +325,7 @@ async function connectTunnel(
 
 		const primaryUrlOf = (): string =>
 			connection.urls[route] ?? Object.values(connection.urls)[0] ?? "";
+		checkTunnelAbort(options.signal);
 		// Should be unreachable with a well-behaved provider; the invariant
 		// "handle.primaryUrl is printable" is too useful to leave soft.
 		if (primaryUrlOf() === "") {

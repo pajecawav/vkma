@@ -18,6 +18,7 @@ import { randomBytes } from "node:crypto";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
+import { TunnelError } from "../errors.ts";
 import { withProfileLock } from "./profile-lock.ts";
 
 /** Fields every provider record must keep for the shared CLI surface. */
@@ -102,6 +103,8 @@ export interface ProfileRecordFile {
 	 * there is no record file at all.
 	 */
 	readonly owner?: string;
+	/** Identifies the current reservation; null for records created before reservations had IDs. */
+	readonly recordId?: string | null;
 }
 
 /**
@@ -129,7 +132,7 @@ export async function readProfileRecordFile(
 	}
 	const record = projectRecord(raw, profile);
 	const owner = typeof raw["provider"] === "string" ? raw["provider"] : legacyProvider;
-	return { ...(record === undefined ? {} : { record }), owner };
+	return { ...(record === undefined ? {} : { record }), owner, recordId: recordIdOf(raw) };
 }
 
 /**
@@ -197,10 +200,21 @@ export async function listProfileRecords(dataDir: string): Promise<ProfileRecord
 
 /** Deletes one profile record. Returns true when something was deleted. */
 export async function removeProfileRecord(dataDir: string, profile: string): Promise<boolean> {
+	return withProfileStart(dataDir, profile, () => removeProviderRecord(dataDir, profile));
+}
+
+export function removeProviderRecord(
+	dataDir: string,
+	profile: string,
+	expectedId?: string | null,
+): Promise<boolean> {
 	const file = profileFilePath(dataDir, profile);
-	return withProfileStart(dataDir, profile, () =>
-		withProfileLock(file, () => unlinkRecord(file)),
-	);
+	return withProfileLock(file, async () => {
+		if (expectedId !== undefined) {
+			checkRecordId(await readRawRecord(file), expectedId);
+		}
+		return unlinkRecord(file);
+	});
 }
 
 async function unlinkRecord(file: string): Promise<boolean> {
@@ -288,14 +302,31 @@ export async function mergeRecordFile(
 	dataDir: string,
 	profile: string,
 	patch: Record<string, unknown>,
+	expectedId?: string | null,
 ): Promise<void> {
 	const filePath = profileFilePath(dataDir, profile);
-	await withProfileLock(filePath, () => writeRecord(filePath, patch));
+	await withProfileLock(filePath, async () => {
+		const current = await readRawRecord(filePath);
+		if (expectedId !== undefined) {
+			checkRecordId(current, expectedId);
+		}
+		await writeRecord(filePath, { ...current, ...patch });
+	});
 }
 
-async function writeRecord(filePath: string, patch: Record<string, unknown>): Promise<void> {
-	const current = (await readRawRecord(filePath)) ?? {};
-	const next = { ...current, ...patch };
+function recordIdOf(record: Record<string, unknown>): string | null {
+	return typeof record["recordId"] === "string" ? record["recordId"] : null;
+}
+
+function checkRecordId(record: Record<string, unknown> | undefined, expected: string | null): void {
+	if (record === undefined || recordIdOf(record) !== expected) {
+		throw new TunnelError("user", "This tunnel profile was reset while in use", {
+			code: "E_PROFILE_RESET",
+		});
+	}
+}
+
+async function writeRecord(filePath: string, next: Record<string, unknown>): Promise<void> {
 	// Atomic write: a crash mid-save must never leave a torn identity file.
 	const tempPath = `${filePath}.tmp-${randomBytes(6).toString("hex")}`;
 	try {
