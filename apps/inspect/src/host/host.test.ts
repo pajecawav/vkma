@@ -171,6 +171,28 @@ describe("InspectHost", () => {
 		expect(host.store.snapshotEvents()).toHaveLength(0);
 	});
 
+	it("does not deliver previous-session rows still waiting in a timeline batch", () => {
+		const host = new InspectHost();
+		host.setGateEnabled(false);
+		const first = new FakeChannel();
+		const second = new FakeChannel();
+		host.addChannel(first);
+		host.addChannel(second);
+		host.handleMessage(first, hello(info("c1")));
+		host.handleMessage(second, hello(info("c2")));
+		const received: number[] = [];
+		host.timelineHub.subscribe(batch => received.push(...batch.map(event => event.id)));
+
+		host.handleMessage(first, events("c1", [tapSend(1)]));
+		host.handleMessage(second, events("c2", [tapSend(2)]));
+		host.handleMessage(first, hello(info("c1", { sessionId: "s2" })));
+		host.handleMessage(first, events("c1", [tapSend(3)]));
+		host.timelineHub.flush();
+
+		expect(received).toEqual([2, 3]);
+		host.dispose();
+	});
+
 	it("a spy→direct capture flip purges the spy-era reconstruction", () => {
 		const host = new InspectHost();
 		host.setGateEnabled(false);

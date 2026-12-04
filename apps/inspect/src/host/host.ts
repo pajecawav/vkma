@@ -432,6 +432,7 @@ export class InspectHost {
 
 		if (sessionChanged || captureFlipped) {
 			this.store.purgeEvents(info.clientId);
+			this.timelineHub.discard(event => event.clientId === info.clientId);
 			this.sessionResetHub.publish({ clientId: info.clientId });
 			this.store.touchClient(info);
 			this.broadcastClients();
