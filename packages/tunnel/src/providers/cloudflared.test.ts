@@ -459,6 +459,26 @@ describe("cloudflared provider — quick mode", () => {
 		}
 	});
 
+	it("does not announce a Quick Tunnel that loses its last edge during warm-up", async () => {
+		fast();
+		Object.assign(cloudflaredTimings, { warmupCapMs: 120 });
+		const env = await fake({ FAKE_CF_DROP_EDGE: "1" });
+		vi.mocked(fetch).mockResolvedValue(new Response(null, { status: 530 }));
+		await expect(connect({ env })).rejects.toMatchObject({ code: "E_CLOUDFLARED_NOT_READY" });
+		expect(await launches()).toBe(1);
+	});
+
+	it("formats an IPv6 origin as a valid URL", async () => {
+		fast();
+		const env = await fake();
+		const connection = await connect({ env, host: "::1" });
+		try {
+			expect((await argvOf(1)).argv).toContain("http://[::1]:4173");
+		} finally {
+			await connection.close();
+		}
+	});
+
 	it.each(["request", "retry delay"])("caps a warm-up %s by the remaining time", async stage => {
 		fast();
 		Object.assign(cloudflaredTimings, {
@@ -622,6 +642,26 @@ describe("cloudflared provider — token mode", () => {
 });
 
 describe("cloudflared provider — staying up and stopping", () => {
+	it("continues recovering after a replacement times out during startup", async () => {
+		fast();
+		Object.assign(cloudflaredTimings, { urlTimeoutMs: 350 });
+		const env = await fake({
+			FAKE_CF_EXIT_AFTER: "200",
+			FAKE_CF_EXIT_AFTER_LAUNCH: "1",
+			FAKE_CF_NO_URL_ON_LAUNCH: "2",
+		});
+		const connection = await connect({ env });
+		try {
+			await vi.waitFor(() =>
+				expect(connection.hostname).toBe("fake-tunnel-3.trycloudflare.com"),
+			);
+			expect(connection.status().state).toBe("connected");
+			expect(await launches()).toBe(3);
+		} finally {
+			await connection.close();
+		}
+	});
+
 	it("stays connected through a partial edge outage and reports recovery from a full outage", async () => {
 		fast();
 		const env = await fake({ FAKE_CF_EDGE_CHURN: "1" });

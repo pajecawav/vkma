@@ -67,7 +67,7 @@ export interface VkmaTunnelPluginOptions {
 	provider?: TunnelProviderId;
 	/** Overrides the auto-detected server port. */
 	port?: number;
-	/** Overrides the default forward target host (`localhost`). */
+	/** Overrides the server's detected listening address. */
 	host?: string;
 	/** Identity profile; default: project directory name. */
 	profile?: string;
@@ -453,7 +453,11 @@ async function startTunnel(
 		typeof address === "object" && address !== null ? address.port : undefined;
 	const configuredPort = preview ? server.config.preview.port : server.config.server.port;
 	const port = options.port ?? listeningPort ?? configuredPort ?? 5173;
-	const host = options.host ?? "localhost";
+	const boundHost =
+		typeof address === "object" && address !== null ? address.address : "localhost";
+	const host =
+		options.host ??
+		(boundHost === "0.0.0.0" ? "127.0.0.1" : boundHost === "::" ? "::1" : boundHost);
 
 	let tunnel: TunnelHandle;
 	/** The `cloudflared` section's mode once the config resolved (banner wording). */

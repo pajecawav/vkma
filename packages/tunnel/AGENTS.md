@@ -90,8 +90,8 @@ Write comments, commits and docs in English.
   httpServer because Vite restarts reuse it). `src/vite-exit.ts`, internal
   and not exported from `/vite`, holds the exit guard and the bounded close.
   The plugin reads the port the server actually listens on, because Vite may
-  pick another one with port 0 or `strictPort`. It forwards to `localhost` by
-  default, because `vite preview` on modern Node binds IPv6 loopback only.
+  pick another one with port 0 or `strictPort`. It also reads the bound
+  address; wildcard binds use loopback in the same address family.
 
 ## Invariants
 

@@ -38,7 +38,12 @@ import {
 	resolveCloudflaredBinary,
 } from "./cloudflared-binary.ts";
 import { createEventStream } from "./event-stream.ts";
-import { CLOUDFLARE_ERROR_STATUS, DIRECT_PROBE_TIMEOUT_MS, httpStatus } from "./probe.ts";
+import {
+	CLOUDFLARE_ERROR_STATUS,
+	DIRECT_PROBE_TIMEOUT_MS,
+	httpStatus,
+	httpTargetUrl,
+} from "./probe.ts";
 
 /**
  * Every timing in one mutable object so tests can shrink them; production
@@ -157,6 +162,7 @@ interface Run {
 	readonly child: ChildProcess;
 	readonly exit: Promise<ExitInfo>;
 	readonly edgeConnections: Set<string>;
+	stopping?: Promise<void>;
 	/** Resolves when this process reported `Registered tunnel connection`. */
 	readonly registeredAt: Promise<number>;
 	/** Resolves with the URL this process printed (quick mode). */
@@ -306,7 +312,7 @@ async function connectCloudflared(
 		args = [...baseArgs, "run"];
 		childEnv = { ...toChildEnv(env), TUNNEL_TOKEN: token };
 	} else {
-		args = [...baseArgs, "--url", `http://${options.host}:${String(options.port)}`];
+		args = [...baseArgs, "--url", httpTargetUrl(options.host, options.port)];
 		// `--http-host-header` is honoured with `--url` only, i.e. exactly in
 		// quick mode: Vite's allowedHosts check wants `localhost`. This is
 		// the provider's own rewrite, so it obeys the caller's switch like
@@ -550,9 +556,10 @@ async function connectCloudflared(
 		} finally {
 			timeout.abort();
 		}
+		let nextUrl = url;
 		if (mode === "quick") {
 			const target = await abortable(run.url, lifetime.signal);
-			url = target;
+			nextUrl = target;
 			// The gate watches the process too. A death behind it fails this
 			// settle — the start, or a respawn's next backoff — so the handle
 			// never carries the URL of a dead process.
@@ -569,6 +576,16 @@ async function connectCloudflared(
 			}
 		}
 		checkTunnelAbort(lifetime.signal);
+		if (run.edgeConnections.size === 0 || state === "stopped") {
+			throw new TunnelError(
+				"network",
+				"cloudflared lost all edge connections before it was ready",
+				{
+					code: "E_CLOUDFLARED_NOT_READY",
+				},
+			);
+		}
+		url = nextUrl;
 		if (!first) {
 			if (mode === "quick") {
 				events.push({ type: "url-changed", url: url ?? "" });
@@ -585,6 +602,7 @@ async function connectCloudflared(
 	 * reports.
 	 */
 	async function supervise(exitInfo: ExitInfo): Promise<void> {
+		let failure = exitedError(exitInfo, false);
 		// `tornDown` is closure state, changed from the outside.
 		const alive = (): boolean => !tornDown;
 		// A run that stayed up for `respawnResetMs` after it settled was
@@ -602,7 +620,7 @@ async function connectCloudflared(
 					new TunnelError(
 						"network",
 						`cloudflared exited and ${String(respawns)} restarts did not keep it up — giving up`,
-						{ code: "E_CLOUDFLARED_EXITED", cause: exitedError(exitInfo, false) },
+						{ code: "E_CLOUDFLARED_EXITED", cause: failure },
 					),
 				);
 				return;
@@ -623,10 +641,23 @@ async function connectCloudflared(
 				if (tornDown || (error instanceof TunnelError && error.kind === "aborted")) {
 					return;
 				}
-				// It died again: the next backoff. Anything else is fatal.
-				if (!(error instanceof TunnelError) || error.code !== "E_CLOUDFLARED_EXITED") {
+				// A replacement can die, time out or lose its registrations
+				// before it is ready. Each consumes one attempt.
+				if (
+					!(error instanceof TunnelError) ||
+					![
+						"E_CLOUDFLARED_EXITED",
+						"E_CLOUDFLARED_URL",
+						"E_CLOUDFLARED_NOT_READY",
+					].includes(error.code ?? "")
+				) {
 					fatal(error);
 					return;
+				}
+				failure = error;
+				await stopRun(run);
+				if (!tornDown) {
+					state = "reconnecting";
 				}
 			} finally {
 				respawning = false;
@@ -635,17 +666,19 @@ async function connectCloudflared(
 	}
 
 	/** SIGTERM, a short grace, SIGKILL: never longer than the two caps together. */
-	async function stopRun(run: Run): Promise<void> {
-		const child = run.child;
-		if (child.exitCode !== null || child.signalCode !== null) {
-			return;
-		}
-		child.kill("SIGTERM");
-		if (await settlesWithin(run.exit, timings.termGraceMs)) {
-			return;
-		}
-		child.kill("SIGKILL");
-		await settlesWithin(run.exit, timings.killGraceMs);
+	function stopRun(run: Run): Promise<void> {
+		return (run.stopping ??= (async () => {
+			const child = run.child;
+			if (child.exitCode !== null || child.signalCode !== null) {
+				return;
+			}
+			child.kill("SIGTERM");
+			if (await settlesWithin(run.exit, timings.termGraceMs)) {
+				return;
+			}
+			child.kill("SIGKILL");
+			await settlesWithin(run.exit, timings.killGraceMs);
+		})());
 	}
 
 	const stop = (onStopped: () => void): Promise<void> => {
@@ -694,7 +727,7 @@ async function connectCloudflared(
 		const probeOptions = { signal: lifetime.signal };
 		try {
 			const direct = await httpStatus(
-				`http://${options.host}:${String(options.port)}`,
+				httpTargetUrl(options.host, options.port),
 				DIRECT_PROBE_TIMEOUT_MS,
 				probeOptions,
 			);

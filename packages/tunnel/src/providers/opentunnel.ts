@@ -35,7 +35,11 @@ import type {
 } from "../core/types.ts";
 import { checkTunnelAbort, TunnelError } from "../errors.ts";
 import { createEventStream } from "./event-stream.ts";
-import { probeHttp } from "./probe.ts";
+import { httpTargetUrl, probeHttp } from "./probe.ts";
+
+const SDK_TEARDOWN_STEP_MS = 2500;
+/** Close the bridge, dispose the runtime, and let the last timer's cleanup run. */
+const CLOSE_TIMEOUT_MS = 2 * SDK_TEARDOWN_STEP_MS + 100;
 
 /** The identity fields stored verbatim in the record file. */
 const IDENTITY_KEYS = [
@@ -70,6 +74,7 @@ export const opentunnelProvider: TunnelProvider<"opentunnel"> = {
 	// The run's public route is this provider's setting: `"@"` serves the
 	// tunnel hostname itself, a label a subdomain of it.
 	primaryRoute: routeOf,
+	closeTimeoutMs: () => CLOSE_TIMEOUT_MS,
 	connect(options: TunnelProviderConnectOptions): Promise<TunnelProviderConnection> {
 		return connectOpenTunnel(options);
 	},
@@ -295,7 +300,7 @@ async function connectOpenTunnel(
 		// Baseline: the target answering DIRECTLY (plain http://localhost —
 		// vite always allows localhost). A target that fails directly is
 		// the problem itself; restarting bridges would fix nothing.
-		const direct = await probeHttp(`http://${options.host}:${String(options.port)}`);
+		const direct = await probeHttp(httpTargetUrl(options.host, options.port));
 		if (!direct) {
 			timeoutStreak = 0;
 			return;
@@ -396,7 +401,7 @@ const PROBE_FAILURE_LIMIT = 2;
 const PROBE_INTERVAL_MS = 20_000;
 
 /** Swallows rejections AND never waits longer than `ms` (SDK teardown can hang on a dead bridge). */
-function bounded(promise: Promise<unknown>, ms = 2500): Promise<void> {
+function bounded(promise: Promise<unknown>, ms = SDK_TEARDOWN_STEP_MS): Promise<void> {
 	return new Promise<void>(resolve => {
 		const timer = setTimeout(() => resolve(undefined), ms);
 		timer.unref?.();

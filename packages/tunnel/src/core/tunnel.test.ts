@@ -297,7 +297,7 @@ describe("the opentunnel section", () => {
 			expect(Object.keys(fakeSdk.requests.routes)).toEqual(["@"]);
 			expect(handle.primaryUrl).toBe(`https://${fakeSdk.hostname}`);
 			// opentunnel caps nothing: a caller waits only as long as it chooses.
-			expect(handle.closeTimeoutMs).toBeUndefined();
+			expect(handle.closeTimeoutMs).toBeGreaterThanOrEqual(5000);
 		} finally {
 			await handle.close();
 		}

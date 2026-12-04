@@ -63,7 +63,7 @@ Vite's DNS-rebinding protection rejects unknown `Host` headers. The CLI and plug
 
 Turn the proxy off with `--no-host-rewrite` or `hostRewrite: false`. Do it when the target serves its own TLS or routes on the public `Host`.
 
-The proxy forwards to `localhost` by default. On modern Node, `localhost` resolves to `::1` or `127.0.0.1`. `vite preview` often listens on IPv6 loopback only, where `127.0.0.1` would be refused.
+The CLI and Node API forward to `localhost` by default. The Vite plugin uses the server's actual listening address, including IPv6 loopback when `vite preview` listens there. A wildcard bind uses the loopback address in the same address family.
 
 ## Cloudflare Tunnel (`cloudflared`)
 

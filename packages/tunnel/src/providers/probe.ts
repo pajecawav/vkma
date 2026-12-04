@@ -15,6 +15,12 @@
 /** Direct-target probe deadline (the watchdog baseline). */
 export const DIRECT_PROBE_TIMEOUT_MS = 5_000;
 
+/** URL authority brackets IPv6 literals; socket and SDK targets need no change. */
+export function httpTargetUrl(host: string, port: number): string {
+	const hostname = host.includes(":") && !host.startsWith("[") ? `[${host}]` : host;
+	return `http://${hostname}:${String(port)}`;
+}
+
 /**
  * Cloudflare's own error statuses and up: `530` is "the tunnel behind
  * this hostname is not being served". Anything below came from the local

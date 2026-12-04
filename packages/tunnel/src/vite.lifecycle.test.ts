@@ -5,7 +5,7 @@ import path from "node:path";
 import type { Plugin, UserConfig } from "vite";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { mergeRecordFile } from "./core/identity.ts";
-import { createTunnel } from "./core/tunnel.ts";
+import { createTunnel, getTunnelProvider } from "./core/tunnel.ts";
 import type { TunnelHandle } from "./core/types.ts";
 import { TunnelError } from "./errors.ts";
 import { EXIT_CLOSE_CAP_MS, installExitGuard } from "./vite-exit.ts";
@@ -154,6 +154,25 @@ afterEach(async () => {
 });
 
 describe("vkmaTunnel lifecycle", () => {
+	it.each([
+		{ address: "127.0.0.2", expected: "127.0.0.2" },
+		{ address: "0.0.0.0", expected: "127.0.0.1" },
+		{ address: "::", expected: "::1" },
+		{ address: "::1", expected: "::1" },
+		{ address: "127.0.0.2", host: "override.test", expected: "override.test" },
+	])("uses $expected as the tunnel target for $address", async ({ address, host, expected }) => {
+		tunnelComesUp();
+		const plugin = vkmaTunnel({ host })[0] as Plugin;
+		const server = fakeServer(dirs.root);
+		server.httpServer.address = () => ({ address, family: "IPv4", port: 4321 });
+		hookOf(plugin.configureServer)?.(server as never);
+		await vi.waitFor(() => {
+			expect(createTunnel).toHaveBeenCalledWith(
+				expect.objectContaining({ host: expected, port: 4321 }),
+			);
+		});
+	});
+
 	it("survives a route conflict delivered before createTunnel resolves", async () => {
 		vi.mocked(createTunnel).mockImplementation(async options => {
 			emitTakeoverSequence(options);
@@ -290,6 +309,8 @@ describe("vkmaTunnel shutdown", () => {
 
 	it("closeServer waits for the tunnel close — but never longer than the cap", async () => {
 		// A wedged SDK teardown: `close()` never settles.
+		const cap = getTunnelProvider("opentunnel").closeTimeoutMs?.() ?? 0;
+		expect(cap).toBeGreaterThanOrEqual(5000);
 		let closeCalls = 0;
 		vi.mocked(createTunnel).mockImplementation(async () => ({
 			...fakeHandle(),
@@ -309,7 +330,7 @@ describe("vkmaTunnel shutdown", () => {
 			).then(() => {
 				settled = true;
 			});
-			await vi.advanceTimersByTimeAsync(EXIT_CLOSE_CAP_MS - 1);
+			await vi.advanceTimersByTimeAsync(cap - 1);
 			// One millisecond short of the cap: still waiting for the SDK.
 			expect(settled).toBe(false);
 			await vi.advanceTimersByTimeAsync(1);
@@ -326,7 +347,7 @@ describe("vkmaTunnel shutdown", () => {
 		let closeCalls = 0;
 		vi.mocked(createTunnel).mockImplementation(async () => ({
 			...fakeHandle(),
-			closeTimeoutMs: 5000,
+			closeTimeoutMs: 6000,
 			close: () => {
 				closeCalls += 1;
 				return new Promise<void>(() => undefined);
@@ -346,7 +367,7 @@ describe("vkmaTunnel shutdown", () => {
 			await vi.advanceTimersByTimeAsync(EXIT_CLOSE_CAP_MS);
 			// The plugin's own cap passed; the child is still inside its grace.
 			expect(settled).toBe(false);
-			await vi.advanceTimersByTimeAsync(5000 - EXIT_CLOSE_CAP_MS - 1);
+			await vi.advanceTimersByTimeAsync(6000 - EXIT_CLOSE_CAP_MS - 1);
 			expect(settled).toBe(false);
 			await vi.advanceTimersByTimeAsync(1);
 			await closing;

@@ -175,7 +175,8 @@ token:  cloudflared tunnel --no-autoupdate --loglevel info --protocol <p> run
   seen. And a `HEAD` request to the public URL returned a status below
   Cloudflare's error range. The first probe waits 2 s after the URL line,
   and the probe repeats every 3 s for at most 60 s. Each probe and retry
-  delay shares that deadline. Past it the tunnel is announced anyway.
+  delay shares that deadline. Past it the tunnel is announced anyway,
+  provided the process still has a registered edge connection.
   The probe never runs before the bridge is registered,
   because a request that arrives first is answered `530` and proves
   nothing.
@@ -200,10 +201,11 @@ token:  cloudflared tunnel --no-autoupdate --loglevel info --protocol <p> run
 
 ### Staying up
 
-cloudflared reconnects to the edge by itself, so the supervisor only reacts
-to the process dying, and only once the first start has settled. It respawns
-with a 1, 2, 4, 8, 16 s backoff, five times, and then rejects `closed` with
-`E_CLOUDFLARED_EXITED`.
+cloudflared reconnects to the edge by itself. After the first start
+settles, the supervisor reacts to process death and respawns with a
+1, 2, 4, 8, 16 s backoff. A failed replacement consumes an attempt whether
+it exits, times out or loses its edges before readiness. Once the budget
+is spent, `closed` rejects with `E_CLOUDFLARED_EXITED`.
 
 The five are a streak. A run that stayed up for `respawnResetMs` (60 s)
 after it settled was healthy, and its death resets the count: the budget

@@ -10,12 +10,14 @@
  *   FAKE_CF_URL_DELAY     ms before the Quick Tunnel URL box (default 50)
  *   FAKE_CF_REGISTER_DELAY ms before the `Registered tunnel connection` line
  *   FAKE_CF_NO_URL        never print the URL (quick mode)
+ *   FAKE_CF_NO_URL_ON_LAUNCH  omit the URL for one launch (quick mode)
  *   FAKE_CF_CRASH_LAUNCHES  the first N launches exit with code 7 right away
  *   FAKE_CF_CRASH_FROM    every launch from N on exits with code 7 right away
  *   FAKE_CF_EXIT_AFTER    ms after the registration the process exits with 7
  *   FAKE_CF_EXIT_AFTER_LAUNCH  restrict FAKE_CF_EXIT_AFTER to launch N
  *   FAKE_CF_HANG_TERM     ignore SIGTERM (the hard-kill path)
  *   FAKE_CF_EDGE_CHURN    register a second edge, lose both in order, then recover
+ *   FAKE_CF_DROP_EDGE     unregister the only edge shortly after registering
  *
  * Every launch appends `argv-<n>.json` — `{ argv, hasToken, pid }` — to the state
  * directory: the token's PRESENCE is recorded, never its value.
@@ -62,7 +64,11 @@ if (number("FAKE_CF_CRASH_LAUNCHES", 0) >= launch || (crashFrom > 0 && launch >=
 	process.exit(7);
 }
 
-if (quick && process.env["FAKE_CF_NO_URL"] === undefined) {
+if (
+	quick &&
+	process.env["FAKE_CF_NO_URL"] === undefined &&
+	number("FAKE_CF_NO_URL_ON_LAUNCH", 0) !== launch
+) {
 	setTimeout(
 		() => {
 			say(
@@ -80,6 +86,9 @@ setTimeout(
 		say(
 			"INF Registered tunnel connection connIndex=0 connection=64272ce5-600e-45ed-8ec6-2cc00e71af1d event=0 ip=198.41.192.57 location=hel01 protocol=http2",
 		);
+		if (process.env["FAKE_CF_DROP_EDGE"] === "1") {
+			setTimeout(() => say("INF Unregistered tunnel connection connIndex=0"), 10);
+		}
 		if (process.env["FAKE_CF_EDGE_CHURN"] === "1") {
 			say("INF Registered tunnel connection connIndex=1 location=hel02 protocol=http2");
 			setTimeout(() => {
