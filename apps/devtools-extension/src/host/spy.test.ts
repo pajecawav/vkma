@@ -29,19 +29,27 @@ describe("SpyTracker id spaces", () => {
 		expect(ids.size).toBe(50);
 	});
 
-	it("id spaces are per client — cross-client collisions are fine, keys carry the clientId", () => {
+	it("does not reuse synthesized ids after a client is removed", () => {
 		const tracker = new SpyTracker();
 		const a = tracker.synthesizeSend("a", envelope("M"));
-		const b = tracker.synthesizeSend("b", envelope("M"));
-		// row keys are `${clientId}:${id}`, so the same bare id under
-		// different clients is not a collision
-		expect(`${a.id}`).toBe(`${b.id}`);
+		tracker.reset("a");
 		const a2 = tracker.synthesizeSend("a", envelope("M"));
-		expect(a2.id).not.toBe(a.id);
+		expect(a2.id).toBeLessThan(a.id);
 	});
 });
 
 describe("SpyTracker pairing", () => {
+	it("drops old unanswered requests and prunes clients removed from the registry", () => {
+		const tracker = new SpyTracker();
+		for (let i = 0; i <= 500; i++) {
+			tracker.synthesizeSend("c", envelope("M", { request_id: i }));
+		}
+		expect(tracker.reclassify("c", tapEvent(1, { request_id: 0 })).kind).toBe("event");
+		expect(tracker.reclassify("c", tapEvent(2, { request_id: 500 })).kind).toBe("response");
+		tracker.prune(() => false);
+		expect(tracker.reclassify("c", tapEvent(3, { request_id: 499 })).kind).toBe("event");
+	});
+
 	it("reclassifies the response carrying a sniffed request_id and pairs it to the send", () => {
 		const tracker = new SpyTracker();
 		const send = tracker.synthesizeSend(

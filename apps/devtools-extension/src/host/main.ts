@@ -191,6 +191,7 @@ const handler = createHandler({
 
 			if (store.getClient(info.clientId) !== undefined) {
 				attribution.prune(id => store.getClient(id) !== undefined);
+				spy.prune(id => store.getClient(id) !== undefined);
 				attribution.register(info.clientId, webFrameId, origin);
 			}
 
@@ -290,6 +291,7 @@ const handler = createHandler({
 				const removed = store.deleteClients(input.clientIds);
 				if (removed.length > 0) {
 					attribution.prune(id => store.getClient(id) !== undefined);
+					spy.prune(id => store.getClient(id) !== undefined);
 					broadcastClients();
 				}
 				return removed;
