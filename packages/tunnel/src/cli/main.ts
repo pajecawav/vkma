@@ -14,7 +14,7 @@ import { findConfigFile } from "../config/resolve.ts";
 import { CLOUDFLARED_PROVIDER, PROFILE_PATTERN } from "../constants.ts";
 import { isProfileReadError } from "../core/identity.ts";
 import { routeHostname } from "../core/route.ts";
-import { createTunnel } from "../core/tunnel.ts";
+import { createTunnel, getTunnelProvider, tunnelProviderIds } from "../core/tunnel.ts";
 import type { TunnelEvent, TunnelHandle } from "../core/types.ts";
 import { TunnelError, isTunnelError } from "../errors.ts";
 import {
@@ -52,6 +52,13 @@ const ABORT_GRACE_MS = 3000;
  * that declares a longer `closeTimeoutMs` gets that long.
  */
 const CLOSE_TIMEOUT_MS = 3000;
+export const CLI_EXIT_DRAIN_MS = 2000;
+
+/** Leave time for the grace period, provider cleanup and output to drain. */
+export function cliSignalTimeoutMs(): number {
+	const caps = tunnelProviderIds().map(id => getTunnelProvider(id).closeTimeoutMs?.() ?? 0);
+	return ABORT_GRACE_MS + Math.max(CLOSE_TIMEOUT_MS, ...caps) + CLI_EXIT_DRAIN_MS;
+}
 
 export interface MainOptions {
 	readonly env?: Record<string, string | undefined>;
@@ -271,6 +278,7 @@ async function runTunnel(
 		cwd: context.cwd,
 		configPath: parsed.values.config,
 		overrides: flagOverrides(parsed),
+		signal: context.signal,
 	});
 
 	if (logger.json) {

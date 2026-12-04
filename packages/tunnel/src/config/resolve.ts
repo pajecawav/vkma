@@ -32,7 +32,13 @@ import {
 	DEFAULT_PROVIDER,
 	type TunnelProviderId,
 } from "../constants.ts";
-import { ConfigValidationError, TunnelError, type ConfigIssue } from "../errors.ts";
+import {
+	abortedTunnelError,
+	checkTunnelAbort,
+	ConfigValidationError,
+	TunnelError,
+	type ConfigIssue,
+} from "../errors.ts";
 import { loadConfigFile, type LoadedConfigFile } from "./load.ts";
 import {
 	CONFIG_DEFAULTS,
@@ -63,6 +69,8 @@ export interface ResolveTunnelConfigOptions {
 	readonly configPath?: string;
 	/** Highest-precedence overrides (CLI flags, plugin options). */
 	readonly overrides?: TunnelConfigInput;
+	/** Cancels waiting for config evaluation. */
+	readonly signal?: AbortSignal;
 }
 
 export interface ResolveTunnelConfigResult {
@@ -102,7 +110,8 @@ export async function resolveTunnelConfig(
 ): Promise<ResolveTunnelConfigResult> {
 	const cwd = options.cwd ?? process.cwd();
 
-	const file = await discoverAndLoad(options.configPath, cwd);
+	const file = await discoverAndLoad(options.configPath, cwd, options.signal);
+	checkTunnelAbort(options.signal);
 	const sources: Partial<Record<keyof ResolvedTunnelConfig, ConfigSource>> = {};
 
 	// Merge layers: file, then overrides. Later layers win.
@@ -184,15 +193,31 @@ export async function resolveTunnelConfig(
 async function discoverAndLoad(
 	configPath: string | undefined,
 	cwd: string,
+	signal?: AbortSignal,
 ): Promise<LoadedConfigFile | undefined> {
+	checkTunnelAbort(signal);
 	if (configPath) {
 		if (!fs.existsSync(configPath)) {
 			throw new TunnelError("config", `Config file not found: ${configPath}`);
 		}
-		return loadConfigFile(configPath);
 	}
-	const found = findConfigFile(cwd);
-	return found ? loadConfigFile(found) : undefined;
+	const found = configPath || findConfigFile(cwd);
+	if (found === undefined) {
+		return undefined;
+	}
+	if (signal === undefined) {
+		return loadConfigFile(found);
+	}
+	let onAbort: () => void = () => undefined;
+	const aborted = new Promise<never>((_, reject) => {
+		onAbort = () => reject(abortedTunnelError(signal));
+	});
+	signal.addEventListener("abort", onAbort, { once: true });
+	try {
+		return await Promise.race([loadConfigFile(found), aborted]);
+	} finally {
+		signal.removeEventListener("abort", onAbort);
+	}
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {

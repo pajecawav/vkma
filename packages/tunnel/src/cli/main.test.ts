@@ -295,6 +295,53 @@ describe("reset", () => {
 });
 
 describe("config errors", () => {
+	it.skipIf(process.platform === "win32")(
+		"exits on the first SIGINT during async config evaluation",
+		async () => {
+			const config = path.join(cwd, "stuck.mjs");
+			await fs.writeFile(
+				config,
+				`
+			export default async () => {
+				setInterval(() => {}, 1000);
+				console.log("config is waiting");
+				await new Promise(() => {});
+			};
+		`,
+			);
+			const child = spawn(
+				process.execPath,
+				[path.join(import.meta.dirname, "../cli.ts"), "--config", config],
+				{
+					cwd,
+					env: { ...process.env, XDG_DATA_HOME: dataDir },
+					stdio: ["ignore", "pipe", "ignore"],
+				},
+			);
+			let code: number | null | undefined;
+			const closed = new Promise<void>(resolve => {
+				child.once("close", exitCode => {
+					code = exitCode;
+					resolve();
+				});
+			});
+			let output = "";
+			child.stdout?.on("data", (chunk: Buffer) => {
+				output += chunk.toString();
+			});
+			try {
+				await vi.waitFor(() => expect(output).toContain("config is waiting"));
+				child.kill("SIGINT");
+				await vi.waitFor(() => expect(code).toBe(130), { timeout: 3500 });
+			} finally {
+				if (child.exitCode === null && child.signalCode === null) {
+					child.kill("SIGKILL");
+				}
+				await closed;
+			}
+		},
+	);
+
 	it("fails fast for an unknown provider (exit 1)", async () => {
 		const result = await run(["--provider", "nope"]);
 		expect(result.code).toBe(1);
@@ -932,3 +979,4 @@ describe("list with a second provider", () => {
 		expect(result.out).toMatch(/plain-ot.*opentunnel/);
 	});
 });
+import { spawn } from "node:child_process";
