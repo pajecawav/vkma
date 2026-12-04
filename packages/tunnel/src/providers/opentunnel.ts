@@ -86,7 +86,8 @@ async function connectOpenTunnel(
 	checkTunnelAbort(options.signal);
 	const sdk = await loadSdk();
 	checkTunnelAbort(options.signal);
-	const target = `${options.host}:${options.port}`;
+	const { host, port } = options.forwardTarget ?? options;
+	const target = `${host}:${String(port)}`;
 	const route = routeOf(options);
 
 	const client = sdk.create({

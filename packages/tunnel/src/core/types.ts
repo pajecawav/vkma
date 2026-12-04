@@ -138,6 +138,8 @@ export interface TunnelProviderConnectOptions {
 	readonly recordId?: string | null;
 	readonly host: string;
 	readonly port: number;
+	/** Forwarding destination when the core inserts a proxy ahead of the origin. */
+	readonly forwardTarget?: { readonly host: string; readonly port: number };
 	/** The `opentunnel` section as the caller gave it; the provider applies its defaults. */
 	readonly opentunnel?: OpentunnelOptionsInput;
 	readonly dataDir: string;

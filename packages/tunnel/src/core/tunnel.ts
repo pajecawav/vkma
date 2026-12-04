@@ -234,8 +234,6 @@ async function connectTunnel(
 	// known after provisioning: on the first run we connect directly and
 	// retarget through `setRoutes` once it is.
 	let proxy: ForwardProxy | undefined;
-	let forwardHost = host;
-	let forwardPort = port;
 	if (hostHeader === "proxy") {
 		const known = existing?.hostname;
 		const alias = known === undefined ? undefined : localhostAliasFor(known);
@@ -246,8 +244,6 @@ async function connectTunnel(
 				tunnelHostname: known,
 				localhostAlias: alias,
 			});
-			forwardHost = "127.0.0.1";
-			forwardPort = proxy.port;
 		}
 	}
 
@@ -260,8 +256,8 @@ async function connectTunnel(
 		connection = await provider.connect({
 			...connectOptions,
 			recordId,
-			host: forwardHost,
-			port: forwardPort,
+			forwardTarget:
+				proxy === undefined ? undefined : { host: "127.0.0.1", port: proxy.port },
 		});
 	} catch (error) {
 		// With a stored identity the rewriting proxy is already listening:

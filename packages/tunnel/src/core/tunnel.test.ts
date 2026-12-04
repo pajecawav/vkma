@@ -168,6 +168,38 @@ describe("createTunnel resource ownership", () => {
 		expect(await listeners()).toBe(before);
 		expect(fakeSdk.stats.closes).toBe(1);
 	});
+
+	it("probes the origin directly while a stored tunnel forwards through the proxy", async () => {
+		await storeIdentity("watch-origin");
+		const fetchMock = vi.fn(async () => new Response(null, { status: 200 }));
+		vi.stubGlobal("fetch", fetchMock);
+		vi.useFakeTimers();
+		try {
+			const handle = await createTunnel({
+				host: "127.0.0.1",
+				port: 4187,
+				profile: "watch-origin",
+				dataDir,
+				env: {},
+			});
+			try {
+				expect(fakeSdk.requests.routes["@"]).toMatch(/^127\.0\.0\.1:\d+$/);
+				expect(fakeSdk.requests.routes["@"]).not.toBe("127.0.0.1:4187");
+				await vi.advanceTimersByTimeAsync(20_001);
+				expect(fetchMock).toHaveBeenNthCalledWith(
+					1,
+					"http://127.0.0.1:4187",
+					expect.anything(),
+				);
+				expect(fetchMock).toHaveBeenNthCalledWith(2, handle.primaryUrl, expect.anything());
+			} finally {
+				await handle.close();
+			}
+		} finally {
+			vi.useRealTimers();
+			vi.unstubAllGlobals();
+		}
+	});
 });
 
 describe("the opentunnel section", () => {
