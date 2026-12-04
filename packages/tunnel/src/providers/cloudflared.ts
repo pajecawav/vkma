@@ -38,7 +38,7 @@ import {
 	resolveCloudflaredBinary,
 } from "./cloudflared-binary.ts";
 import { createEventStream } from "./event-stream.ts";
-import { CLOUDFLARE_ERROR_STATUS, httpStatus, probeHttp } from "./probe.ts";
+import { CLOUDFLARE_ERROR_STATUS, DIRECT_PROBE_TIMEOUT_MS, httpStatus } from "./probe.ts";
 
 /**
  * Every timing in one mutable object so tests can shrink them; production
@@ -333,6 +333,7 @@ async function connectCloudflared(
 	/** When the live run last settled; a death long after it starts a new streak. */
 	let settledAt: number | undefined;
 	let failures = 0;
+	let checking = false;
 	let watchdog: NodeJS.Timeout | undefined;
 	let current: Run | undefined;
 	const lifetime = new AbortController();
@@ -560,6 +561,7 @@ async function connectCloudflared(
 		}
 		announced = true;
 		settledAt = Date.now();
+		failures = 0;
 	}
 
 	/**
@@ -666,34 +668,47 @@ async function connectCloudflared(
 	};
 
 	const check = async (): Promise<void> => {
-		if (tornDown || respawning || state !== "connected" || url === undefined) {
+		const run = current;
+		const publicUrl = url;
+		const isCurrent = (): boolean =>
+			!tornDown && !respawning && state === "connected" && current === run;
+		if (!isCurrent() || checking || run === undefined || publicUrl === undefined) {
 			return;
 		}
-		// A target that fails directly is the problem itself: no restart.
-		if (!(await probeHttp(`http://${options.host}:${String(options.port)}`))) {
-			failures = 0;
-			return;
-		}
-		// The Cloudflare edge answers `530` while the tunnel behind it is dead,
-		// so here the STATUS is the signal, not the presence of a reply.
-		const status = await httpStatus(url, timings.probeTimeoutMs);
-		failures = status !== undefined && status < CLOUDFLARE_ERROR_STATUS ? 0 : failures + 1;
-		if (
-			failures >= timings.watchdogFailureLimit &&
-			!tornDown &&
-			!respawning &&
-			current !== undefined
-		) {
-			failures = 0;
-			// The process's own "Unregistered" line must not add a second
-			// `disconnected` under this one.
-			registered = false;
-			events.push({
-				type: "disconnected",
-				reason: "health watchdog: the tunnel stopped serving, restarting cloudflared",
-			});
-			// The exit starts the usual respawn with backoff.
-			await stopRun(current);
+		checking = true;
+		const probeOptions = { signal: lifetime.signal };
+		try {
+			const direct = await httpStatus(
+				`http://${options.host}:${String(options.port)}`,
+				DIRECT_PROBE_TIMEOUT_MS,
+				probeOptions,
+			);
+			if (!isCurrent()) {
+				return;
+			}
+			if (direct === undefined) {
+				failures = 0;
+				return;
+			}
+			const status = await httpStatus(publicUrl, timings.probeTimeoutMs, probeOptions);
+			if (!isCurrent()) {
+				return;
+			}
+			// No response only describes this machine's reachability. An
+			// actual edge error is evidence that visitors cannot use the URL.
+			failures = status !== undefined && status >= CLOUDFLARE_ERROR_STATUS ? failures + 1 : 0;
+			if (failures >= timings.watchdogFailureLimit) {
+				failures = 0;
+				registered = false;
+				state = "reconnecting";
+				events.push({
+					type: "disconnected",
+					reason: "health watchdog: the tunnel stopped serving, restarting cloudflared",
+				});
+				await stopRun(run);
+			}
+		} finally {
+			checking = false;
 		}
 	};
 

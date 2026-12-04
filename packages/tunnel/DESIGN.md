@@ -324,15 +324,9 @@ with the sandbox.
 ## Open
 
 - **A machine that cannot reach the edge while its visitors can.** The
-  warm-up gate and the health watchdog both probe from the machine, and by
-  code a probe with no answer at all counts exactly like an error status.
-  So in that case a start waits out the whole cap, silently, and the
-  watchdog restarts a tunnel that may be serving fine, which gives a new
-  Quick Tunnel URL every cycle. This was not reproduced: in the earlier
-  evening runs nobody could reach the URL, so the two cases could not be
-  told apart. The fix would let only an edge answer in the error range mean
-  "the tunnel is down", and read "no answer" as "this machine's
-  reachability is in doubt".
+  warm-up still waits out its cap if the local machine cannot reach the
+  public URL. The watchdog restarts only after consecutive edge errors;
+  transport failures alone cannot tell whether visitors can reach the URL.
 - Token mode with a real token. It needs a hostname on a Cloudflare zone.
 - `protocol: "quic"` on a network where it can work.
 - The URL opened inside a VK client (the iframe on a phone).

@@ -783,4 +783,61 @@ describe("cloudflared provider — staying up and stopping", () => {
 			await connection.close();
 		}
 	});
+
+	it("does not restart for transport failures seen only by the public probe", async () => {
+		fast();
+		Object.assign(cloudflaredTimings, { watchdogIntervalMs: 25, watchdogFailureLimit: 2 });
+		const env = await fake();
+		const connection = await connect({ env, keepAlive: true });
+		let failures = 0;
+		vi.mocked(fetch).mockImplementation(async input => {
+			const url =
+				typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+			if (url.includes("trycloudflare.com")) {
+				failures += 1;
+				throw new Error("local DNS unavailable");
+			}
+			return new Response(null, { status: 200 });
+		});
+		try {
+			await vi.waitFor(() => expect(failures).toBeGreaterThan(2));
+			expect(await launches()).toBe(1);
+			expect(connection.status().state).toBe("connected");
+		} finally {
+			await connection.close();
+		}
+	});
+
+	it("ignores an old probe that returns after a replacement settles", async () => {
+		fast();
+		Object.assign(cloudflaredTimings, { watchdogIntervalMs: 25, watchdogFailureLimit: 1 });
+		const env = await fake({ FAKE_CF_EXIT_AFTER: "350", FAKE_CF_EXIT_AFTER_LAUNCH: "1" });
+		const connection = await connect({ env, keepAlive: true });
+		let answerOldProbe: ((response: Response) => void) | undefined;
+		let freshProbes = 0;
+		vi.mocked(fetch).mockImplementation(async input => {
+			const url =
+				typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+			if (url.includes("fake-tunnel-1")) {
+				return new Promise<Response>(resolve => {
+					answerOldProbe = resolve;
+				});
+			}
+			if (url.includes("fake-tunnel-2")) {
+				freshProbes += 1;
+			}
+			return new Response(null, { status: 200 });
+		});
+		try {
+			await vi.waitFor(() => expect(answerOldProbe).toBeDefined());
+			await vi.waitFor(() => expect(connection.hostname).toContain("fake-tunnel-2"));
+			answerOldProbe?.(new Response(null, { status: 530 }));
+			await vi.waitFor(() => expect(freshProbes).toBeGreaterThan(1));
+			expect(await launches()).toBe(2);
+			expect(connection.status().state).toBe("connected");
+		} finally {
+			answerOldProbe?.(new Response(null, { status: 200 }));
+			await connection.close();
+		}
+	});
 });
