@@ -12,7 +12,7 @@
 import type { ClientInfo } from "@vkma.dev/protocol";
 import type { TapEvent } from "@vkma.dev/protocol/schemas";
 
-export const PROTOCOL_VERSION = 1 as const;
+export const PROTOCOL_VERSION = 2 as const;
 
 /** Request-id prefix of the inspector's own bridge instance, the capture
  * layers drop its sends so an execute never lands twice in the timeline
@@ -33,6 +33,8 @@ export interface InspectHelloMessage {
 	t: "hello";
 	/** Registration + heartbeat (same contract as `vkma:hello`). */
 	info: ClientInfo;
+	/** Private proof of a remembered collector's identity; never shown in the panel. */
+	resumeKey: string;
 }
 
 export interface InspectEventsMessage {

@@ -73,7 +73,7 @@ function PanelBody({ runtime }: { runtime: InspectRuntime }) {
 					)}
 					{connection.approvals.map(request => (
 						<ApprovalCard
-							key={request.clientId}
+							key={request.requestId}
 							request={request}
 							onApprove={connection.approve}
 							onDeny={connection.deny}
@@ -94,8 +94,8 @@ function ApprovalCard({
 	onDeny,
 }: {
 	request: InspectConnection["approvals"][number];
-	onApprove: (clientId: string, remember: boolean) => void;
-	onDeny: (clientId: string) => void;
+	onApprove: (requestId: string, remember: boolean) => void;
+	onDeny: (requestId: string) => void;
 }) {
 	const info = request.info;
 	const host = safeHost(info.url);
@@ -110,13 +110,21 @@ function ApprovalCard({
 				{platformLabel(info.platform)} · {shortId(info.clientId)}
 			</span>
 			<span className="ml-auto flex items-center gap-1.5">
-				<Button variant="ghost" size="sm" onClick={() => onDeny(info.clientId)}>
+				<Button variant="ghost" size="sm" onClick={() => onDeny(request.requestId)}>
 					Deny
 				</Button>
-				<Button variant="outline" size="sm" onClick={() => onApprove(info.clientId, true)}>
+				<Button
+					variant="outline"
+					size="sm"
+					onClick={() => onApprove(request.requestId, true)}
+				>
 					Always allow
 				</Button>
-				<Button variant="solid" size="sm" onClick={() => onApprove(info.clientId, false)}>
+				<Button
+					variant="solid"
+					size="sm"
+					onClick={() => onApprove(request.requestId, false)}
+				>
 					Allow
 				</Button>
 			</span>

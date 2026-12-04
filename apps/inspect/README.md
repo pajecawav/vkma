@@ -39,7 +39,7 @@ Requests pair with responses by the wire `request_id` (vk-bridge injects it befo
 ## Security posture
 
 - **The peer id is the capability.** Anyone holding it can connect as an inspector and read traffic including launch params (`sign`, `access_token` are blurred in the UI but live on the wire). Keep the snippet out of public repos, or hit **Rotate**.
-- **The approve gate is on by default**: new pages park until allowed. "Always allow" remembers the page's client id (it survives reloads); turning the gate off lets everyone in immediately.
+- **The approve gate is on by default**: new connections wait for approval. “Always allow” remembers the page's private resume credential across reloads in the same tab. Approvals from older versions must be granted again.
 - **No TURN, ever.** The ICE config is STUN-only. Relay servers are architecturally absent, and a pair that cannot connect directly fails honestly. Same Wi-Fi always works; many LTE↔broadband pairs do; symmetric NAT does not.
 - Signaling rides our own broker (`peer.inspect.vkma.dev`: `deploy/peerjs/compose.yml` on the VPS, published on loopback behind the Caddyfile): it pairs the two sides and sees candidate IPs (metadata), while the data itself is DTLS peer-to-peer. The public PeerJS cloud sat here before; it sits behind Cloudflare, blocked in Russia. STUN stays what it was, Google's public server alone (`ICE_SERVERS` in that file); widening it is a per-network call, see the comment there.
 

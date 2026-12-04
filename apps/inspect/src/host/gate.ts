@@ -1,20 +1,13 @@
 /**
- * The approve gate: every inspector connection parks until the human
- * behind the panel lets it in. ON by default. A leaked peer id (a
- * committed script tag is the realistic leak) grants `vkma:state` with
- * launch params (`sign`, `access_token`), so the default posture is
- * "prove a phone is actually connecting".
+ * The approve gate: new connections wait until the operator admits
+ * them. A peer id lets callers reach the panel and is not an approval.
  *
- * "Always allow" remembers a clientId (the phone keeps it in
- * sessionStorage across reloads, so the friction is once per page
- * lifetime); denials live for this panel load only. A denied page that
- * reconnects just re-appears as pending. Denying a remembered id also
- * revokes its persisted grant: the deny gesture must survive reloads
- * exactly like the grant does.
+ * "Always allow" remembers the client's private resume credential.
+ * Denials live for this panel load and revoke any persisted grant.
  */
 
 const GATE_KEY = "vkma:inspect:gate";
-const APPROVED_KEY = "vkma:inspect:approved";
+const APPROVED_KEY = "vkma:inspect:approved-credentials";
 const APPROVED_CAP = 32;
 
 function readStore(key: string): string | null {

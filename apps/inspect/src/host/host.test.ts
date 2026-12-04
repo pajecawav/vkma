@@ -1,5 +1,6 @@
 import type { ClientInfo } from "@vkma.dev/protocol";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { PROTOCOL_VERSION } from "../shared/protocol.ts";
 import { InspectHost, type HostChannel, type ApprovalRequest } from "./host.ts";
 
 /**
@@ -10,6 +11,10 @@ import { InspectHost, type HostChannel, type ApprovalRequest } from "./host.ts";
 class FakeChannel implements HostChannel {
 	public sent: import("../shared/protocol.ts").HostMessage[] = [];
 	public closed = false;
+
+	public binding(): string {
+		return "test-binding";
+	}
 
 	public send(message: import("../shared/protocol.ts").HostMessage): void {
 		this.sent.push(message);
@@ -34,9 +39,14 @@ const info = (clientId: string, overrides: Partial<ClientInfo> = {}): ClientInfo
 	...overrides,
 });
 
-const hello = (client: ClientInfo) => ({ v: 1 as const, t: "hello" as const, info: client });
+const hello = (client: ClientInfo, resumeKey = "a".repeat(43)) => ({
+	v: PROTOCOL_VERSION,
+	t: "hello" as const,
+	info: client,
+	resumeKey,
+});
 const events = (clientId: string, rows: unknown[]) => ({
-	v: 1 as const,
+	v: PROTOCOL_VERSION,
 	t: "events" as const,
 	clientId,
 	events: rows,
@@ -65,9 +75,16 @@ describe("InspectHost", () => {
 		// signs, so the challenge is answered even while undecided (and
 		// answering it discloses nothing: the public half is public)
 		const nonce = "a".repeat(43);
-		host.handleMessage(channel, { v: 1, t: "challenge", nonce });
+		host.handleMessage(channel, { v: PROTOCOL_VERSION, t: "challenge", nonce });
 		await Promise.resolve();
-		expect(channel.sent).toEqual([{ v: 1, t: "challenge-proof", nonce, sig: `sig(${nonce})` }]);
+		expect(channel.sent).toEqual([
+			{
+				v: PROTOCOL_VERSION,
+				t: "challenge-proof",
+				nonce,
+				sig: `sig(vkma-inspect:panel-proof:test-binding:${nonce})`,
+			},
+		]);
 		// the challenge proves nothing about the sender, no admission
 		expect(host.pendingApprovals()).toEqual([]);
 		expect(host.snapshot().clients).toEqual([]);
@@ -79,7 +96,7 @@ describe("InspectHost", () => {
 		const channel = new FakeChannel();
 		host.addChannel(channel);
 
-		host.handleMessage(channel, { v: 1, t: "challenge", nonce: "short" });
+		host.handleMessage(channel, { v: PROTOCOL_VERSION, t: "challenge", nonce: "short" });
 		await Promise.resolve();
 		expect(channel.sent).toEqual([]);
 	});
@@ -89,7 +106,7 @@ describe("InspectHost", () => {
 		const channel = new FakeChannel();
 		host.addChannel(channel);
 
-		host.handleMessage(channel, { v: 1, t: "challenge", nonce: "a".repeat(43) });
+		host.handleMessage(channel, { v: PROTOCOL_VERSION, t: "challenge", nonce: "a".repeat(43) });
 		await Promise.resolve();
 		expect(channel.sent).toEqual([]);
 	});
@@ -195,7 +212,7 @@ describe("InspectHost", () => {
 		expect(host.store.listClients()).toHaveLength(0); // parked, not registered
 		expect(approvals.at(-1)?.[0]?.info.appId).toBe("42");
 
-		host.approve("c1", false);
+		host.approve(host.pendingApprovals()[0].requestId, false);
 		expect(approvals.at(-1)).toHaveLength(0);
 		expect(host.store.listClients().map(c => c.clientId)).toEqual(["c1"]);
 		host.timelineHub.flush();
@@ -209,7 +226,7 @@ describe("InspectHost", () => {
 		const host = new InspectHost();
 		const channel = new FakeChannel();
 		host.addChannel(channel);
-		host.handleMessage(channel, { v: 1, t: "hello", info: { ...info("c1"), appId: null } });
+		host.handleMessage(channel, { ...hello(info("c1")), info: { ...info("c1"), appId: null } });
 
 		expect(host.pendingApprovals().map(pending => pending.clientId)).toEqual(["c1"]);
 		expect(host.pendingApprovals()[0]?.info.appId).toBeUndefined();
@@ -221,7 +238,7 @@ describe("InspectHost", () => {
 		const channel = new FakeChannel();
 		host.addChannel(channel);
 		host.handleMessage(channel, hello(info("c1")));
-		host.approve("c1", false);
+		host.approve(host.pendingApprovals()[0].requestId, false);
 		expect(host.pendingApprovals()).toHaveLength(0);
 
 		// heartbeats on the live connection flow through
@@ -242,12 +259,36 @@ describe("InspectHost", () => {
 		const channel = new FakeChannel();
 		host.addChannel(channel);
 		host.handleMessage(channel, hello(info("c1")));
-		host.approve("c1", true);
+		host.approve(host.pendingApprovals()[0].requestId, true);
 
 		const next = new InspectHost(); // fresh page load, same storage
-		next.addChannel(channel);
-		next.handleMessage(channel, hello(info("c1")));
+		const reconnected = new FakeChannel();
+		next.addChannel(reconnected);
+		next.handleMessage(reconnected, hello(info("c1")));
 		expect(next.store.listClients().map(c => c.clientId)).toEqual(["c1"]);
+	});
+
+	it("allows only the selected connection and keeps its first hello", () => {
+		const host = new InspectHost();
+		const first = new FakeChannel();
+		const selected = new FakeChannel();
+		host.addChannel(first);
+		host.addChannel(selected);
+		host.handleMessage(first, hello(info("c1", { appId: "1" }), "b".repeat(43)));
+		host.handleMessage(selected, hello(info("c1", { appId: "2" })));
+		const request = host.pendingApprovals()[1];
+		host.handleMessage(selected, hello(info("c1", { appId: "3" })));
+		host.approve(request.requestId, true);
+
+		expect(host.pendingApprovals()).toHaveLength(1);
+		expect(host.store.getClient("c1")?.appId).toBe("2");
+		expect(host.snapshot().clients[0]).not.toHaveProperty("resumeKey");
+
+		const next = new InspectHost();
+		next.addChannel(first);
+		next.handleMessage(first, hello(info("c1"), "b".repeat(43)));
+		expect(next.pendingApprovals()).toHaveLength(1);
+		expect(next.store.listClients()).toHaveLength(0);
 	});
 
 	it("a denied connection closes and stays silent when it returns", () => {
@@ -255,7 +296,7 @@ describe("InspectHost", () => {
 		const channel = new FakeChannel();
 		host.addChannel(channel);
 		host.handleMessage(channel, hello(info("c1")));
-		host.deny("c1");
+		host.deny(host.pendingApprovals()[0].requestId);
 
 		expect(channel.closed).toBe(true);
 		const second = new FakeChannel();
@@ -267,14 +308,15 @@ describe("InspectHost", () => {
 
 	it("deny disconnects an already admitted connection too", () => {
 		const host = new InspectHost();
-		host.setGateEnabled(false); // admission is implicit
 		const channel = new FakeChannel();
 		host.addChannel(channel);
 		host.handleMessage(channel, hello(info("c-live")));
+		const { requestId } = host.pendingApprovals()[0];
+		host.approve(requestId, true);
 
 		// the page turned hostile AFTER it was admitted: deny must cut
 		// the live stream and revoke the future grant alike
-		host.deny("c-live");
+		host.deny(requestId);
 		expect(channel.closed).toBe(true);
 
 		// and nothing flows back on a re-connect either
@@ -323,7 +365,7 @@ describe("InspectHost", () => {
 		});
 
 		host.handleMessage(channel, {
-			v: 1,
+			v: PROTOCOL_VERSION,
 			t: "exec-result",
 			execId: (request as { execId: number }).execId,
 			clientId: "c1",
@@ -356,7 +398,7 @@ describe("InspectHost", () => {
 		const victim = new FakeChannel();
 		host.addChannel(victim);
 		host.handleMessage(victim, hello(info("victim")));
-		host.approve("victim", false);
+		host.approve(host.pendingApprovals()[0].requestId, false);
 
 		// the operator executes against the victim; a rogue connection that
 		// skips hello must neither settle it nor inject timeline rows, and
@@ -366,7 +408,7 @@ describe("InspectHost", () => {
 		host.addChannel(rogue);
 		host.handleMessage(rogue, events("victim", [tapSend(1)]));
 		host.handleMessage(rogue, {
-			v: 1,
+			v: PROTOCOL_VERSION,
 			t: "exec-result",
 			execId: 1,
 			clientId: "victim",
@@ -400,7 +442,7 @@ describe("InspectHost", () => {
 
 		// the attacker forges a settlement for the victim's execId
 		host.handleMessage(attacker, {
-			v: 1,
+			v: PROTOCOL_VERSION,
 			t: "exec-result",
 			execId: request.execId,
 			clientId: "c1",
@@ -409,7 +451,7 @@ describe("InspectHost", () => {
 		});
 		// ...and so does the victim's own connection (the genuine answer)
 		host.handleMessage(victim, {
-			v: 1,
+			v: PROTOCOL_VERSION,
 			t: "exec-result",
 			execId: request.execId,
 			clientId: "c1",
@@ -451,11 +493,10 @@ describe("InspectHost", () => {
 
 	it("a second connection claiming a live client's id is closed, not bound", () => {
 		const host = new InspectHost();
-		// "always allow" c1 so the claimant would auto-admit
-		localStorage.setItem("vkma:inspect:approved", JSON.stringify(["c1"]));
 		const victim = new FakeChannel();
 		host.addChannel(victim);
 		host.handleMessage(victim, hello(info("c1")));
+		host.approve(host.pendingApprovals()[0].requestId, true);
 
 		const claimant = new FakeChannel();
 		host.addChannel(claimant);

@@ -6,6 +6,7 @@ import type {
 	ExecResult,
 	WireEvent,
 } from "@vkma.dev/protocol";
+import { challengeTranscript } from "../shared/channel-binding.ts";
 import { MAX_CONNS, MAX_PARKED_BYTES, MAX_PENDING_BUFFER } from "../shared/config.ts";
 import { PROTOCOL_VERSION, type HostMessage } from "../shared/protocol.ts";
 import { Gate } from "./gate.ts";
@@ -13,6 +14,7 @@ import { BatchedHub, Hub } from "./hub.ts";
 import {
 	parseInspectorMessage,
 	type ParsedChallenge,
+	type ParsedHello,
 	type ParsedInspectorMessage,
 } from "./messages.ts";
 
@@ -26,11 +28,13 @@ import {
 
 /** What the PeerJS layer registers for every live DataConnection. */
 export interface HostChannel {
+	binding(): string | undefined;
 	send(message: HostMessage): void;
 	close(): void;
 }
 
 export interface ApprovalRequest {
+	requestId: string;
 	clientId: string;
 	info: ClientInfo;
 	receivedAt: number;
@@ -38,12 +42,14 @@ export interface ApprovalRequest {
 
 interface ConnState {
 	channel: HostChannel;
+	claim?: ParsedHello;
+	requestId?: string;
 	/** Set by the first hello; frozen afterwards, one connection, one
 	 * identity (heartbeats may not re-claim a different clientId). */
 	clientId?: string;
 	/** Gate verdict while the human has not answered yet. */
 	pending?: ApprovalRequest;
-	/** Messages parked behind the gate (hello included), bounded by count
+	/** Messages parked behind the gate, bounded by count
 	 * AND bytes; replayed in arrival order once the connection is
 	 * admitted. */
 	buffered: ParsedInspectorMessage[];
@@ -108,13 +114,8 @@ export class InspectHost {
 				if (state.admitted) {
 					continue;
 				}
-				const messages = state.buffered;
-				state.pending = undefined;
-				state.buffered = [];
-				state.parkedBytes = 0;
-				state.admitted = true;
-				for (const message of messages) {
-					this.dispatch(state, message);
+				if (state.claim !== undefined) {
+					this.admit(state, state.claim);
 				}
 			}
 		}
@@ -123,35 +124,25 @@ export class InspectHost {
 
 	/** Approve a parked connection and replay everything it sent while
 	 * the human was deciding. */
-	public approve(clientId: string, remember: boolean): void {
-		this.gate.approve(clientId, remember);
-		const states = [...this.conns].filter(state => state.pending?.clientId === clientId);
-		for (const state of states) {
-			const parked = state.buffered;
-			state.pending = undefined;
-			state.buffered = [];
-			state.parkedBytes = 0;
-			state.admitted = true;
-			for (const message of parked) {
-				this.dispatch(state, message);
-			}
+	public approve(requestId: string, remember: boolean): void {
+		const state = [...this.conns].find(state => state.pending?.requestId === requestId);
+		const claim = state?.claim;
+		if (!state || !claim) {
+			return;
+		}
+		if (this.admit(state, claim)) {
+			this.gate.approve(this.principal(claim), remember);
 		}
 		this.publishApprovals();
 	}
 
-	/** Deny a parked connection: close it and stay silent if it returns
-	 * (for this panel load). A denial also revokes any persisted
-	 * "Always allow" grant for the id, and disconnects an already
-	 * admitted connection, so a trusted-then-hostile page stops
-	 * streaming without a panel reload. */
-	public deny(clientId: string): void {
-		this.gate.deny(clientId);
-		for (const state of this.conns) {
-			if (state.pending?.clientId === clientId || state.clientId === clientId) {
-				this.dropChannel(state.channel);
-			}
+	/** Deny one connection and revoke its credential, even after admission. */
+	public deny(requestId: string): void {
+		const state = [...this.conns].find(state => state.requestId === requestId);
+		if (state?.claim !== undefined) {
+			this.gate.deny(this.principal(state.claim));
+			this.dropChannel(state.channel);
 		}
-		this.publishApprovals();
 	}
 
 	/** Rotate: trust is re-anchored to a fresh capability. Remembered
@@ -219,12 +210,9 @@ export class InspectHost {
 		// faces an approval card) cannot reach the store at all. The
 		// hello itself still flows to dispatch: it is the message that
 		// decides (deny / park behind a card / auto-admit a remembered id).
-		if (!state.admitted && this.gate.isEnabled() && message.t !== "hello") {
+		if (!state.admitted && message.t !== "hello") {
 			this.park(state, message);
 			return;
-		}
-		if (!this.gate.isEnabled()) {
-			state.admitted = true; // gate off: admission is implicit
 		}
 		this.dispatch(state, message);
 	}
@@ -258,7 +246,7 @@ export class InspectHost {
 		// exec-result settles it only when it returns on that connection.
 		const { execId, promise } = this.store.beginExec(bound.channel);
 		bound.channel.send({
-			v: 1,
+			v: PROTOCOL_VERSION,
 			t: "execute",
 			execId,
 			clientId,
@@ -281,11 +269,12 @@ export class InspectHost {
 
 	private async answerChallenge(state: ConnState, message: ParsedChallenge): Promise<void> {
 		const signer = this.signer;
-		if (signer === undefined) {
+		const binding = state.channel.binding();
+		if (signer === undefined || binding === undefined) {
 			return; // key still loading, the inspector redials
 		}
 		try {
-			const sig = await signer(message.nonce);
+			const sig = await signer(challengeTranscript(binding, message.nonce));
 			state.channel.send({
 				v: PROTOCOL_VERSION,
 				t: "challenge-proof",
@@ -312,7 +301,12 @@ export class InspectHost {
 		if (state.buffered.length >= MAX_PENDING_BUFFER) {
 			return; // drop-newest, bounded
 		}
-		const size = JSON.stringify(message)?.length ?? 0;
+		let size: number;
+		try {
+			size = JSON.stringify(message).length;
+		} catch {
+			return;
+		}
 		if (state.parkedBytes + size > MAX_PARKED_BYTES) {
 			return; // byte budget exhausted, the card still surfaces
 		}
@@ -320,26 +314,63 @@ export class InspectHost {
 		state.parkedBytes += size;
 	}
 
+	private principal(hello: ParsedHello): string {
+		return JSON.stringify([hello.info.clientId, hello.resumeKey]);
+	}
+
+	private admit(state: ConnState, hello: ParsedHello): boolean {
+		const parked = state.buffered;
+		state.pending = undefined;
+		state.buffered = [];
+		state.parkedBytes = 0;
+		state.admitted = true;
+		this.register(state, hello.info);
+		if (!this.conns.has(state)) {
+			return false;
+		}
+		for (const message of parked) {
+			this.dispatch(state, message);
+		}
+		return true;
+	}
+
 	private dispatch(state: ConnState, message: ParsedInspectorMessage): void {
 		switch (message.t) {
 			case "hello": {
 				const info = message.info;
-				if (this.gate.isDenied(info.clientId)) {
+				const principal = this.principal(message);
+				if (state.claim !== undefined && this.principal(state.claim) !== principal) {
 					this.dropChannel(state.channel);
 					return;
 				}
-				if (
-					!state.admitted &&
-					this.gate.isEnabled() &&
-					!this.gate.isApproved(info.clientId)
-				) {
-					state.pending = { clientId: info.clientId, info, receivedAt: Date.now() };
-					this.park(state, message);
+				if (this.gate.isDenied(principal)) {
+					this.dropChannel(state.channel);
+					return;
+				}
+				if (state.admitted) {
+					this.register(state, info);
+					return;
+				}
+				if (state.claim !== undefined) {
+					return; // the operator's pending card is immutable
+				}
+				if (this.byClient.has(info.clientId)) {
+					this.dropChannel(state.channel);
+					return;
+				}
+				state.claim = message;
+				state.requestId = crypto.randomUUID();
+				if (this.gate.isEnabled() && !this.gate.isApproved(principal)) {
+					state.pending = {
+						requestId: state.requestId,
+						clientId: info.clientId,
+						info,
+						receivedAt: Date.now(),
+					};
 					this.publishApprovals();
 					return;
 				}
-				state.admitted = true;
-				this.register(state, info);
+				this.admit(state, message);
 				return;
 			}
 			case "events": {

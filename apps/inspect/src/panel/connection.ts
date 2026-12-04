@@ -27,8 +27,8 @@ export interface InspectConnection {
 	/** Gate state and the parked connections waiting on the human. */
 	gateEnabled: boolean;
 	approvals: ApprovalRequest[];
-	approve: (clientId: string, remember: boolean) => void;
-	deny: (clientId: string) => void;
+	approve: (requestId: string, remember: boolean) => void;
+	deny: (requestId: string) => void;
 	setGateEnabled: (enabled: boolean) => void;
 	/** Setup screen inputs. */
 	peerId: string | undefined;
@@ -104,11 +104,11 @@ export function useInspect(runtime: InspectRuntime): InspectConnection {
 	);
 
 	const approve = useCallback<InspectConnection["approve"]>(
-		(clientId, remember) => host.approve(clientId, remember),
+		(requestId, remember) => host.approve(requestId, remember),
 		[host],
 	);
 
-	const deny = useCallback<InspectConnection["deny"]>(clientId => host.deny(clientId), [host]);
+	const deny = useCallback<InspectConnection["deny"]>(requestId => host.deny(requestId), [host]);
 
 	const setGateEnabled = useCallback<InspectConnection["setGateEnabled"]>(
 		enabled => {
