@@ -84,8 +84,8 @@ function useHostTabs(): number[] | undefined {
 interface TabFeed {
 	probe: WERPClient;
 	client: WERPClient;
-	/** By the HOST's seq; globally colliding, only the merger sees these. */
-	events: Map<number, WireEvent>;
+	/** Bounded history in the host's sequence order, before merging tabs. */
+	events: WireEvent[];
 	/** The host store's epoch: a reload restarts its seq, ghosts are purged. */
 	runId?: string;
 	clients: ClientStatus[];
@@ -119,7 +119,7 @@ export function useVkmaAllTabs(): GlobalConnection {
 	const publish = useCallback(() => {
 		const feeds = [...feedsRef.current.values()];
 		setDerived({
-			events: mergerRef.current.merge(feeds.map(feed => ({ events: feed.events.values() }))),
+			events: mergerRef.current.merge(feeds),
 			clients: feeds.flatMap(feed => feed.clients),
 			live: feeds.filter(feed => feed.state === "live").length,
 			probing: feeds.filter(feed => feed.state === "probing").length,
@@ -162,7 +162,7 @@ export function useVkmaAllTabs(): GlobalConnection {
 				const feed: TabFeed = {
 					probe,
 					client,
-					events: new Map(),
+					events: [],
 					clients: [],
 					state: "probing",
 				};
@@ -175,18 +175,15 @@ export function useVkmaAllTabs(): GlobalConnection {
 							return;
 						}
 						feed.state = "live";
-						if (feed.runId !== state.runId) {
+						if (feed.runId === undefined || feed.runId === state.runId) {
 							feed.runId = state.runId;
-							feed.events.clear();
+							feed.events = absorbEvents(state.events, feed.events);
+							feed.clients = state.clients;
 						}
-						for (const event of state.events) {
-							feed.events.set(event.seq, event);
-						}
-						feed.clients = state.clients;
 						publish();
 					})
 					.catch(() => {
-						if (feeds.get(tabId) !== feed) {
+						if (feeds.get(tabId) !== feed || feed.state === "live") {
 							return;
 						}
 						feed.state = "dead";
@@ -202,13 +199,10 @@ export function useVkmaAllTabs(): GlobalConnection {
 						// reloaded (werpc resurrected the subscription): its seq
 						// restarted, the previous run's events are ghosts.
 						const runId = batch.at(-1)?.runId;
-						if (runId !== undefined && feed.runId !== runId) {
+						if (runId !== undefined) {
 							feed.runId = runId;
-							feed.events.clear();
 						}
-						for (const event of batch) {
-							feed.events.set(event.seq, event);
-						}
+						feed.events = absorbEvents(feed.events, batch);
 						// Data is proof of a host, and covers a probe that raced a
 						// not-yet-injected host script (extension installed while
 						// the tab was already open): without this the feed would
@@ -232,11 +226,7 @@ export function useVkmaAllTabs(): GlobalConnection {
 						if (feeds.get(tabId) !== feed) {
 							return;
 						}
-						for (const [seq, event] of feed.events) {
-							if (event.clientId === clientId) {
-								feed.events.delete(seq);
-							}
-						}
+						feed.events = feed.events.filter(event => event.clientId !== clientId);
 						publish();
 					},
 				});
