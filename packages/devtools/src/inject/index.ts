@@ -81,6 +81,7 @@ const pluginConfig =
 	).__VKMA_DEVTOOLS_CONFIG__ ?? {};
 
 const CLIENT_ID_KEY = "vkma:clientId";
+const RESUME_KEY = "vkma:devtools:resume-key";
 const CLIENT_ID_CHANNEL = "vkma:client-ids";
 const HEARTBEAT_MS = 5_000;
 const FLUSH_MS = 250;
@@ -128,6 +129,22 @@ function collectLaunchParams(): Record<string, string> {
 }
 
 let clientId = getOrCreateClientId();
+let resumeKey = getResumeKey();
+
+function getResumeKey(reset = false): string {
+	const bytes = crypto.getRandomValues(new Uint8Array(32));
+	const generated = [...bytes].map(byte => byte.toString(16).padStart(2, "0")).join("");
+	try {
+		const saved = reset ? null : sessionStorage.getItem(RESUME_KEY);
+		if (saved !== null && /^[0-9a-f]{64}$/.test(saved)) {
+			return saved;
+		}
+		sessionStorage.setItem(RESUME_KEY, generated);
+	} catch {
+		// In-memory only when storage is disabled.
+	}
+	return generated;
+}
 /** Fresh on every page load; the node side wipes this client's history
  * when it sees a new session for a known client. */
 const sessionId = mintId("s");
@@ -163,6 +180,7 @@ function watchClientIds(): (() => void) | undefined {
 
 	const regenerate = () => {
 		clientId = mintId("c");
+		resumeKey = getResumeKey(true);
 		storeClientId(clientId);
 		// the glyph color is derived from the id, so re-tint it too
 		retintFab?.();
@@ -239,7 +257,7 @@ let bridgeGlobal: BridgeHandle | undefined;
  * side sorts the registry (and shows "connected N ago") by it. */
 const connectedAt = Date.now();
 
-function clientInfo(): ClientInfo {
+function clientInfo(): ClientInfo & { resumeKey: string } {
 	const now = Date.now();
 	return {
 		clientId,
@@ -252,6 +270,7 @@ function clientInfo(): ClientInfo {
 		bridge: bridgeGlobal !== undefined,
 		appId: launchParams["vk_app_id"] ?? launchParams["api_id"],
 		launchParams,
+		resumeKey,
 	};
 }
 
@@ -299,10 +318,15 @@ function executeOnApp(payload: {
 	name: string;
 	params?: Record<string, unknown>;
 }): void {
+	const connection = current;
+	const targetId = clientId;
 	const report = (ok: boolean, result: unknown) => {
-		current?.rpc.callEvent(VKMA_RPC.execResult, {
+		if (connection === undefined || connection !== current || targetId !== clientId) {
+			return;
+		}
+		connection.rpc.callEvent(VKMA_RPC.execResult, {
 			execId: payload.execId,
-			clientId,
+			clientId: targetId,
 			ok,
 			payload: result,
 		});

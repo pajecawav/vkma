@@ -13,18 +13,15 @@ function setup() {
 	vi.useFakeTimers();
 	const tools = new Map<string, AgentToolInput>();
 	const registrations = new Map<string, Registration>();
-	const meta = {};
-	const writes = vi.fn();
-	const stream = { id: "stream", write: writes };
+	let meta: object | undefined = {};
 	const broadcast = vi.fn(async (_input: unknown) => {});
 	const context = {
 		agent: { registerTool: (tool: AgentToolInput) => tools.set(tool.id, tool) },
 		rpc: {
 			register: (registration: Registration) =>
 				registrations.set(registration.name, registration),
-			getCurrentRpcSession: () => ({ meta }),
+			getCurrentRpcSession: () => (meta === undefined ? undefined : { meta }),
 			broadcast,
-			streaming: { create: () => ({ start: () => stream, get: () => undefined }) },
 		},
 	};
 	void vkmaDevframe.setup(context as unknown as DevframeNodeContext);
@@ -41,7 +38,8 @@ function setup() {
 			platform: "web",
 			url: "https://example.com/?access_token=sensitive-fixture#fragment",
 			ua: "",
-		} satisfies ClientInfo);
+			resumeKey: "a".repeat(64),
+		} satisfies ClientInfo & { resumeKey: string });
 	const event = {
 		id: 1,
 		ts: 1,
@@ -50,7 +48,10 @@ function setup() {
 		name: "Get",
 		payload: { authorization: "sensitive-fixture" },
 	} satisfies Omit<WireEvent, "seq" | "runId" | "clientId">;
-	return { tools, registrations, call, rpc, hello, event, broadcast };
+	const setSession = (session: object | undefined) => {
+		meta = session;
+	};
+	return { tools, registrations, call, rpc, hello, event, broadcast, setSession };
 }
 
 describe("actual MCP registrations", () => {
@@ -95,12 +96,18 @@ describe("actual MCP registrations", () => {
 		}
 	});
 	it("routes the scoped reads, waits and executes through the same boundary", async () => {
-		const { call, rpc, hello, event, broadcast } = setup();
+		const { call, rpc, hello, event, broadcast, setSession } = setup();
 		hello("a");
 		hello("b");
 		rpc("events", { clientId: "a", events: [event] });
 		rpc("events", { clientId: "b", events: [event] });
-		rpc("subscribe", { clientId: "a" });
+		setSession({});
+		expect(() => rpc("state", {})).toThrow("Panel has not subscribed");
+		expect(rpc("subscribe", { clientId: "a" })).toMatchObject({
+			clients: [{ clientId: "a" }],
+			events: [{ clientId: "a" }],
+		});
+		expect(() => rpc("subscribe", { clientId: null })).toThrow("Invalid panel subscription");
 		expect(call("list-clients")).toMatchObject({ clients: [{ clientId: "a" }] });
 		expect(JSON.stringify(call("list-clients"))).not.toContain("sensitive-fixture");
 		expect(call("query-events", { clientId: "b" })).toEqual({ status: "forbidden" });
@@ -123,8 +130,12 @@ describe("actual MCP registrations", () => {
 		expect(broadcast.mock.calls).toHaveLength(before);
 	});
 	it("executes once, settles the real result and redacts without retrying", async () => {
-		const { call, rpc, hello, broadcast } = setup();
+		const { call, rpc, hello, broadcast, setSession } = setup();
+		const collector = {};
+		const other = {};
+		setSession(collector);
 		hello("a");
+		setSession(undefined);
 		expect(await call("execute", { clientId: "missing", name: "Get" })).toEqual({
 			status: "no-client",
 			clientId: "missing",
@@ -132,7 +143,15 @@ describe("actual MCP registrations", () => {
 		const before = broadcast.mock.calls.length;
 		const pending = call("execute", { clientId: "a", name: "Get", params: {} });
 		expect(broadcast.mock.calls).toHaveLength(before + 1);
-		const sent = broadcast.mock.calls.at(-1)![0] as { args: [{ execId: number }] };
+		const sent = broadcast.mock.calls.at(-1)![0] as {
+			args: [{ execId: number }];
+			filter: (client: { $meta: object }) => boolean;
+		};
+		expect(sent.filter({ $meta: collector })).toBe(true);
+		expect(sent.filter({ $meta: other })).toBe(false);
+		setSession(other);
+		rpc("exec-result", { execId: sent.args[0].execId, clientId: "a", ok: false });
+		setSession(collector);
 		rpc("exec-result", {
 			execId: sent.args[0].execId,
 			clientId: "a",
@@ -140,6 +159,7 @@ describe("actual MCP registrations", () => {
 			payload: { access_token: "sensitive-fixture" },
 		});
 		expect(await pending).toEqual({ status: "ok", payload: { access_token: "[redacted]" } });
+		setSession(undefined);
 		const timeout = call("execute", { clientId: "a", name: "Get" });
 		await vi.advanceTimersByTimeAsync(60_000);
 		expect(await timeout).toEqual({ status: "timeout" });

@@ -2,36 +2,31 @@
  * Server-side scoping for embedded panels: a session that subscribed to a
  * single client id only ever receives that client's traffic. Sessions are
  * keyed by their RPC session meta object, the same identity the devframe
- * broadcast `filter` compares (`client.$meta === session.meta`), so a dead
- * session's binding simply never matches a live filter and stays inert.
+ * broadcast `filter` compares (`client.$meta === session.meta`). Weak
+ * keys let disconnects release bindings without evicting live scopes.
  */
 export class EmbeddedSubscriptions {
-	private readonly subs = new Map<unknown, string>();
+	private readonly subs = new WeakMap<object, string | null>();
 
-	/** Upserts the binding; evicts the oldest binding when outgrowing the cap. */
-	public bind(meta: unknown, clientId: string, cap = 32): void {
-		// delete-then-set: Map keeps a re-set key at its old position, which
-		// would let a just-refreshed binding be evicted as the oldest.
-		this.subs.delete(meta);
-		if (this.subs.size >= cap) {
-			const oldest = this.subs.keys().next();
-			if (!oldest.done) {
-				this.subs.delete(oldest.value);
-			}
+	/** `null` opts the session into the standalone panel. */
+	public bind(meta: object, clientId: string | null): boolean {
+		if (this.subs.has(meta)) {
+			return this.subs.get(meta) === clientId;
 		}
 		this.subs.set(meta, clientId);
+		return true;
 	}
 
-	public scopeOf(meta: unknown): string | undefined {
-		return this.subs.get(meta);
+	public scopeOf(meta: object | undefined): string | undefined {
+		return meta === undefined ? undefined : (this.subs.get(meta) ?? undefined);
 	}
 
-	public has(meta: unknown): boolean {
-		return this.subs.has(meta);
+	public has(meta: object | undefined): boolean {
+		return meta !== undefined && this.subs.has(meta);
 	}
 
-	public scoped(): IterableIterator<[unknown, string]> {
-		return this.subs.entries();
+	public receives(meta: object, clientId: string | null): boolean {
+		return this.subs.get(meta) === clientId;
 	}
 }
 
