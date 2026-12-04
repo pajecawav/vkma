@@ -16,7 +16,7 @@
  *   FAKE_CF_EXIT_AFTER_LAUNCH  restrict FAKE_CF_EXIT_AFTER to launch N
  *   FAKE_CF_HANG_TERM     ignore SIGTERM (the hard-kill path)
  *
- * Every launch appends `argv-<n>.json` — `{ argv, hasToken }` — to the state
+ * Every launch appends `argv-<n>.json` — `{ argv, hasToken, pid }` — to the state
  * directory: the token's PRESENCE is recorded, never its value.
  */
 import fs from "node:fs";
@@ -48,6 +48,7 @@ fs.writeFileSync(
 	JSON.stringify({
 		argv: process.argv.slice(2),
 		hasToken: process.env["TUNNEL_TOKEN"] !== undefined,
+		pid: process.pid,
 	}),
 );
 
@@ -93,11 +94,12 @@ if (exitAfter > 0 && (exitLaunch === 0 || exitLaunch === launch)) {
 
 if (process.env["FAKE_CF_HANG_TERM"] === "1") {
 	process.on("SIGTERM", () => say("INF pretending SIGTERM was not received"));
+} else {
+	process.on("SIGTERM", () => {
+		say("INF Initiating graceful shutdown due to signal terminated ...");
+		say("INF Unregistered tunnel connection connIndex=0 event=0");
+		say("INF Tunnel server stopped");
+		process.exit(0);
+	});
 }
-process.on("SIGTERM", () => {
-	say("INF Initiating graceful shutdown due to signal terminated ...");
-	say("INF Unregistered tunnel connection connIndex=0 event=0");
-	say("INF Tunnel server stopped");
-	process.exit(0);
-});
 setInterval(() => {}, 1000);

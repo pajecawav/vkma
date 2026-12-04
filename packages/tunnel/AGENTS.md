@@ -212,8 +212,10 @@ tells a well-meant change from a breaking one.
     - `installExitGuard` owns SIGINT and SIGHUP from startup through shutdown: it
       closes the tunnel and exits with 128 + signal. Node's signal listeners
       are additive, and the default "die on SIGINT" applies only while no
-      listener exists, so the handler has to exit by itself. It leaves a
-      signal that somebody else already listens on to that owner.
+      listener exists, so the handler has to exit by itself. For embedded
+      Vite it leaves existing listeners in charge. The Vite CLI can have a
+      passive `signal-exit` listener that re-sends SIGINT without closing
+      the server; the CLI guard must still install and await tunnel close.
 
 6. **Vite snapshots `allowedHosts` at startup.** Vite >= 5.4.12 answers
    foreign Host headers with 403, and dev, preview and the HMR WebSocket

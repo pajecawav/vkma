@@ -19,6 +19,8 @@ const EXIT_SIGNALS: readonly NodeJS.Signals[] = ["SIGINT", "SIGHUP"];
 
 export interface ExitGuardOptions {
 	readonly signals?: readonly NodeJS.Signals[];
+	/** The Vite CLI delegates these signals to the plugin despite its passive exit listeners. */
+	readonly viteCli?: boolean;
 	/** Replaces `process.exit` (tests). */
 	readonly exit?: (code: number) => void;
 }
@@ -29,11 +31,11 @@ export interface ExitGuardOptions {
  * have (128 + signal number). Listeners are additive in Node — nothing
  * is overridden — but the default "die on SIGINT" only applies while no
  * listener exists, which is why the handler must exit by itself. A
- * second signal finds no listener left and kills at once.
+ * second copy of the same signal exits at once.
  *
- * A signal somebody else already listens on is left alone: that owner
- * (an embedded Vite, a supervisor) shuts the process down itself and
- * reaches the plugin's hooks through `server.close()`.
+ * For an embedded Vite, leave existing listeners in charge. The Vite CLI
+ * can have a passive signal-exit listener that simply re-sends the signal;
+ * that listener does not close Vite and must not prevent this guard.
  *
  * Returns the disposer.
  */
@@ -44,16 +46,23 @@ export function installExitGuard(
 	const exit = options.exit ?? ((code: number): void => void process.exit(code));
 	const installed: Array<{ signal: NodeJS.Signals; handler: () => void }> = [];
 	for (const signal of options.signals ?? EXIT_SIGNALS) {
-		if (process.listenerCount(signal) > 0) {
+		if (!options.viteCli && process.listenerCount(signal) > 0) {
 			continue;
 		}
+		let exiting = false;
+		const code = 128 + os.constants.signals[signal];
 		const handler = (): void => {
+			if (exiting) {
+				exit(code);
+				return;
+			}
+			exiting = true;
 			// No logging: on SIGHUP the terminal is already gone.
 			void close()
 				.catch(() => undefined)
-				.then(() => exit(128 + os.constants.signals[signal]));
+				.then(() => exit(code));
 		};
-		process.once(signal, handler);
+		process.on(signal, handler);
 		installed.push({ signal, handler });
 	}
 	return () => {

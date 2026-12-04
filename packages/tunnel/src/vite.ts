@@ -197,6 +197,9 @@ function vkmaTunnelPlugin(options: VkmaTunnelPluginOptions): Plugin {
 			releaseExitGuard = undefined;
 		}
 	};
+	const ensureExitGuard = (): void => {
+		releaseExitGuard ??= installExitGuard(stop, { viteCli: isViteCli() });
+	};
 
 	/** Registers a start from its first line: its signal for `stop()` to abort, its `done` for `stop()` to await. */
 	const trackStart = (): StartingTunnel => {
@@ -216,7 +219,7 @@ function vkmaTunnelPlugin(options: VkmaTunnelPluginOptions): Plugin {
 			},
 		};
 		starting.add(start);
-		releaseExitGuard ??= installExitGuard(stop);
+		ensureExitGuard();
 		return start;
 	};
 	/** A start's provider caps its own teardown at `ms`: a stop gives the unwind that long. */
@@ -306,7 +309,7 @@ function vkmaTunnelPlugin(options: VkmaTunnelPluginOptions): Plugin {
 			setHandle: next => {
 				void stop();
 				handle = next;
-				releaseExitGuard ??= installExitGuard(stop);
+				ensureExitGuard();
 			},
 			releaseHandle: stopped => {
 				if (handle === stopped) {
@@ -690,6 +693,20 @@ function viteRoot(userConfig: UserConfig): string {
 		return fs.realpathSync.native(root);
 	} catch {
 		return root;
+	}
+}
+
+function isViteCli(): boolean {
+	const entry = process.argv[1];
+	if (entry === undefined) {
+		return false;
+	}
+	try {
+		return fs.realpathSync
+			.native(entry)
+			.endsWith(`${path.sep}${path.join("vite", "bin", "vite.js")}`);
+	} catch {
+		return false;
 	}
 }
 
