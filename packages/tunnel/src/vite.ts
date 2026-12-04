@@ -51,9 +51,10 @@ import path from "node:path";
 import type { Plugin, UserConfig } from "vite";
 import { rivalHint } from "./cli/conflict-hint.ts";
 import { resolveTunnelConfig, type ResolveTunnelConfigResult } from "./config/resolve.ts";
-import type { TunnelProviderId } from "./constants.ts";
+import { DEFAULT_ROUTE, type TunnelProviderId } from "./constants.ts";
 import { readProfileRecord, tunnelDataDir } from "./core/identity.ts";
 import { defaultProfile } from "./core/profile.ts";
+import { routeHostname } from "./core/route.ts";
 import { createTunnel, getTunnelProvider } from "./core/tunnel.ts";
 import type { TunnelHandle, TunnelEvent } from "./core/types.ts";
 import { cap, EXIT_CLOSE_CAP_MS, installExitGuard } from "./vite-exit.ts";
@@ -188,8 +189,8 @@ function vkmaTunnelPlugin(options: VkmaTunnelPluginOptions): Plugin {
 	let closeLimit = 0;
 	/** Resolved tunnel configs by project root — one per root per plugin instance (Vite re-creates plugins on restart). */
 	const resolved = new Map<string, Promise<ResolveTunnelConfigResult>>();
-	/** The profile's hostname as the `config` hook found it — undefined for a brand-new profile. */
-	let storedHostname: string | undefined;
+	/** Public hostname allowed by the config hook. */
+	let allowedHostname: string | undefined;
 
 	const releaseIfIdle = (): void => {
 		if (starting.size === 0 && handle === undefined && closing === undefined) {
@@ -321,7 +322,7 @@ function vkmaTunnelPlugin(options: VkmaTunnelPluginOptions): Plugin {
 			trackStart,
 			teardownBound,
 			resolve,
-			registeredHostname: () => storedHostname,
+			registeredHostname: () => allowedHostname,
 			preview,
 		});
 	};
@@ -333,25 +334,29 @@ function vkmaTunnelPlugin(options: VkmaTunnelPluginOptions): Plugin {
 			// this hook is the last moment the list can grow. A stored
 			// identity knows its hostname already: allow it here.
 			const root = viteRoot(userConfig);
+			allowedHostname = undefined;
 			try {
 				const { config } = await resolve(root);
-				// A token-mode hostname is configured, not minted: known even
-				// before the first run stored anything — from the plugin
-				// options or from the config file, whichever names it. The
-				// hook used to read the options only, so a hostname written
-				// in `vkma-tunnel.config.*` got nothing until a restart.
-				const tokenHostname =
-					config.cloudflared?.mode === "token" ? config.cloudflared.hostname : undefined;
-				const recordHostname = (
-					await readProfileRecord(tunnelDataDir(), config.profile ?? defaultProfile(root))
-				)?.hostname;
-				// Both, when they differ: the stored one may be an older name.
-				for (const hostname of new Set([recordHostname, tokenHostname])) {
-					if (hostname !== undefined) {
-						allowInConfig(userConfig, hostname);
+				if (config.provider === "opentunnel") {
+					const record = await readProfileRecord(
+						tunnelDataDir(),
+						config.profile ?? defaultProfile(root),
+					);
+					if (
+						record !== undefined &&
+						(record.provider ?? "opentunnel") === "opentunnel"
+					) {
+						allowedHostname = routeHostname(
+							config.opentunnel?.route ?? DEFAULT_ROUTE,
+							record.hostname,
+						);
 					}
+				} else if (config.cloudflared?.mode === "token") {
+					allowedHostname = config.cloudflared.hostname;
 				}
-				storedHostname = recordHostname ?? tokenHostname;
+				if (allowedHostname !== undefined) {
+					allowInConfig(userConfig, allowedHostname);
+				}
 			} catch {
 				// An invalid tunnel config must not take Vite down; the same
 				// (rejected) resolution surfaces as "failed to start" later.
@@ -581,15 +586,15 @@ async function startTunnel(
 	);
 	context.setHandle(tunnel);
 	const quickTunnel = tunnel.provider === "cloudflared" && cloudflaredMode !== "token";
-	if (
-		options.hostRewrite === false &&
-		!quickTunnel &&
-		context.registeredHostname() !== tunnel.hostname
-	) {
+	const publicHostname =
+		options.hostRewrite === false && !quickTunnel
+			? new URL(tunnel.primaryUrl).hostname
+			: undefined;
+	if (publicHostname !== undefined && context.registeredHostname() !== publicHostname) {
 		// Nothing rewrote the Host header and Vite's frozen allowedHosts
 		// cannot learn this hostname any more — say why requests will 403.
 		serverLog(
-			`tunnel: host rewriting is off and "${tunnel.hostname}" only exists since this run — Vite snapshots allowedHosts at startup, so requests get 403 until the next restart`,
+			`tunnel: host rewriting is off and "${publicHostname}" only exists since this run — Vite snapshots allowedHosts at startup, so requests get 403 until the next restart`,
 			"yellow",
 		);
 	}

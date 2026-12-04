@@ -170,8 +170,11 @@ export async function listRecordProfiles(dataDir: string): Promise<string[]> {
 	let entries: readonly string[];
 	try {
 		entries = await fs.readdir(dataDir);
-	} catch {
-		return [];
+	} catch (error) {
+		if ((error as NodeJS.ErrnoException).code === "ENOENT") {
+			return [];
+		}
+		throw error;
 	}
 	return entries
 		.filter(entry => entry.endsWith(".json"))
@@ -181,18 +184,20 @@ export async function listRecordProfiles(dataDir: string): Promise<string[]> {
 
 /**
  * Lists the stored profile records that have a hostname, sorted by profile
- * (files that are unparseable or hold no hostname yet are skipped — see
+ * (files that cannot be read or hold no hostname yet are skipped — see
  * `listRecordProfiles` for those).
  */
 export async function listProfileRecords(dataDir: string): Promise<ProfileRecord[]> {
 	const records: ProfileRecord[] = [];
 	for (const profile of await listRecordProfiles(dataDir)) {
-		const raw = await readRawRecord(profileFilePath(dataDir, profile));
-		if (raw !== undefined) {
-			const record = projectRecord(raw, profile);
-			if (record !== undefined) {
-				records.push(record);
+		const record = await readProfileRecord(dataDir, profile).catch((error: unknown) => {
+			if (!isProfileReadError(error)) {
+				throw error;
 			}
+			return undefined;
+		});
+		if (record !== undefined) {
+			records.push(record);
 		}
 	}
 	return records;
@@ -246,25 +251,46 @@ export async function removeAllProfileRecords(dataDir: string): Promise<string[]
 /**
  * A record file as written, every field included — the provider identity
  * (`token`, `privateKey`, `pending` provisioning state) beside the shared
- * ones. Undefined when the file is missing, torn or not an object.
+ * ones. Only a missing file is treated as an empty profile.
  */
-async function readRawRecord(filePath: string): Promise<Record<string, unknown> | undefined> {
+export async function readRawRecord(
+	filePath: string,
+): Promise<Record<string, unknown> | undefined> {
 	let text: string;
 	try {
 		text = await fs.readFile(filePath, "utf8");
-	} catch {
-		return undefined;
+	} catch (cause) {
+		if ((cause as NodeJS.ErrnoException).code === "ENOENT") {
+			return undefined;
+		}
+		throw new TunnelError("config", `Cannot read tunnel profile record ${filePath}`, {
+			code: "E_PROFILE_READ",
+			cause,
+		});
 	}
 	let parsed: unknown;
 	try {
 		parsed = JSON.parse(text);
-	} catch {
-		return undefined;
+	} catch (cause) {
+		throw new TunnelError("config", `Invalid JSON in tunnel profile record ${filePath}`, {
+			code: "E_PROFILE_READ",
+			cause,
+		});
 	}
 	if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) {
-		return undefined;
+		throw new TunnelError(
+			"config",
+			`Tunnel profile record ${filePath} must contain a JSON object`,
+			{
+				code: "E_PROFILE_READ",
+			},
+		);
 	}
 	return parsed as Record<string, unknown>;
+}
+
+export function isProfileReadError(error: unknown): boolean {
+	return error instanceof TunnelError && error.code === "E_PROFILE_READ";
 }
 
 /**

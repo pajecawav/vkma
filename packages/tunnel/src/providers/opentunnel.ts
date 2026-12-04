@@ -12,7 +12,6 @@
  * never drifts with the SDK's store layout.
  */
 
-import fs from "node:fs/promises";
 import type {
 	OpenTunnelClientEvent,
 	OpenTunnelIdentity,
@@ -25,6 +24,7 @@ import {
 	listProfileRecords,
 	mergeRecordFile,
 	profileFilePath,
+	readRawRecord,
 	removeProviderRecord,
 } from "../core/identity.ts";
 import type {
@@ -491,18 +491,8 @@ function mapStatus(status: OpenTunnelStatus): {
  */
 export function createRecordStorage(dataDir: string, recordId?: string | null): OpenTunnelStorage {
 	const now = (): string => new Date().toISOString();
-	const read = async (profile: string): Promise<Record<string, unknown>> => {
-		try {
-			const text = await fs.readFile(profileFilePath(dataDir, profile), "utf8");
-			const parsed: unknown = JSON.parse(text);
-			if (parsed !== null && typeof parsed === "object" && !Array.isArray(parsed)) {
-				return parsed as Record<string, unknown>;
-			}
-			return {};
-		} catch {
-			return {};
-		}
-	};
+	const read = async (profile: string): Promise<Record<string, unknown>> =>
+		(await readRawRecord(profileFilePath(dataDir, profile))) ?? {};
 	const write = async (profile: string, patch: Record<string, unknown>): Promise<void> => {
 		await mergeRecordFile(dataDir, profile, { ...patch, updatedAt: now() }, recordId);
 	};

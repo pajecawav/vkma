@@ -571,6 +571,29 @@ describe("vkmaTunnel config hook (Vite snapshots allowedHosts at startup)", () =
 		expect(userConfig.preview?.allowedHosts).toEqual(["x.dev", HOSTNAME]);
 	});
 
+	it("allows the configured opentunnel route instead of the route from the last run", async () => {
+		const profile = "named-route";
+		const routedHostname = `mobile.${HOSTNAME}`;
+		const routedUrl = `https://${routedHostname}`;
+		await mergeRecordFile(dirs.dataDir, profile, { hostname: HOSTNAME, lastRoute: "old" });
+		vi.mocked(createTunnel).mockImplementation(async () => ({
+			...fakeHandle(),
+			profile,
+			primaryUrl: routedUrl,
+			urls: { mobile: routedUrl },
+		}));
+
+		const { userConfig } = await boot(
+			{ profile, hostRewrite: false, opentunnel: { route: "mobile" } },
+			{ preview: { allowedHosts: ["x.dev"] } },
+		);
+
+		expect(userConfig.server?.allowedHosts).toEqual([routedHostname]);
+		expect(userConfig.preview?.allowedHosts).toEqual(["x.dev", routedHostname]);
+		await vi.waitFor(() => expect(output()).toContain(routedUrl));
+		expect(output()).not.toContain("403 until the next restart");
+	});
+
 	it("adds nothing for a brand-new profile", async () => {
 		tunnelComesUp();
 

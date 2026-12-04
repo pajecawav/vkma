@@ -126,6 +126,20 @@ describe("createTunnel resource ownership", () => {
 		expect(await listeners()).toBe(before);
 	});
 
+	it("rejects a corrupt profile before connecting or taking ownership", async () => {
+		const profile = "corrupt";
+		const file = profileFilePath(dataDir, profile);
+		const contents = '{"provider":';
+		await fs.writeFile(file, contents);
+		await expect(createTunnel({ port: 5173, profile, dataDir, env: {} })).rejects.toMatchObject(
+			{
+				code: "E_PROFILE_READ",
+			},
+		);
+		expect(fakeSdk.stats.attaches).toBe(0);
+		expect(await fs.readFile(file, "utf8")).toBe(contents);
+	});
+
 	it("closes the bridge when the first-run proxy cannot start", async () => {
 		// No stored identity: the hostname shows up during connect and the
 		// proxy starts right after the attach.

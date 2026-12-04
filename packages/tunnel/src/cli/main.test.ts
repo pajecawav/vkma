@@ -220,6 +220,21 @@ describe("reset", () => {
 		expect(result.out).toContain("No stored identity");
 	});
 
+	it("reports a corrupt record in status and still lets the user explicitly reset it", async () => {
+		const file = profileFilePath(dataDir, "corrupt");
+		await fs.writeFile(file, "{");
+
+		const status = await run(["status", "corrupt"]);
+		expect(status.code).toBe(1);
+		expect(status.err).toContain(file);
+		expect(await fs.readFile(file, "utf8")).toBe("{");
+
+		const reset = await run(["reset", "--profile", "corrupt"]);
+		expect(reset.code).toBe(0);
+		expect(reset.out).toContain("No public URL could be read from it.");
+		await expect(fs.access(file)).rejects.toMatchObject({ code: "ENOENT" });
+	});
+
 	it("still find a profile that an invalid config names", async () => {
 		// `reset` is often the way out of an error. A config that fails
 		// validation elsewhere used to stop both commands before they got
@@ -274,7 +289,7 @@ describe("reset", () => {
 		const result = await run(["reset", "--all"]);
 		expect(result.code).toBe(0);
 		expect(result.out).toContain('Removed the stored record for profile "half"');
-		expect(result.out).toContain("It held no public URL yet");
+		expect(result.out).toContain("No public URL could be read from it.");
 		await expect(fs.access(file)).rejects.toThrow();
 	});
 });

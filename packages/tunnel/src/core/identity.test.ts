@@ -116,6 +116,42 @@ describe("record files", () => {
 		expect(await readProfileRecord(dataDir, "missing")).toBeUndefined();
 	});
 
+	it.each(["{", "null", "[]"])("preserves a profile that contains %s", async contents => {
+		const profile = "invalid-record";
+		const file = profileFilePath(dataDir, profile);
+		await fs.writeFile(file, contents);
+		try {
+			await expect(readProfileRecord(dataDir, profile)).rejects.toMatchObject({
+				code: "E_PROFILE_READ",
+				message: expect.stringContaining(file),
+			});
+			await expect(mergeRecordFile(dataDir, profile, { pid: 123 })).rejects.toMatchObject({
+				code: "E_PROFILE_READ",
+			});
+			expect(await fs.readFile(file, "utf8")).toBe(contents);
+			expect(await listProfileRecords(dataDir)).not.toContainEqual(
+				expect.objectContaining({ profile }),
+			);
+		} finally {
+			await removeProfileRecord(dataDir, profile);
+		}
+	});
+
+	it("reports a profile read failure instead of treating it as missing", async () => {
+		const profile = "not-a-file";
+		const file = profileFilePath(dataDir, profile);
+		await fs.mkdir(file);
+		try {
+			await expect(mergeRecordFile(dataDir, profile, { pid: 123 })).rejects.toMatchObject({
+				code: "E_PROFILE_READ",
+				message: expect.stringContaining(file),
+			});
+			expect((await fs.stat(file)).isDirectory()).toBe(true);
+		} finally {
+			await fs.rmdir(file);
+		}
+	});
+
 	it("skips records without a hostname", async () => {
 		await mergeRecordFile(dataDir, "broken", { lastTarget: "127.0.0.1:1" });
 		expect(await readProfileRecord(dataDir, "broken")).toBeUndefined();

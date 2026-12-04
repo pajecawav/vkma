@@ -45,7 +45,7 @@ The plugin needs no options. It reads the port the dev server actually listens o
 
 Vite checks the `Host` header of every request against `allowedHosts`. The package routes requests through a loopback proxy that rewrites the header (see below), so your Vite config needs no change. Vite copies `allowedHosts` when the server starts and ignores later edits.
 
-With `hostRewrite: false` (see below) Vite has to know the tunnel's hostname before the server starts. If the profile's identity already exists, the plugin adds the hostname to `server.allowedHosts` and `preview.allowedHosts` while the config is still loading. A new profile gets its hostname only after the server has started. It then needs one restart, and the plugin says so.
+With `hostRewrite: false` (see below) Vite has to know the public URL's hostname before the server starts. If the profile's identity already exists, the plugin adds the hostname of the selected route to the dev and preview allowlists while the config is still loading. A new profile gets its hostname only after the server has started. It then needs one restart, and the plugin says so.
 
 HMR works through the tunnel.
 
