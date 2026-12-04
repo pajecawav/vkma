@@ -15,17 +15,60 @@ export interface PreflightResult {
 	readonly endpointFiles: readonly { platform: string; endpoint: string; file: string }[];
 }
 
-/**
- * Mirrors upstream endpoint semantics: `new URL("/" + endpoint, "https://.")`
- * yields a pathname (query strings are dropped), which must exist inside the
- * bundle directory.
- */
 export function endpointFilePath(staticPath: string, endpoint: string): string {
 	return path.join(staticPath, endpointArchivePath(endpoint));
 }
 
+/** Resolve the URL path to a ZIP entry without changing the value sent to VK. */
 export function endpointArchivePath(endpoint: string): string {
-	return new URL(`/${endpoint}`, "https://.").pathname.replace(/^\/+/, "");
+	const pathname = endpoint.split(/[?#]/, 1)[0] ?? "";
+	const invalidPath = () =>
+		new DeployError(
+			"config",
+			`Invalid endpoint path ${JSON.stringify(pathname)}: expected a file within the build`,
+			{
+				code: "E_BAD_ENDPOINT_PATH",
+			},
+		);
+	const scheme = /^[a-z][a-z0-9+.-]*:/i;
+	const urlPath = pathname.replaceAll("\\", "/");
+	if (urlPath.startsWith("//") || scheme.test(urlPath)) {
+		throw invalidPath();
+	}
+
+	let segments: string[];
+	try {
+		segments = urlPath
+			.replace(/^\//, "")
+			.split("/")
+			.map(segment => decodeURIComponent(segment));
+	} catch {
+		throw new DeployError(
+			"config",
+			`Invalid percent escape in endpoint path ${JSON.stringify(pathname)}`,
+			{
+				code: "E_BAD_ENDPOINT_PATH",
+			},
+		);
+	}
+	const leaf = segments.at(-1);
+	// Decode separately so an encoded slash cannot become a path separator.
+	if (
+		!leaf ||
+		leaf === "." ||
+		leaf === ".." ||
+		segments.some(
+			segment => segment.includes("/") || segment.includes("\\") || segment.includes("\0"),
+		)
+	) {
+		throw invalidPath();
+	}
+
+	const entry = path.posix.normalize(segments.join("/"));
+	if (entry.startsWith("../") || scheme.test(entry)) {
+		throw invalidPath();
+	}
+	return entry;
 }
 
 export function resolveBuildPaths(

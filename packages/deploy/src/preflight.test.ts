@@ -40,10 +40,30 @@ async function makeBuildDir(): Promise<void> {
 }
 
 describe("endpointFilePath", () => {
-	it("mirrors upstream pathname semantics including query stripping", () => {
-		expect(endpointFilePath("/build", "index.html")).toBe(path.join("/build", "/index.html"));
-		expect(endpointFilePath("/build", "index.html?v=9")).toBe(
-			path.join("/build", "/index.html"),
+	it.each([
+		["index.html", "index.html"],
+		["/index.html?v=9#top", "index.html"],
+		["pages/my file.html", "pages/my file.html"],
+		["pages\\index.html", "pages/index.html"],
+		["/pages/my%20file.html?v=9#top", "pages/my file.html"],
+		["/pages/%D1%82%D0%B5%D1%81%D1%82.html", "pages/тест.html"],
+		["pages/../index.html", "index.html"],
+	])("resolves %s to the local file %s", (endpoint, file) => {
+		expect(endpointFilePath("/build", endpoint)).toBe(path.join("/build", file));
+	});
+
+	it.each([
+		"//example.com/index.html",
+		"https://example.com/index.html",
+		"../index.html",
+		"/%2e%2e/index.html",
+		"pages%2Findex.html",
+		"pages%5Cindex.html",
+		"index%zz.html",
+		"/pages/",
+	])("rejects an invalid file path (%s)", endpoint => {
+		expect(() => endpointFilePath("/build", endpoint)).toThrow(
+			expect.objectContaining({ code: "E_BAD_ENDPOINT_PATH" }),
 		);
 	});
 });

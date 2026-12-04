@@ -223,6 +223,34 @@ describe("deploy()", () => {
 		expect(serverUrl).not.toContain("endpoint_mvk");
 	});
 
+	it("finds rooted and escaped endpoint paths while preserving the VK parameters", async () => {
+		await fs.writeFile(path.join(root, "build", "my file.html"), "page");
+		const endpoints = { mobile: "/index.html", web: "/my%20file.html?v=9#top" };
+		await deploy(undefined, { ...baseOptions(), overrides: { endpoints } });
+
+		for (const call of [spy.calls[0], spy.calls[2]]) {
+			const query = new URL(call?.url ?? "").searchParams;
+			expect(query.get("endpoint_mobile")).toBe(endpoints.mobile);
+			expect(query.get("endpoint_web")).toBe(endpoints.web);
+		}
+	});
+
+	it("finds an endpoint containing spaces in a prebuilt ZIP", async () => {
+		await fs.writeFile(path.join(root, "build", "my file.html"), "page");
+		const { archive } = await zipDirectory(path.join(root, "build"));
+		await fs.writeFile(path.join(root, "prebuilt.zip"), archive);
+		await expect(
+			deploy(
+				{
+					appId: 42,
+					bundle: "prebuilt.zip",
+					endpoints: { web: "/my file.html" },
+				},
+				{ ...baseOptions(), dryRun: true },
+			),
+		).resolves.toMatchObject({ dryRun: true });
+	});
+
 	it("honors apiVersion 5.131 pinned for upstream parity", async () => {
 		await fs.writeFile(
 			path.join(root, "vkma-deploy.config.json"),
