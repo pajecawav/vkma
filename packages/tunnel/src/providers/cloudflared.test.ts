@@ -139,7 +139,12 @@ describe("parseCloudflaredLine", () => {
 			parseCloudflaredLine(
 				`${at}INF Registered tunnel connection connIndex=0 connection=3407a768 event=0 ip=198.41.200.73 location=hel01 protocol=http2`,
 			),
-		).toEqual({ kind: "registered", location: "hel01", protocol: "http2" });
+		).toEqual({
+			kind: "registered",
+			connectionIndex: "0",
+			location: "hel01",
+			protocol: "http2",
+		});
 		expect(
 			parseCloudflaredLine(
 				`${at}ERR Serve tunnel error error="failed to accept QUIC stream: timeout: no recent network activity" connIndex=0 event=0`,
@@ -152,15 +157,16 @@ describe("parseCloudflaredLine", () => {
 			parseCloudflaredLine(`${at}INF Retrying connection in up to 2s connIndex=0 event=0`),
 		).toEqual({
 			kind: "retrying",
+			connectionIndex: "0",
 			retryInMs: 2_000,
 		});
 		expect(
-			parseCloudflaredLine(`${at}INF Unregistered tunnel connection connIndex=0 event=0`)
-				.kind,
-		).toBe("unregistered");
-		expect(parseCloudflaredLine(`${at}ERR Connection terminated connIndex=0`).kind).toBe(
-			"terminated",
-		);
+			parseCloudflaredLine(`${at}INF Unregistered tunnel connection connIndex=1 event=0`),
+		).toEqual({ kind: "unregistered", connectionIndex: "1" });
+		expect(parseCloudflaredLine(`${at}ERR Connection terminated connIndex=0`)).toEqual({
+			kind: "terminated",
+			connectionIndex: "0",
+		});
 		expect(
 			parseCloudflaredLine(
 				`${at}INF Initiating graceful shutdown due to signal terminated ...`,
@@ -453,6 +459,35 @@ describe("cloudflared provider — quick mode", () => {
 		}
 	});
 
+	it.each(["request", "retry delay"])("caps a warm-up %s by the remaining time", async stage => {
+		fast();
+		Object.assign(cloudflaredTimings, {
+			warmupCapMs: 120,
+			warmupStepMs: 1_500,
+			probeTimeoutMs: 1_500,
+		});
+		const env = await fake();
+		let probedAt = 0;
+		vi.mocked(fetch).mockImplementation(async (_input, init) => {
+			probedAt = performance.now();
+			if (stage === "request") {
+				await new Promise<void>(resolve => {
+					init?.signal?.addEventListener("abort", () => resolve(), { once: true });
+				});
+			}
+			return new Response(null, { status: 530 });
+		});
+
+		const connection = await connect({ env });
+		try {
+			expect(probedAt).toBeGreaterThan(0);
+			expect(performance.now() - probedAt).toBeLessThan(800);
+			expect(connection.hostname).toBe("fake-tunnel-1.trycloudflare.com");
+		} finally {
+			await connection.close();
+		}
+	});
+
 	it("never probes a name that was not printed", async () => {
 		fast();
 		Object.assign(cloudflaredTimings, { urlTimeoutMs: 300 });
@@ -587,6 +622,38 @@ describe("cloudflared provider — token mode", () => {
 });
 
 describe("cloudflared provider — staying up and stopping", () => {
+	it("stays connected through a partial edge outage and reports recovery from a full outage", async () => {
+		fast();
+		const env = await fake({ FAKE_CF_EDGE_CHURN: "1" });
+		const onEvent = vi.fn<NonNullable<ConnectOptions["onEvent"]>>();
+		const connection = await connect({
+			env,
+			cloudflared: { mode: "token", hostname: "app.example.com", token: "test-token" },
+			onEvent,
+		});
+		try {
+			await vi.waitFor(() => {
+				expect(
+					onEvent.mock.calls.filter(([event]) => event.type === "connected"),
+				).toHaveLength(2);
+			});
+			expect(onEvent.mock.calls.map(([event]) => event.type)).toEqual([
+				"connected",
+				"disconnected",
+				"reconnecting",
+				"connected",
+			]);
+			expect(onEvent).toHaveBeenNthCalledWith(2, {
+				type: "disconnected",
+				reason: "last edge unavailable",
+			});
+			expect(connection.status().state).toBe("connected");
+			expect(await launches()).toBe(1);
+		} finally {
+			await connection.close();
+		}
+	});
+
 	it("a restarted Quick Tunnel has a NEW URL: url-changed", async () => {
 		fast();
 		const env = await fake({ FAKE_CF_EXIT_AFTER: "250", FAKE_CF_EXIT_AFTER_LAUNCH: "1" });

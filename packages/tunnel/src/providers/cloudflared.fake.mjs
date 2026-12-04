@@ -15,6 +15,7 @@
  *   FAKE_CF_EXIT_AFTER    ms after the registration the process exits with 7
  *   FAKE_CF_EXIT_AFTER_LAUNCH  restrict FAKE_CF_EXIT_AFTER to launch N
  *   FAKE_CF_HANG_TERM     ignore SIGTERM (the hard-kill path)
+ *   FAKE_CF_EDGE_CHURN    register a second edge, lose both in order, then recover
  *
  * Every launch appends `argv-<n>.json` — `{ argv, hasToken, pid }` — to the state
  * directory: the token's PRESENCE is recorded, never its value.
@@ -79,6 +80,22 @@ setTimeout(
 		say(
 			"INF Registered tunnel connection connIndex=0 connection=64272ce5-600e-45ed-8ec6-2cc00e71af1d event=0 ip=198.41.192.57 location=hel01 protocol=http2",
 		);
+		if (process.env["FAKE_CF_EDGE_CHURN"] === "1") {
+			say("INF Registered tunnel connection connIndex=1 location=hel02 protocol=http2");
+			setTimeout(() => {
+				say("INF Retrying connection in up to 2s connIndex=0");
+				say("INF Unregistered tunnel connection connIndex=0");
+				say("ERR Connection terminated connIndex=0");
+			}, 50);
+			setTimeout(() => {
+				say('ERR Serve tunnel error error="last edge unavailable" connIndex=1');
+				say("INF Unregistered tunnel connection connIndex=1");
+				say("INF Retrying connection in up to 2s connIndex=1");
+			}, 150);
+			setTimeout(() => {
+				say("INF Registered tunnel connection connIndex=0 location=hel01 protocol=http2");
+			}, 250);
+		}
 	},
 	number("FAKE_CF_REGISTER_DELAY", 80),
 );

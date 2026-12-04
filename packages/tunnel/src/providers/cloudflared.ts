@@ -90,6 +90,7 @@ export interface ParsedCloudflaredLine {
 	readonly url?: string;
 	readonly error?: string;
 	readonly retryInMs?: number;
+	readonly connectionIndex?: string;
 	readonly location?: string;
 	readonly protocol?: string;
 }
@@ -100,18 +101,20 @@ export function parseCloudflaredLine(line: string): ParsedCloudflaredLine {
 	if (url !== undefined) {
 		return { kind: "url", url };
 	}
+	const connectionIndex = /\bconnIndex=(\d+)\b/.exec(line)?.[1];
 	if (line.includes("Registered tunnel connection")) {
 		return {
 			kind: "registered",
+			connectionIndex,
 			location: /\blocation=(\w+)/.exec(line)?.[1],
 			protocol: /\bprotocol=(\w+)/.exec(line)?.[1],
 		};
 	}
 	if (line.includes("Unregistered tunnel connection")) {
-		return { kind: "unregistered" };
+		return { kind: "unregistered", connectionIndex };
 	}
 	if (line.includes("Connection terminated")) {
-		return { kind: "terminated" };
+		return { kind: "terminated", connectionIndex };
 	}
 	if (line.includes("Serve tunnel error")) {
 		return { kind: "error", error: logValue(line, "error") ?? "serve tunnel error" };
@@ -121,6 +124,7 @@ export function parseCloudflaredLine(line: string): ParsedCloudflaredLine {
 		const amount = Number(retry[1]);
 		return {
 			kind: "retrying",
+			connectionIndex,
 			retryInMs: Math.round(retry[2] === "s" ? amount * 1000 : amount),
 		};
 	}
@@ -152,6 +156,7 @@ interface Run {
 	readonly id: number;
 	readonly child: ChildProcess;
 	readonly exit: Promise<ExitInfo>;
+	readonly edgeConnections: Set<string>;
 	/** Resolves when this process reported `Registered tunnel connection`. */
 	readonly registeredAt: Promise<number>;
 	/** Resolves with the URL this process printed (quick mode). */
@@ -317,10 +322,6 @@ async function connectCloudflared(
 	const events = createEventStream(options.onEvent);
 	let state: TunnelStatus["state"] = "connecting";
 	let lastError: string | undefined;
-	/** The current run reported `Registered tunnel connection`. */
-	let registered = false;
-	/** The first `connected` event went out; later ones follow the gate. */
-	let announced = false;
 	let tornDown = false;
 	let respawning = false;
 	/**
@@ -369,6 +370,7 @@ async function connectCloudflared(
 			id: runCounter,
 			child,
 			exit,
+			edgeConnections: new Set(),
 			registeredAt: new Promise<number>(resolve => {
 				markRegistered = () => resolve(Date.now());
 			}),
@@ -376,9 +378,9 @@ async function connectCloudflared(
 				giveUrl = resolve;
 			}),
 		};
-		const feed = lineFeeder(line => onLine(line, run, markRegistered, giveUrl));
-		child.stdout?.on("data", feed);
-		child.stderr?.on("data", feed);
+		const parse = (line: string): void => onLine(line, run, markRegistered, giveUrl);
+		child.stdout?.on("data", lineFeeder(parse));
+		child.stderr?.on("data", lineFeeder(parse));
 		void exit.then(info => onExit(run, info));
 		return run;
 	};
@@ -398,21 +400,22 @@ async function connectCloudflared(
 		if (parsed.kind === "url") {
 			giveUrl(parsed.url ?? "");
 		}
-		if (tornDown) {
+		if (tornDown || run !== current) {
 			return;
 		}
+		const edge = parsed.connectionIndex ?? "unknown";
 		switch (parsed.kind) {
-			case "registered":
-				if (run !== current || registered) {
+			case "registered": {
+				const wasOffline = run.edgeConnections.size === 0;
+				run.edgeConnections.add(edge);
+				if (!wasOffline) {
 					return;
 				}
-				registered = true;
 				state = "connected";
 				lastError = undefined;
 				markRegistered();
-				// The first attach is announced by the caller's banner; a later
-				// one only once the warm-up gate has passed.
-				if (!announced) {
+				// Process replacements are announced by settle() after warm-up.
+				if (!respawning) {
 					events.push({
 						type: "connected",
 						session: `${String(run.id)}@${parsed.location ?? "edge"}`,
@@ -420,27 +423,32 @@ async function connectCloudflared(
 					});
 				}
 				break;
+			}
 			case "error":
 				lastError = parsed.error;
 				break;
 			case "retrying":
-				if (run !== current) {
-					return;
-				}
-				registered = false;
-				state = "reconnecting";
-				events.push({ type: "disconnected", reason: lastError ?? "connection lost" });
-				events.push({ type: "reconnecting", attempt: 1, delayMs: parsed.retryInMs ?? 0 });
-				break;
 			case "unregistered":
-			case "terminated":
-				if (run !== current || !registered) {
+			case "terminated": {
+				const lost = run.edgeConnections.delete(edge);
+				if (run.edgeConnections.size > 0) {
 					return;
 				}
-				registered = false;
-				state = "reconnecting";
-				events.push({ type: "disconnected", reason: lastError ?? "connection terminated" });
+				if (lost || parsed.kind === "retrying") {
+					state = "reconnecting";
+				}
+				if (lost) {
+					events.push({ type: "disconnected", reason: lastError ?? "connection lost" });
+				}
+				if (parsed.kind === "retrying") {
+					events.push({
+						type: "reconnecting",
+						attempt: 1,
+						delayMs: parsed.retryInMs ?? 0,
+					});
+				}
 				break;
+			}
 			case "shutdown":
 			case "stopped":
 				state = "stopped";
@@ -458,7 +466,7 @@ async function connectCloudflared(
 		if (tornDown || respawning || run !== current || !started) {
 			return;
 		}
-		registered = false;
+		run.edgeConnections.clear();
 		state = "reconnecting";
 		void supervise(info);
 	}
@@ -494,17 +502,25 @@ async function connectCloudflared(
 	 * edge — or the tunnel is being torn down, which `settle` reports.
 	 */
 	async function warmUp(target: string, signal: AbortSignal): Promise<void> {
-		const startedAt = Date.now();
-		await sleep(timings.warmupMinDelayMs, undefined, { signal });
+		const deadline = performance.now() + timings.warmupCapMs;
+		const remaining = (): number => Math.max(0, Math.ceil(deadline - performance.now()));
+		await sleep(Math.min(timings.warmupMinDelayMs, remaining()), undefined, { signal });
 		for (;;) {
-			if (tornDown || Date.now() - startedAt >= timings.warmupCapMs) {
+			const probeBudget = remaining();
+			if (tornDown || probeBudget === 0) {
 				return;
 			}
-			const status = await httpStatus(target, timings.probeTimeoutMs, { signal });
+			const status = await httpStatus(target, Math.min(timings.probeTimeoutMs, probeBudget), {
+				signal,
+			});
 			if (status !== undefined && status < CLOUDFLARE_ERROR_STATUS) {
 				return;
 			}
-			await sleep(timings.warmupStepMs, undefined, { signal });
+			const retryDelay = Math.min(timings.warmupStepMs, remaining());
+			if (retryDelay === 0) {
+				return;
+			}
+			await sleep(retryDelay, undefined, { signal });
 		}
 	}
 
@@ -559,7 +575,6 @@ async function connectCloudflared(
 			}
 			events.push({ type: "connected", session: `${String(run.id)}@edge`, routes: ["@"] });
 		}
-		announced = true;
 		settledAt = Date.now();
 		failures = 0;
 	}
@@ -699,7 +714,7 @@ async function connectCloudflared(
 			failures = status !== undefined && status >= CLOUDFLARE_ERROR_STATUS ? failures + 1 : 0;
 			if (failures >= timings.watchdogFailureLimit) {
 				failures = 0;
-				registered = false;
+				run.edgeConnections.clear();
 				state = "reconnecting";
 				events.push({
 					type: "disconnected",

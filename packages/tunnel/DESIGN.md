@@ -174,8 +174,9 @@ token:  cloudflared tunnel --no-autoupdate --loglevel info --protocol <p> run
   configured in token mode). A `Registered tunnel connection` line was
   seen. And a `HEAD` request to the public URL returned a status below
   Cloudflare's error range. The first probe waits 2 s after the URL line,
-  and the probe repeats every 3 s for at most 60 s. Past that the tunnel is
-  announced anyway. The probe never runs before the bridge is registered,
+  and the probe repeats every 3 s for at most 60 s. Each probe and retry
+  delay shares that deadline. Past it the tunnel is announced anyway.
+  The probe never runs before the bridge is registered,
   because a request that arrives first is answered `530` and proves
   nothing.
 
@@ -191,11 +192,11 @@ token:  cloudflared tunnel --no-autoupdate --loglevel info --protocol <p> run
     wherever the machine could not reach the edge. So did the reminder that a
     Quick Tunnel URL is one-time. Both were dropped as noise.
 
-- **Events.** Log lines map onto the existing event union. `Registered`
-  becomes `connected` the first time and `reconnected` afterwards.
-  `Serve tunnel error` and `Retrying` become `disconnected` and
-  `reconnecting`. `Unregistered` becomes `disconnected`, and a graceful
-  shutdown becomes `stopped`. One event is new: `{ type: "url-changed", url }`.
+- **Events.** Track registrations per process by `connIndex`. Only losing
+  the last registered edge takes the tunnel offline. A retry while no edges
+  are available emits `reconnecting`; the first registration or a recovery
+  emits `connected`. A graceful shutdown becomes `stopped`. A successful
+  Quick Tunnel respawn also emits `{ type: "url-changed", url }`.
 
 ### Staying up
 
