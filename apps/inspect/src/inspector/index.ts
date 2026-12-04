@@ -1,10 +1,13 @@
 import { createVKBridge } from "@vkma.dev/bridge";
+import { EXEC_TIMEOUT_MS } from "@vkma.dev/protocol";
 import type { TapEvent } from "@vkma.dev/protocol/schemas";
 import { BRIDGE_WAIT_MS, FLUSH_MS, HEARTBEAT_MS } from "../shared/config.ts";
 import {
 	EXECUTE_REQUEST_ID_PREFIX,
 	PROTOCOL_VERSION,
 	type InspectExecuteMessage,
+	type InspectExecResultMessage,
+	type InspectHelloMessage,
 } from "../shared/protocol.ts";
 import { eventBatches } from "./batches.ts";
 import type { BridgeHandle } from "./capture/index.ts";
@@ -46,8 +49,8 @@ async function main(): Promise<void> {
 	// the very next script tag, and it freezes transport refs at import.
 	const capture = new InspectorCapture();
 	const identity = createIdentity(() => {
-		// a duplicate tab lost the client-id claim. Re-register at once
-		sayHello();
+		// A connection has one identity. Reconnect under the fresh id.
+		transport.drop();
 	});
 
 	// The private execute bridge: request ids carry the reserved prefix,
@@ -60,7 +63,8 @@ async function main(): Promise<void> {
 		// The catalogue keys the public send; executes arrive as plain
 		// strings off the wire, so the structural cast mirrors the extension
 		// collector's `request.name as never`.
-		send: (name, params) => bridge.send(name as never, params as never),
+		send: (name, params) =>
+			bridge.send(name as never, params as never, { timeout: EXEC_TIMEOUT_MS }),
 	});
 
 	const queue: TapEvent[] = [];
@@ -82,17 +86,18 @@ async function main(): Promise<void> {
 		isOpen: () => transport.isOpen(),
 		drop: () => transport.drop(),
 		onVerified: () => {
-			sayHello();
+			transport.markVerified();
 			flush();
 		},
-		onExecute: request => {
-			void execute(request);
+		hello: clientHello,
+		onExecute: (request, reply) => {
+			void execute(request, reply);
 		},
 	});
 
 	const transport = new InspectorTransport(targetId, {
-		onOpen: () => {
-			link.channelOpened();
+		onOpen: binding => {
+			link.channelOpened(binding);
 		},
 		onMessage: message => {
 			link.onMessage(message);
@@ -102,20 +107,30 @@ async function main(): Promise<void> {
 		},
 	});
 
-	const sayHello = (): void =>
-		link.enqueue({
+	function clientHello(): InspectHelloMessage {
+		return {
 			v: PROTOCOL_VERSION,
 			t: "hello",
 			info: identity.clientInfo(capture.mode === "direct"),
-		});
+			resumeKey: identity.resumeKey,
+		};
+	}
+	const sayHello = (): void => link.enqueue(clientHello());
 
-	async function execute(request: InspectExecuteMessage): Promise<void> {
+	async function execute(
+		request: InspectExecuteMessage,
+		reply: (result: InspectExecResultMessage) => void,
+	): Promise<void> {
+		const clientId = identity.clientId;
+		if (request.clientId !== clientId) {
+			return;
+		}
 		const report = (ok: boolean, payload: unknown) =>
-			link.enqueue({
+			reply({
 				v: PROTOCOL_VERSION,
 				t: "exec-result",
 				execId: request.execId,
-				clientId: identity.clientId,
+				clientId,
 				ok,
 				payload,
 			});
@@ -129,6 +144,7 @@ async function main(): Promise<void> {
 		}
 	}
 
+	await claimWindow();
 	transport.start();
 
 	// The direct-handle question settles while the dial is in flight;
@@ -141,9 +157,6 @@ async function main(): Promise<void> {
 		);
 	}
 
-	// Give the duplicate-tab claim handshake its window before the first
-	// hello, so a regenerated id registers under itself right away.
-	await claimWindow();
 	sayHello();
 	flush();
 

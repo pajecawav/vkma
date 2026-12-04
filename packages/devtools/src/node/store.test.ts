@@ -77,6 +77,18 @@ test("ring buffer keeps the last 500 events", () => {
 	expect(snapshot.at(-1)?.seq).toBe(600);
 });
 
+test("structured payloads can be stored, purged and followed by new events", () => {
+	const store = new DevtoolsStore();
+	store.touchClient(client());
+	const payload = new Map<string, unknown>([["value", 1n]]);
+	payload.set("self", payload);
+
+	expect(store.pushEvents("c1", [{ ...event(1), payload }, event(2)])).toHaveLength(2);
+	store.purgeEvents("c1");
+	expect(store.snapshotEvents()).toEqual([]);
+	expect(store.pushEvents("c1", [event(3)])).toMatchObject([{ seq: 3 }]);
+});
+
 test("clients past the heartbeat TTL flip offline but stay registered", () => {
 	const store = new DevtoolsStore();
 	store.touchClient(client({ clientId: "fresh", lastSeenAt: 10_000 }));

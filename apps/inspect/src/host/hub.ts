@@ -62,6 +62,10 @@ export class BatchedHub<T> {
 		}
 	}
 
+	public discard(predicate: (value: T) => boolean): void {
+		this.queue = this.queue.filter(value => !predicate(value));
+	}
+
 	public flush(): void {
 		if (this.queue.length === 0) {
 			return;

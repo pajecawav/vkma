@@ -1,14 +1,15 @@
-import type {
-	ClientStatus,
-	ConnectionStatus,
-	DevtoolsState,
-	ExecResult,
-	WireEvent,
+import {
+	EXEC_RPC_TIMEOUT_MS,
+	type ClientStatus,
+	type ConnectionStatus,
+	type DevtoolsState,
+	type ExecResult,
+	type WireEvent,
 } from "@vkma.dev/protocol";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createClient, type WERPClient } from "werpc";
 import { api } from "../shared/api.ts";
-import { absorbEvents } from "./absorb.ts";
+import { absorbEvents, applyTimelineUpdate } from "./absorb.ts";
 
 /**
  * The extension panel's data layer, the counterpart of the devtools
@@ -84,10 +85,11 @@ function useHostTabs(): number[] | undefined {
 interface TabFeed {
 	probe: WERPClient;
 	client: WERPClient;
-	/** By the HOST's seq; globally colliding, only the merger sees these. */
-	events: Map<number, WireEvent>;
-	/** The host store's epoch: a reload restarts its seq, ghosts are purged. */
-	runId?: string;
+	/** Bounded history in the host's sequence order, before merging tabs. */
+	events: WireEvent[];
+	/** Once the ordered timeline arrives, a late probe cannot replace it. */
+	hasTimeline?: boolean;
+	hasClients?: boolean;
 	clients: ClientStatus[];
 	/** probing → live (probe answered) → dead (probe failed: no host). */
 	state: "probing" | "live" | "dead";
@@ -119,7 +121,7 @@ export function useVkmaAllTabs(): GlobalConnection {
 	const publish = useCallback(() => {
 		const feeds = [...feedsRef.current.values()];
 		setDerived({
-			events: mergerRef.current.merge(feeds.map(feed => ({ events: feed.events.values() }))),
+			events: mergerRef.current.merge(feeds),
 			clients: feeds.flatMap(feed => feed.clients),
 			live: feeds.filter(feed => feed.state === "live").length,
 			probing: feeds.filter(feed => feed.state === "probing").length,
@@ -157,12 +159,12 @@ export function useVkmaAllTabs(): GlobalConnection {
 					clientName: "panel",
 					tabId,
 					scopeToTab: true,
-					timeoutMs: 30_000,
+					timeoutMs: EXEC_RPC_TIMEOUT_MS,
 				});
 				const feed: TabFeed = {
 					probe,
 					client,
-					events: new Map(),
+					events: [],
 					clients: [],
 					state: "probing",
 				};
@@ -175,18 +177,16 @@ export function useVkmaAllTabs(): GlobalConnection {
 							return;
 						}
 						feed.state = "live";
-						if (feed.runId !== state.runId) {
-							feed.runId = state.runId;
-							feed.events.clear();
+						if (!feed.hasTimeline) {
+							feed.events = absorbEvents([], state.events);
 						}
-						for (const event of state.events) {
-							feed.events.set(event.seq, event);
+						if (!feed.hasClients) {
+							feed.clients = state.clients;
 						}
-						feed.clients = state.clients;
 						publish();
 					})
 					.catch(() => {
-						if (feeds.get(tabId) !== feed) {
+						if (feeds.get(tabId) !== feed || feed.state === "live") {
 							return;
 						}
 						feed.state = "dead";
@@ -194,21 +194,12 @@ export function useVkmaAllTabs(): GlobalConnection {
 					});
 
 				client.vkma.timeline.subscribe(undefined, {
-					onData: batch => {
+					onData: update => {
 						if (feeds.get(tabId) !== feed) {
 							return;
 						}
-						// A batch from an unknown store epoch means the host page
-						// reloaded (werpc resurrected the subscription): its seq
-						// restarted, the previous run's events are ghosts.
-						const runId = batch.at(-1)?.runId;
-						if (runId !== undefined && feed.runId !== runId) {
-							feed.runId = runId;
-							feed.events.clear();
-						}
-						for (const event of batch) {
-							feed.events.set(event.seq, event);
-						}
+						feed.hasTimeline = true;
+						feed.events = applyTimelineUpdate(feed.events, update);
 						// Data is proof of a host, and covers a probe that raced a
 						// not-yet-injected host script (extension installed while
 						// the tab was already open): without this the feed would
@@ -223,20 +214,8 @@ export function useVkmaAllTabs(): GlobalConnection {
 							return;
 						}
 						feed.state = "live";
+						feed.hasClients = true;
 						feed.clients = next;
-						publish();
-					},
-				});
-				client.vkma.sessionReset.subscribe(undefined, {
-					onData: ({ clientId }) => {
-						if (feeds.get(tabId) !== feed) {
-							return;
-						}
-						for (const [seq, event] of feed.events) {
-							if (event.clientId === clientId) {
-								feed.events.delete(seq);
-							}
-						}
 						publish();
 					},
 				});
@@ -372,13 +351,13 @@ export function useVkmaExtension(tabId: number): ExtensionConnection {
 			clientName: "panel",
 			tabId,
 			scopeToTab: true,
-			timeoutMs: 70_000,
+			timeoutMs: EXEC_RPC_TIMEOUT_MS,
 		});
 		clientRef.current = client;
 
 		const applyState = (state: DevtoolsState) => {
 			setClients(state.clients);
-			setEvents(prev => absorbEvents(prev, state.events));
+			setEvents(absorbEvents([], state.events));
 		};
 
 		void probe.vkma.state
@@ -391,14 +370,10 @@ export function useVkmaExtension(tabId: number): ExtensionConnection {
 				applyState(state);
 
 				client.vkma.timeline.subscribe(undefined, {
-					onData: batch => setEvents(prev => absorbEvents(prev, batch)),
+					onData: update => setEvents(prev => applyTimelineUpdate(prev, update)),
 				});
 				client.vkma.clientsChanged.subscribe(undefined, {
 					onData: next => setClients(next),
-				});
-				client.vkma.sessionReset.subscribe(undefined, {
-					onData: ({ clientId }) =>
-						setEvents(prev => prev.filter(event => event.clientId !== clientId)),
 				});
 				client.vkma.frameFocus.subscribe(undefined, {
 					onData: focused => setFocused(focused),

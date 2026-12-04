@@ -116,7 +116,7 @@ export function Timeline({
 	const [anchorSeq, setAnchorSeq] = useState<number | null>(null);
 	const [clearSeq, setClearSeq] = useState(0);
 
-	const maxSeq = events.length > 0 ? (events.at(-1)?.seq ?? 0) : 0;
+	const maxSeq = events.reduce((max, event) => Math.max(max, event.seq), 0);
 
 	// When paused, freeze the view at the pause point; buffer the rest.
 	// The freeze point is a pause-moment snapshot: it can only be taken at

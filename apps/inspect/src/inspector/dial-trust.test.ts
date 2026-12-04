@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+import { PROTOCOL_VERSION } from "../shared/protocol.ts";
 import type { InspectorMessage } from "../shared/protocol.ts";
 import { DialTrust } from "./dial-trust.ts";
 
@@ -27,6 +28,21 @@ function wire() {
 		drop: () => {
 			dropped++;
 		},
+		hello: () => ({
+			v: PROTOCOL_VERSION,
+			t: "hello",
+			resumeKey: "a".repeat(43),
+			info: {
+				clientId: "client",
+				sessionId: "session",
+				platform: "desktop-web",
+				bridge: true,
+				connectedAt: 0,
+				lastSeenAt: 0,
+				url: "https://example.test/",
+				ua: "",
+			},
+		}),
 		onVerified: () => {
 			verified++;
 		},
@@ -36,7 +52,7 @@ function wire() {
 }
 
 const proof = (nonce: string) => ({
-	v: 1 as const,
+	v: PROTOCOL_VERSION,
 	t: "challenge-proof" as const,
 	nonce,
 	sig: "x",
@@ -46,7 +62,7 @@ describe("DialTrust verification race", () => {
 	it("a proof for a dead channel does not admit the new one", async () => {
 		const { link, sent, verifiedCount } = wire();
 
-		link.channelOpened(); // epoch 1, challenge queued
+		link.channelOpened("first"); // epoch 1
 		expect(sent.some(m => m.t === "challenge")).toBe(true);
 
 		let resolveVerify: (ok: boolean) => void = () => {};
@@ -57,7 +73,7 @@ describe("DialTrust verification race", () => {
 		link.onMessage(proof("n".repeat(43))); // verify in flight...
 		// ...the channel dies and a new one opens before the crypto lands
 		link.channelClosed();
-		link.channelOpened();
+		link.channelOpened("second");
 		resolveVerify(true);
 		await Promise.resolve();
 		await Promise.resolve();
@@ -68,9 +84,10 @@ describe("DialTrust verification race", () => {
 	});
 
 	it("a proof on a quiet channel still admits normally", async () => {
-		const { link, verifiedCount } = wire();
+		const { link, sent, verifiedCount } = wire();
 
-		link.channelOpened();
+		link.enqueue({ v: PROTOCOL_VERSION, t: "events", clientId: "client", events: [] });
+		link.channelOpened("first");
 		verifyNonce.mockResolvedValue(true);
 		link.onMessage(proof("n".repeat(43)));
 		await Promise.resolve();
@@ -78,5 +95,6 @@ describe("DialTrust verification race", () => {
 
 		expect(verifiedCount()).toBe(1);
 		expect(link.isVerified()).toBe(true);
+		expect(sent.map(message => message.t)).toEqual(["challenge", "hello", "events"]);
 	});
 });

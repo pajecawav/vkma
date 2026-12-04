@@ -2,31 +2,28 @@ import { expect, test } from "vitest";
 import type { WireEvent } from "../shared/protocol.ts";
 import { EmbeddedSubscriptions, groupByClient } from "./subscriptions.ts";
 
-test("bind upserts per session and scopeOf reads it back", () => {
+test("a session cannot change its scope after binding", () => {
 	const subs = new EmbeddedSubscriptions();
 	const meta = { id: 1 };
 	expect(subs.scopeOf(meta)).toBeUndefined();
 	subs.bind(meta, "client-a");
 	expect(subs.scopeOf(meta)).toBe("client-a");
-	subs.bind(meta, "client-b");
-	expect(subs.scopeOf(meta)).toBe("client-b");
+	expect(subs.bind(meta, "client-b")).toBe(false);
+	expect(subs.bind(meta, null)).toBe(false);
+	expect(subs.scopeOf(meta)).toBe("client-a");
 	expect(subs.has(meta)).toBe(true);
 	expect(subs.has({ id: 2 })).toBe(false);
 });
 
-test("the cap evicts the oldest binding, refreshes keep their place", () => {
+test("later sessions never remove an existing scope", () => {
 	const subs = new EmbeddedSubscriptions();
 	const meta1 = { id: 1 };
-	const meta2 = { id: 2 };
-	const meta3 = { id: 3 };
-	subs.bind(meta1, "client-a", 2);
-	subs.bind(meta2, "client-b", 2);
-	// rebinding an existing session must not evict it as "oldest"
-	subs.bind(meta1, "client-a2", 2);
-	subs.bind(meta3, "client-c", 2);
-	expect(subs.scopeOf(meta1)).toBe("client-a2");
-	expect(subs.scopeOf(meta2)).toBeUndefined();
-	expect(subs.scopeOf(meta3)).toBe("client-c");
+	subs.bind(meta1, "client-a");
+	for (let id = 2; id < 100; id++) {
+		subs.bind({ id }, null);
+	}
+	expect(subs.scopeOf(meta1)).toBe("client-a");
+	expect(subs.receives(meta1, null)).toBe(false);
 });
 
 test("groupByClient splits a mixed-client batch", () => {

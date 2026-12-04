@@ -45,7 +45,9 @@ export class BatchedHub<T> {
 		if (values.length === 0) {
 			return;
 		}
-		this.queue.push(...values);
+		for (const value of values) {
+			this.queue.push(value);
+		}
 		this.schedule();
 	}
 
@@ -58,7 +60,11 @@ export class BatchedHub<T> {
 		}
 	}
 
-	public flush(): void {
+	public discard(predicate: (value: T) => boolean): void {
+		this.queue = this.queue.filter(value => !predicate(value));
+	}
+
+	private flush(): void {
 		if (this.queue.length === 0) {
 			return;
 		}

@@ -1,5 +1,6 @@
 import Peer from "peerjs";
 import type { DataConnection } from "peerjs";
+import { channelBinding } from "../shared/channel-binding.ts";
 import { ICE_SERVERS, RECONNECT_MAX_MS, RECONNECT_MIN_MS, SIGNALING } from "../shared/config.ts";
 import type { HostMessage } from "../shared/protocol.ts";
 
@@ -20,6 +21,7 @@ export interface PeerStatus {
 
 /** The DataConnection adapter the host consumes. */
 export interface PeerChannel {
+	binding(): string | undefined;
 	send(message: HostMessage): void;
 	close(): void;
 	onData(listener: (data: unknown) => void): void;
@@ -63,7 +65,13 @@ export class InspectPeer {
 		});
 
 		peer.on("connection", conn => {
-			this.handlers.onChannel(adaptConnection(conn));
+			conn.on("open", () => {
+				if (this.peer === peer) {
+					this.handlers.onChannel(adaptConnection(conn));
+				} else {
+					conn.close();
+				}
+			});
 		});
 
 		// The broker socket dropped (network blip, broker restart): dial
@@ -151,6 +159,7 @@ function adaptConnection(conn: DataConnection): PeerChannel {
 	conn.on("close", closed);
 	conn.on("error", closed);
 	return {
+		binding: () => channelBinding(conn.peerConnection, "panel"),
 		send(message) {
 			if (conn.open) {
 				void conn.send(message);

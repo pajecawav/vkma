@@ -27,13 +27,11 @@ export interface VkmaDevtoolsOptions {
 	 */
 	hub?: boolean;
 	/**
-	 * Expose the MCP tools (`vkma:mcp-state`, `vkma:mcp-execute`) at
+	 * Expose MCP tools for listing clients, querying events and executing Bridge calls at
 	 * `<base>__mcp` (Streamable-HTTP) for coding agents and MCP Inspector.
-	 * Off by default. The route's only built-in protection is the Origin
-	 * check, so turn it on deliberately: pass `true`, or a full
-	 * `McpRouteOptions` (bearer `authorization` token, extra `origins`) to
-	 * harden a tunnel/LAN setup. Ignored with `hub: true`; the hub owns
-	 * its own aggregate MCP endpoint. Default `false`.
+	 * Off by default. `true` requires an allowed Origin and a loopback peer.
+	 * Use an explicit `McpRouteOptions` with `authorization` and `allowedOrigins`
+	 * for a tunnel or LAN. In hub mode the hub owns the MCP endpoint.
 	 */
 	mcp?: McpSetting;
 	/**

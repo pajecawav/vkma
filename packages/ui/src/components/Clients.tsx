@@ -47,6 +47,7 @@ function ClientCard({
 	copyUrl,
 	onDelete,
 	onLocate,
+	actions,
 	focused,
 }: {
 	client: ClientStatus;
@@ -55,6 +56,7 @@ function ClientCard({
 	copyUrl?: boolean;
 	onDelete?: (clientId: string) => void;
 	onLocate?: (clientId: string) => void;
+	actions?: ReactNode;
 	/** A frameFocus flash for this card: colored ring + bring into view,
 	 * auto-clears from the parent after the fade. */
 	focused?: boolean;
@@ -203,6 +205,7 @@ function ClientCard({
 						{client.ua}
 					</p>
 					<LaunchParams params={client.launchParams ?? {}} />
+					{actions}
 				</div>
 			)}
 		</li>
@@ -216,6 +219,7 @@ export function Clients({
 	copyUrl,
 	onDeleteClient,
 	onLocateClient,
+	renderClientActions,
 	focusedClientId,
 }: {
 	clients: ClientStatus[];
@@ -240,6 +244,8 @@ export function Clients({
 	/** The locate affordance: renders a per-card crosshair (online
 	 * clients) that flashes the client's frame on the page. */
 	onLocateClient?: (clientId: string) => void;
+	/** Optional actions in the expanded card, below the launch parameters. */
+	renderClientActions?: (clientId: string) => ReactNode;
 	/** The card of this client currently wears a colored focus ring,
 	 * driven by vkma.frameFocus (a click inside its frame); the parent
 	 * clears it when the flash expires. */
@@ -284,6 +290,7 @@ export function Clients({
 								copyUrl={copyUrl}
 								onDelete={onDeleteClient}
 								onLocate={onLocateClient}
+								actions={renderClientActions?.(client.clientId)}
 								focused={client.clientId === focusedClientId}
 							/>
 						))}
