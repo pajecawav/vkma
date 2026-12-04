@@ -1,10 +1,10 @@
 import type { RsbuildPlugin } from "@rsbuild/core";
 import { rspack } from "@rsbuild/core";
-import { initDevframe, type DevframeInstance } from "devframe/initiate";
 import type { McpSetting } from "devframe/types";
 import { vkmaDevframe } from "../node/definition.ts";
 import { injectSnippet } from "../shared/inject-snippet.ts";
 import { TAP_IMPORTERS } from "../shared/tap-importers.ts";
+import { getDevframeInstance } from "./instance.ts";
 
 export interface VkmaRsbuildOptions {
 	/** Mount base for the panel and the RPC bridge. Default `/__vkma/`. */
@@ -43,34 +43,6 @@ export interface VkmaRsbuildOptions {
 
 const BRIDGE_PACKAGE = "@vkontakte/vk-bridge";
 const TAP_PACKAGE = "@vkma.dev/bridge";
-
-/** The devframe instance survives Rsbuild dev-server restarts (side-car WS). */
-const INSTANCE_KEY = "__vkmaDevtoolsInstance__";
-
-function getDevframeInstance(
-	base: string,
-	allowedOrigins: false | readonly string[],
-	mcp: McpSetting | undefined,
-): DevframeInstance {
-	const store = globalThis as typeof globalThis & {
-		[INSTANCE_KEY]?: DevframeInstance;
-	};
-	if (store[INSTANCE_KEY] && store[INSTANCE_KEY].base === base) {
-		return store[INSTANCE_KEY];
-	}
-	const instance = initDevframe(vkmaDevframe, {
-		base,
-		// Rsbuild's connect stack never hands over HTTP upgrades, so the
-		// RPC socket runs as a side-car WS server on its own port; the
-		// client discovers it via `<base>__connection.json`.
-		ws: { sidecar: true },
-		allowedOrigins,
-		// MCP off unless asked for. The option owns the route decision
-		mcp: mcp ?? false,
-	});
-	store[INSTANCE_KEY] = instance;
-	return instance;
-}
 
 /**
  * The vkma devtools Rsbuild plugin, the `@vkma.dev/devtools/rsbuild`
@@ -132,15 +104,14 @@ export function vkmaDevtoolsRsbuild(options: VkmaRsbuildOptions = {}): RsbuildPl
 				const setupList = setup === undefined ? [] : Array.isArray(setup) ? setup : [setup];
 				config.server.setup = [
 					...setupList,
-					ctx => {
+					async ctx => {
 						if (ctx.action !== "dev") {
 							return;
 						}
-						const instance = getDevframeInstance(
-							base,
-							options.allowedOrigins ?? false,
-							options.mcp,
-						);
+						const instance = await getDevframeInstance(api.context.rootPath, base, {
+							allowedOrigins: options.allowedOrigins ?? false,
+							mcp: options.mcp ?? false,
+						});
 						// `/__vkma` (no trailing slash) would resolve the panel's
 						// relative asset URLs against the parent directory,
 						// causing a white screen. Redirect to the slashed base, query included.

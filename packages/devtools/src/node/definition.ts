@@ -1,5 +1,5 @@
 import { fileURLToPath } from "node:url";
-import { defineDevframe } from "devframe";
+import { defineDevframe, type DevframeNodeContext } from "devframe";
 import {
 	VKMA_RPC,
 	type ClientInfo,
@@ -12,6 +12,13 @@ import { McpQueries, mcpSchemas, validate } from "./mcp-query.ts";
 import { bounded, redact } from "./mcp-redact.ts";
 import { DevtoolsStore } from "./store.ts";
 import { EmbeddedSubscriptions, groupByClient } from "./subscriptions.ts";
+
+const statusTimers = new WeakMap<DevframeNodeContext, ReturnType<typeof setInterval>>();
+
+export function stopStatusUpdates(ctx: DevframeNodeContext): void {
+	clearInterval(statusTimers.get(ctx));
+	statusTimers.delete(ctx);
+}
 
 /**
  * The vkma devframe node side: event ring buffer, client registry and
@@ -101,6 +108,7 @@ export const vkmaDevframe = defineDevframe({
 			}
 		}, 5_000);
 		statusTimer.unref?.();
+		statusTimers.set(ctx, statusTimer);
 
 		ctx.rpc.register({
 			name: VKMA_RPC.hello,
