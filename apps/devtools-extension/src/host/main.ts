@@ -11,6 +11,7 @@ import {
 import { FAB_POSITION_STORAGE_KEY, normalizeFabPosition } from "@vkma.dev/ui/fab-position";
 import { createClient, type InferNamespace, createHandler, initWERPC } from "werpc";
 import { z } from "zod";
+import type { TimelineUpdate } from "../panel/absorb.ts";
 import { api } from "../shared/api.ts";
 import { EnvelopeAttributor } from "./attribute.ts";
 import { mountFab } from "./fab.ts";
@@ -28,9 +29,10 @@ import { SpyTracker } from "./spy.ts";
 const werpc = initWERPC();
 const store = new DevtoolsStore();
 
-const timelineHub = new BatchedHub<WireEvent>(100);
+const timelineBatch = new BatchedHub<WireEvent>(100);
+const timelineHub = new Hub<TimelineUpdate>();
+timelineBatch.subscribe(events => timelineHub.publish({ type: "events", events }));
 const clientsHub = new Hub<ClientStatus[]>();
-const sessionResetHub = new Hub<{ clientId: string }>();
 const executeHub = new Hub<{
 	execId: number;
 	clientId: string;
@@ -90,7 +92,7 @@ function ingestEnvelope(envelope: VkConnectEnvelope, origin: string, ts: number)
 	const wire = spy.synthesizeSend(clientId, envelope, ts);
 	const stamped = store.pushEvents(clientId, [wire]);
 	if (stamped.length > 0) {
-		timelineHub.pushMany(stamped);
+		timelineBatch.pushMany(stamped);
 	}
 }
 
@@ -159,17 +161,14 @@ const handler = createHandler({
 
 		/** Live timeline: the buffered history first, then batches. */
 		timeline: werpc.procedure.subscription(async function* ({ signal }) {
-			yield* drainable(signal, timelineHub, () => [store.snapshotEvents()]);
+			yield* drainable<TimelineUpdate>(signal, timelineHub, () => [
+				{ type: "snapshot", events: store.snapshotEvents() },
+			]);
 		}),
 
 		/** The client registry, whenever its fingerprint changes. */
 		clientsChanged: werpc.procedure.subscription(async function* ({ signal }) {
 			yield* drainable(signal, clientsHub, () => []);
-		}),
-
-		/** A client's page reloaded, so panels drop its history. */
-		sessionReset: werpc.procedure.subscription(async function* ({ signal }) {
-			yield* drainable(signal, sessionResetHub, () => []);
 		}),
 
 		/** Frame collectors receive executes routed to their client. */
@@ -190,14 +189,20 @@ const handler = createHandler({
 			const captureFlipped = previous !== undefined && !previous.bridge && info.bridge;
 			const changed = store.touchClient(info);
 
-			attribution.register(info.clientId, webFrameId, origin);
+			if (store.getClient(info.clientId) !== undefined) {
+				attribution.prune(id => store.getClient(id) !== undefined);
+				attribution.register(info.clientId, webFrameId, origin);
+			}
 
 			if (sessionChanged || captureFlipped) {
 				// The page reloaded (or the direct tap took over): the old
 				// history is dead everywhere and gets rebuilt from the replay.
 				store.purgeEvents(info.clientId);
 				spy.reset(info.clientId);
-				sessionResetHub.publish({ clientId: info.clientId });
+				// Drop unflushed rows; already queued batches precede the reset
+				// on the same subscription.
+				timelineBatch.discard(event => event.clientId === info.clientId);
+				timelineHub.publish({ type: "reset", clientId: info.clientId });
 				broadcastClients();
 				return;
 			}
@@ -218,7 +223,7 @@ const handler = createHandler({
 				.map(event => (client.bridge ? event : spy.reclassify(input.clientId, event)));
 			const stamped = store.pushEvents(input.clientId, out);
 			if (stamped.length > 0) {
-				timelineHub.pushMany(stamped);
+				timelineBatch.pushMany(stamped);
 			}
 		}),
 
@@ -284,6 +289,7 @@ const handler = createHandler({
 			.mutation(({ input }) => {
 				const removed = store.deleteClients(input.clientIds);
 				if (removed.length > 0) {
+					attribution.prune(id => store.getClient(id) !== undefined);
 					broadcastClients();
 				}
 				return removed;

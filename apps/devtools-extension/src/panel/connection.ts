@@ -8,7 +8,7 @@ import type {
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createClient, type WERPClient } from "werpc";
 import { api } from "../shared/api.ts";
-import { absorbEvents } from "./absorb.ts";
+import { absorbEvents, applyTimelineUpdate } from "./absorb.ts";
 
 /**
  * The extension panel's data layer, the counterpart of the devtools
@@ -86,8 +86,9 @@ interface TabFeed {
 	client: WERPClient;
 	/** Bounded history in the host's sequence order, before merging tabs. */
 	events: WireEvent[];
-	/** The host store's epoch: a reload restarts its seq, ghosts are purged. */
-	runId?: string;
+	/** Once the ordered timeline arrives, a late probe cannot replace it. */
+	hasTimeline?: boolean;
+	hasClients?: boolean;
 	clients: ClientStatus[];
 	/** probing → live (probe answered) → dead (probe failed: no host). */
 	state: "probing" | "live" | "dead";
@@ -175,9 +176,10 @@ export function useVkmaAllTabs(): GlobalConnection {
 							return;
 						}
 						feed.state = "live";
-						if (feed.runId === undefined || feed.runId === state.runId) {
-							feed.runId = state.runId;
-							feed.events = absorbEvents(state.events, feed.events);
+						if (!feed.hasTimeline) {
+							feed.events = absorbEvents([], state.events);
+						}
+						if (!feed.hasClients) {
 							feed.clients = state.clients;
 						}
 						publish();
@@ -191,18 +193,12 @@ export function useVkmaAllTabs(): GlobalConnection {
 					});
 
 				client.vkma.timeline.subscribe(undefined, {
-					onData: batch => {
+					onData: update => {
 						if (feeds.get(tabId) !== feed) {
 							return;
 						}
-						// A batch from an unknown store epoch means the host page
-						// reloaded (werpc resurrected the subscription): its seq
-						// restarted, the previous run's events are ghosts.
-						const runId = batch.at(-1)?.runId;
-						if (runId !== undefined) {
-							feed.runId = runId;
-						}
-						feed.events = absorbEvents(feed.events, batch);
+						feed.hasTimeline = true;
+						feed.events = applyTimelineUpdate(feed.events, update);
 						// Data is proof of a host, and covers a probe that raced a
 						// not-yet-injected host script (extension installed while
 						// the tab was already open): without this the feed would
@@ -217,16 +213,8 @@ export function useVkmaAllTabs(): GlobalConnection {
 							return;
 						}
 						feed.state = "live";
+						feed.hasClients = true;
 						feed.clients = next;
-						publish();
-					},
-				});
-				client.vkma.sessionReset.subscribe(undefined, {
-					onData: ({ clientId }) => {
-						if (feeds.get(tabId) !== feed) {
-							return;
-						}
-						feed.events = feed.events.filter(event => event.clientId !== clientId);
 						publish();
 					},
 				});
@@ -368,7 +356,7 @@ export function useVkmaExtension(tabId: number): ExtensionConnection {
 
 		const applyState = (state: DevtoolsState) => {
 			setClients(state.clients);
-			setEvents(prev => absorbEvents(prev, state.events));
+			setEvents(absorbEvents([], state.events));
 		};
 
 		void probe.vkma.state
@@ -381,14 +369,10 @@ export function useVkmaExtension(tabId: number): ExtensionConnection {
 				applyState(state);
 
 				client.vkma.timeline.subscribe(undefined, {
-					onData: batch => setEvents(prev => absorbEvents(prev, batch)),
+					onData: update => setEvents(prev => applyTimelineUpdate(prev, update)),
 				});
 				client.vkma.clientsChanged.subscribe(undefined, {
 					onData: next => setClients(next),
-				});
-				client.vkma.sessionReset.subscribe(undefined, {
-					onData: ({ clientId }) =>
-						setEvents(prev => prev.filter(event => event.clientId !== clientId)),
 				});
 				client.vkma.frameFocus.subscribe(undefined, {
 					onData: focused => setFocused(focused),

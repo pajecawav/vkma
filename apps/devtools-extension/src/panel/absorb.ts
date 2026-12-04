@@ -2,6 +2,17 @@ import type { WireEvent } from "@vkma.dev/protocol";
 
 const MAX_EVENTS = 500;
 
+export type TimelineUpdate =
+	| { type: "snapshot" | "events"; events: WireEvent[] }
+	| { type: "reset"; clientId: string };
+
+export function applyTimelineUpdate(prev: WireEvent[], update: TimelineUpdate): WireEvent[] {
+	if (update.type === "reset") {
+		return prev.filter(event => event.clientId !== update.clientId);
+	}
+	return absorbEvents(update.type === "snapshot" ? [] : prev, update.events);
+}
+
 /**
  * Absorb timeline batches: dedupe by (runId, seq). The collecting side's
  * store dies with its page (extension host) or dev server; after a

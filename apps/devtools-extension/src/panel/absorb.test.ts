@@ -1,6 +1,6 @@
 import type { WireEvent } from "@vkma.dev/protocol";
 import { describe, expect, it } from "vitest";
-import { absorbEvents } from "./absorb.ts";
+import { absorbEvents, applyTimelineUpdate } from "./absorb.ts";
 
 const event = (runId: string | undefined, seq: number): WireEvent =>
 	({
@@ -44,4 +44,16 @@ describe("absorbEvents", () => {
 		const upgraded = absorbEvents(state, [event("r", 1)]);
 		expect(upgraded.map(item => item.runId)).toEqual(["r"]);
 	});
+});
+
+it("ordered resets remove only the old client history and an empty snapshot clears the feed", () => {
+	const events = [
+		{ ...event("r", 1), clientId: "c" },
+		{ ...event("r", 2), clientId: "other" },
+	];
+	const before = applyTimelineUpdate([], { type: "snapshot", events });
+	const reset = applyTimelineUpdate(before, { type: "reset", clientId: "c" });
+	const after = applyTimelineUpdate(reset, { type: "events", events: [event("r", 3)] });
+	expect(after.map(row => row.seq)).toEqual([2, 3]);
+	expect(applyTimelineUpdate(after, { type: "snapshot", events: [] })).toEqual([]);
 });

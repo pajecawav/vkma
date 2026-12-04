@@ -14,23 +14,37 @@
  * them apart.
  */
 export class EnvelopeAttributor {
-	private readonly byFrameId = new Map<string, string>();
-	private readonly byOrigin = new Map<string, string>();
+	private readonly clients = new Map<string, { webFrameId?: string; origin: string }>();
 
 	/** A collector said hello: this frame id (when the host assigned one)
 	 * and this origin are its client's. */
 	public register(clientId: string, webFrameId: string | undefined, origin: string): void {
-		if (webFrameId !== undefined) {
-			this.byFrameId.set(webFrameId, clientId);
+		this.clients.delete(clientId);
+		this.clients.set(clientId, { webFrameId, origin });
+	}
+
+	public prune(hasClient: (id: string) => boolean): void {
+		for (const id of this.clients.keys()) {
+			if (!hasClient(id)) {
+				this.clients.delete(id);
+			}
 		}
-		this.byOrigin.set(origin, clientId);
 	}
 
 	public attribute(webFrameId: string | undefined, origin: string): string | undefined {
-		const byOrigin = this.byOrigin.get(origin);
-		if (byOrigin === undefined) {
-			return undefined;
+		let fallback: string | undefined;
+		let match: string | undefined;
+		let knownFrameId = false;
+		for (const [clientId, client] of this.clients) {
+			const sameFrame = webFrameId !== undefined && client.webFrameId === webFrameId;
+			knownFrameId ||= sameFrame;
+			if (client.origin === origin) {
+				fallback = clientId;
+				if (sameFrame) {
+					match = clientId;
+				}
+			}
 		}
-		return (webFrameId === undefined ? undefined : this.byFrameId.get(webFrameId)) ?? byOrigin;
+		return knownFrameId ? match : fallback;
 	}
 }

@@ -42,4 +42,16 @@ describe("EnvelopeAttributor", () => {
 		expect(attribution.attribute(undefined, APP)).toBe("b");
 		expect(attribution.attribute("f-a", APP)).toBe("a");
 	});
+
+	it("does not attribute another origin's frame id even when both origins are registered", () => {
+		const attribution = new EnvelopeAttributor();
+		attribution.register("a", "f-a", APP);
+		attribution.register("game", "f-game", GAME);
+		expect(attribution.attribute("f-a", GAME)).toBeUndefined();
+		attribution.register("game", "f-a", GAME);
+		expect(attribution.attribute("f-a", GAME)).toBe("game");
+		expect(attribution.attribute("f-a", APP)).toBe("a");
+		attribution.prune(id => id === "a");
+		expect(attribution.attribute(undefined, GAME)).toBeUndefined();
+	});
 });
