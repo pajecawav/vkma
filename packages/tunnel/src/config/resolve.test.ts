@@ -33,6 +33,16 @@ describe("findConfigFile", () => {
 });
 
 describe("resolveTunnelConfig", () => {
+	it.each(["[]", "42", "null", '"hello"'])("rejects a non-object JSON config: %s", async body => {
+		const name = "non-object.json";
+		const configPath = path.join(dir, name);
+		await writeConfig(name, body);
+		await expect(resolveTunnelConfig({ configPath })).rejects.toMatchObject({
+			kind: "config",
+			message: `Config file ${configPath} must contain a JSON object`,
+		});
+	});
+
 	it("applies defaults when no config file exists", async () => {
 		const isolated = await fs.mkdtemp(path.join(import.meta.dirname, ".resolve-empty-"));
 		try {
