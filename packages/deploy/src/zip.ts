@@ -8,54 +8,66 @@
  *   `bundle` is configured
  */
 
+import { constants } from "node:fs";
 import fs from "node:fs/promises";
 import path from "node:path";
-import { zip, type AsyncZippable } from "fflate";
+import { unzipSync, Zip, ZipDeflate, ZipPassThrough } from "fflate";
+import { throwIfAborted } from "./api/retry.ts";
 import { DeployError } from "./errors.ts";
 
-/** Fixed archive timestamp (DOS epoch, 1980-01-01 UTC) for determinism. */
-const ZIP_MTIME = new Date("1980-01-01T00:00:00Z");
-
 export interface ZipOptions {
+	readonly signal?: AbortSignal;
 	/** Called for every file added to the archive. */
 	readonly onEntry?: (relativePath: string, bytes: number) => void;
 }
 
-interface WalkEntry {
-	readonly relativePath: string;
-	readonly data?: Uint8Array;
-	readonly isDirectory: boolean;
-}
+type WalkEntry = { name: string; file?: string };
 
-async function walk(dir: string, current: string, out: WalkEntry[]): Promise<void> {
+const MAX_ZIP_SIZE = 0xff_ff_ff_fe;
+const MAX_ZIP_ENTRIES = 0xff_fe;
+
+async function* walk(
+	dir: string,
+	current: string,
+	signal?: AbortSignal,
+): AsyncGenerator<WalkEntry> {
+	throwIfAborted(signal);
 	const entries = (await fs.readdir(current, { withFileTypes: true })).toSorted((a, b) =>
 		a.name.localeCompare(b.name, "en"),
 	);
 	for (const entry of entries) {
+		throwIfAborted(signal);
 		const absolute = path.join(current, entry.name);
 		const relative = path.relative(dir, absolute).split(path.sep).join("/");
 		if (entry.isDirectory()) {
-			out.push({ relativePath: relative, isDirectory: true });
-			await walk(dir, absolute, out);
+			yield { name: `${relative}/` };
+			yield* walk(dir, absolute, signal);
 			continue;
 		}
 		if (entry.isFile()) {
-			const data = await fs.readFile(absolute);
-			out.push({ relativePath: relative, data: new Uint8Array(data), isDirectory: false });
+			yield { name: relative, file: absolute };
 			continue;
 		}
 		if (entry.isSymbolicLink()) {
-			// Follow symlinked files; skip symlinked directories so the archive
-			// cannot escape the bundle.
-			const stats = await fs.stat(absolute).catch(() => undefined);
-			if (stats?.isFile()) {
-				const data = await fs.readFile(absolute);
-				out.push({
-					relativePath: relative,
-					data: new Uint8Array(data),
-					isDirectory: false,
-				});
+			const target = await fs.realpath(absolute).catch(() => undefined);
+			if (target === undefined || !(await fs.stat(target)).isFile()) {
+				continue;
 			}
+			const fromRoot = path.relative(dir, target);
+			if (
+				fromRoot === ".." ||
+				fromRoot.startsWith(`..${path.sep}`) ||
+				path.isAbsolute(fromRoot)
+			) {
+				throw new DeployError(
+					"config",
+					`Symlinked file "${relative}" points outside staticPath`,
+					{
+						code: "E_EXTERNAL_SYMLINK",
+					},
+				);
+			}
+			yield { name: relative, file: target };
 		}
 	}
 }
@@ -68,55 +80,123 @@ export interface ZipResult {
 
 /** Zips `dir` into an in-memory archive. Fails on an empty directory. */
 export async function zipDirectory(dir: string, options: ZipOptions = {}): Promise<ZipResult> {
-	let entries: WalkEntry[];
+	const { signal } = options;
+	throwIfAborted(signal);
+	// DOS timestamps encode local calendar fields, not UTC instants.
+	const mtime = new Date(1980, 0, 1);
+	const chunks: Uint8Array[] = [];
+	let archiveBytes = 0;
+	let entries = 0;
+	let files = 0;
+	let bytes = 0;
+	const tooLarge = () =>
+		new DeployError("config", "Build exceeds classic ZIP limits", { code: "E_ZIP_TOO_LARGE" });
+	const zip = new Zip((error, chunk) => {
+		if (error) {
+			throw new DeployError("config", `Failed to create ZIP: ${error.message}`, {
+				cause: error,
+			});
+		}
+		archiveBytes += chunk.length;
+		if (archiveBytes > MAX_ZIP_SIZE) {
+			throw tooLarge();
+		}
+		chunks.push(chunk);
+	});
+
 	try {
-		entries = [];
-		await walk(path.resolve(dir), path.resolve(dir), entries);
+		const root = await fs.realpath(dir);
+		for await (const entry of walk(root, root, signal)) {
+			throwIfAborted(signal);
+			entries += 1;
+			if (entries > MAX_ZIP_ENTRIES) {
+				throw tooLarge();
+			}
+			const member =
+				entry.file === undefined
+					? new ZipPassThrough(entry.name)
+					: new ZipDeflate(entry.name, { level: 6 });
+			member.mtime = mtime;
+			zip.add(member);
+			if (entry.file !== undefined) {
+				let fileBytes = 0;
+				// Process one file at a time; the returned archive stays in
+				// memory, but source bytes never accumulate across files.
+				const file = await fs.open(
+					entry.file,
+					constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK,
+				);
+				try {
+					if (!(await file.stat()).isFile()) {
+						throw new DeployError(
+							"config",
+							`Build entry "${entry.name}" is no longer a file`,
+							{
+								code: "E_BAD_BUILD_ENTRY",
+							},
+						);
+					}
+					for await (const chunk of file.createReadStream({ autoClose: false, signal })) {
+						throwIfAborted(signal);
+						fileBytes += chunk.length;
+						if (fileBytes > MAX_ZIP_SIZE) {
+							throw tooLarge();
+						}
+						member.push(chunk);
+					}
+				} finally {
+					await file.close();
+				}
+				files += 1;
+				bytes += fileBytes;
+				options.onEntry?.(entry.name, fileBytes);
+			}
+			member.push(new Uint8Array(0), true);
+		}
+		if (files === 0) {
+			throw new DeployError("config", `staticPath "${dir}" is empty — nothing to deploy`, {
+				code: "E_EMPTY_BUNDLE",
+			});
+		}
+		throwIfAborted(signal);
+		zip.end();
 	} catch (cause) {
+		zip.terminate();
+		throwIfAborted(signal);
+		if (cause instanceof DeployError) {
+			throw cause;
+		}
 		throw new DeployError(
 			"config",
 			`Cannot read staticPath ${dir}: ${(cause as Error).message}`,
 			{ cause },
 		);
 	}
+	const archive = new Uint8Array(archiveBytes);
+	let offset = 0;
+	for (const chunk of chunks) {
+		archive.set(chunk, offset);
+		offset += chunk.length;
+	}
+	return { archive, files, bytes };
+}
 
-	const files = entries.filter(entry => !entry.isDirectory);
-	if (files.length === 0) {
-		throw new DeployError("config", `staticPath "${dir}" is empty — nothing to deploy`, {
-			code: "E_EMPTY_BUNDLE",
+/** Read the directory without inflating the contents. */
+export function archiveFiles(archive: Uint8Array): ReadonlySet<string> {
+	const files = new Set<string>();
+	try {
+		unzipSync(archive, {
+			filter: ({ name }) => {
+				if (!name.endsWith("/")) {
+					files.add(name);
+				}
+				return false;
+			},
+		});
+	} catch {
+		throw new DeployError("config", "Bundle is not a readable ZIP archive", {
+			code: "E_BAD_ZIP",
 		});
 	}
-
-	const zippable: AsyncZippable = {};
-	let bytes = 0;
-	for (const entry of entries) {
-		if (entry.isDirectory) {
-			zippable[`${entry.relativePath}/`] = new Uint8Array(0);
-		} else {
-			zippable[entry.relativePath] = entry.data as Uint8Array;
-			bytes += (entry.data as Uint8Array).length;
-			options.onEntry?.(entry.relativePath, (entry.data as Uint8Array).length);
-		}
-	}
-
-	const archive = await new Promise<Uint8Array>((resolve, reject) => {
-		// Fixed mtime (DOS epoch, UTC): identical trees produce byte-identical
-		// archives regardless of wall-clock time or timezone. Content-hash
-		// comparisons and retry diffing stay meaningful.
-		zip(zippable, { level: 6, mtime: ZIP_MTIME }, (error, data) => {
-			if (error) {
-				reject(
-					// Local compression failure is a config-class problem, not
-					// a network one (exit 1, not 2).
-					new DeployError("config", `Failed to create zip archive: ${String(error)}`, {
-						cause: error,
-					}),
-				);
-			} else {
-				resolve(data);
-			}
-		});
-	});
-
-	return { archive, files: files.length, bytes };
+	return files;
 }

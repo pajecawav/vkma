@@ -65,17 +65,8 @@ function proxyPassword(url: string): string | undefined {
 	return match?.[1];
 }
 
-/**
- * Resolves the effective proxy from flag/env/config and activates it via
- * the provided setter (defaults to the native `http.setGlobalProxyFromEnv`
- * when available). Returns the active proxy, or undefined when nothing is
- * configured or the runtime cannot route through it.
- */
-export function setupProxy(
-	sources: ProxySources,
-	logger: ProxyLogger,
-	setter: SetGlobalProxyFromEnv | undefined,
-): ActiveProxy | undefined {
+/** Resolves and validates the proxy without changing the fetch dispatcher. */
+export function resolveProxy(sources: ProxySources): ActiveProxy | undefined {
 	const envProxy = pickEnvProxy(sources.env);
 	const effective =
 		sources.flagProxy !== undefined
@@ -88,12 +79,24 @@ export function setupProxy(
 	if (effective === undefined || effective.url === "") {
 		return undefined;
 	}
-	if (!PROXY_URL_RE.test(effective.url)) {
+	if (!PROXY_URL_RE.test(effective.url) || URL.parse(effective.url) === null) {
 		throw new DeployError(
 			"config",
-			`proxy must be an http(s) URL (from ${effective.source}), got ${JSON.stringify(effective.url)} — socks is not supported`,
+			`proxy must be an http(s) URL (from ${effective.source}) — socks is not supported`,
 			{ code: "E_BAD_PROXY_URL" },
 		);
+	}
+	return effective;
+}
+
+export function setupProxy(
+	sources: ProxySources,
+	logger: ProxyLogger,
+	setter: SetGlobalProxyFromEnv | undefined,
+): ActiveProxy | undefined {
+	const effective = resolveProxy(sources);
+	if (effective === undefined) {
+		return undefined;
 	}
 	if (setter === undefined) {
 		logger.warn(

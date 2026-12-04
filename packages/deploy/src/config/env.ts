@@ -7,6 +7,7 @@
  * print machine-readable URL keys instead of platform labels.
  */
 
+import { MAX_QUEUE_TIMEOUT_SEC } from "../constants.ts";
 import { ConfigValidationError, type ConfigIssue } from "../errors.ts";
 import type { DeployConfigInput } from "./schema.ts";
 
@@ -105,11 +106,12 @@ export function readEnv(env: Record<string, string | undefined>): EnvParseResult
 		if (
 			!Number.isInteger(timeout) ||
 			timeout < 1 ||
+			timeout > MAX_QUEUE_TIMEOUT_SEC ||
 			String(timeout) !== timeoutRaw.value.trim()
 		) {
 			issues.push({
 				path: `env ${timeoutRaw.name}`,
-				message: `expected a positive integer (seconds), got ${JSON.stringify(timeoutRaw.value)}`,
+				message: `expected an integer from 1 to ${MAX_QUEUE_TIMEOUT_SEC} seconds, got ${JSON.stringify(timeoutRaw.value)}`,
 			});
 		} else {
 			overrides["queueTimeoutSec"] = timeout;

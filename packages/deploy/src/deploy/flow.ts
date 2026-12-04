@@ -8,19 +8,23 @@
 
 import fs from "node:fs/promises";
 import { callApi, type FetchLike, type HttpOptions, type RequestEvent } from "../api/client.ts";
+import { assertTrustedHost } from "../api/destination.ts";
+import { throwIfAborted } from "../api/retry.ts";
 import { uploadBundle } from "../api/upload.ts";
 import { resolveConfig, assertDeployReadiness } from "../config/resolve.ts";
-import type {
-	DeployConfigInput,
-	ResolveResult,
-	ResolvedConfig,
-	ResolvedConfigMeta,
+import {
+	CONFIG_DEFAULTS,
+	type DeployConfigInput,
+	type ResolveResult,
+	type ResolvedConfig,
+	type ResolvedConfigMeta,
 } from "../config/schema.ts";
 import { ENV_BOTH, ENV_DEV, ENV_PRODUCTION } from "../constants.ts";
 import { loadCredentials } from "../credentials/store.ts";
 import { DeployError } from "../errors.ts";
-import { preflight } from "../preflight.ts";
-import { zipDirectory } from "../zip.ts";
+import { endpointArchivePath, preflight } from "../preflight.ts";
+import { redactConfig } from "../redact.ts";
+import { archiveFiles, zipDirectory } from "../zip.ts";
 import { waitForQueue, type QueueEvent } from "./queue.ts";
 
 export type DeployInput = DeployConfigInput | string | undefined;
@@ -34,6 +38,8 @@ export interface DeployOptions {
 	readonly overrides?: DeployConfigInput;
 	readonly confirmCode?: () => Promise<string>;
 	readonly dryRun?: boolean;
+	/** Explicitly trust a non-default HTTPS API origin to receive the deploy token. */
+	readonly allowCustomHosts?: boolean;
 	readonly onEvent?: (event: DeployEvent) => void;
 	readonly onQueueEvent?: (event: QueueEvent) => void;
 	readonly signal?: AbortSignal;
@@ -57,7 +63,7 @@ export interface DeployResult {
 
 export type DeployEvent =
 	| { type: "config:resolved"; config: ResolvedConfig; meta: ResolvedConfigMeta }
-	| { type: "token:resolved"; source: "config" | "env" | "vkma" | "upstream-configstore" }
+	| { type: "token:resolved"; source: TokenSource }
 	| {
 			type: "preflight:done";
 			staticPath?: string;
@@ -111,6 +117,26 @@ function buildTaskParams(
 }
 
 /**
+ * The selected credential, if any. The CLI uses the same lookup when
+ * explaining a deployment without contacting VK.
+ */
+type TokenSource = "config" | "env" | "vkma" | "upstream-configstore";
+
+export async function findDeployToken(
+	config: ResolvedConfig,
+	meta: ResolvedConfigMeta,
+	env: Record<string, string | undefined>,
+): Promise<{ accessToken: string; source: TokenSource } | undefined> {
+	if (config.accessToken !== undefined && config.accessToken !== "") {
+		return {
+			accessToken: config.accessToken,
+			source: meta.sources["accessToken"] === "env" ? "env" : "config",
+		};
+	}
+	return loadCredentials(env);
+}
+
+/**
  * The access token this deploy uses, by the documented precedence
  * (config/env token first, then the credential stores). Throws
  * `E_NO_TOKEN` when no layer provides one.
@@ -121,18 +147,10 @@ export async function resolveToken(
 	env: Record<string, string | undefined>,
 	onEvent?: (event: DeployEvent) => void,
 ): Promise<string> {
-	if (config.accessToken !== undefined && config.accessToken !== "") {
-		const source = meta.sources["accessToken"] === "env" ? "env" : "config";
-		onEvent?.({ type: "token:resolved", source });
-		return config.accessToken;
-	}
-	const stored = await loadCredentials(env);
-	if (stored !== undefined) {
-		onEvent?.({
-			type: "token:resolved",
-			source: stored.source === "vkma" ? "vkma" : "upstream-configstore",
-		});
-		return stored.accessToken;
+	const selected = await findDeployToken(config, meta, env);
+	if (selected !== undefined) {
+		onEvent?.({ type: "token:resolved", source: selected.source });
+		return selected.accessToken;
 	}
 	throw new DeployError(
 		"user",
@@ -152,12 +170,14 @@ export async function deploy(
 	input?: DeployInput,
 	options: DeployOptions = {},
 ): Promise<DeployResult> {
+	throwIfAborted(options.signal);
 	const cwd = typeof input === "string" ? input : (options.cwd ?? process.cwd());
 	const resolved = await resolveConfig({
 		cwd,
 		configPath: options.configPath,
 		env: options.env,
-		overrides: typeof input === "object" && input !== null ? input : options.overrides,
+		config: typeof input === "object" && input !== null ? input : undefined,
+		overrides: options.overrides,
 	});
 	return deployResolved(resolved, options, cwd);
 }
@@ -172,9 +192,10 @@ export async function deployResolved(
 	options: DeployOptions = {},
 	cwd: string = process.cwd(),
 ): Promise<DeployResult> {
+	throwIfAborted(options.signal);
 	const startedAt = Date.now();
 	const { config, meta } = resolved;
-	options.onEvent?.({ type: "config:resolved", config, meta });
+	options.onEvent?.({ type: "config:resolved", config: redactConfig(config), meta });
 
 	// Deploy-only completeness: login and `config` resolve without it, so
 	// it is enforced here at the mouth of the deploy flow (the wire
@@ -182,12 +203,23 @@ export async function deployResolved(
 	assertDeployReadiness(config, {
 		legacy: meta.legacy,
 		cwd,
-		hasConfigFile: meta.configPath !== undefined,
+		hasConfigFile: meta.configPath !== undefined || meta.inline === true,
 		configPath: meta.configPath,
 	});
 
 	const env = options.env ?? process.env;
+	const dryRun = options.dryRun === true;
+	if (!dryRun) {
+		assertTrustedHost(
+			config.apiHost,
+			CONFIG_DEFAULTS.apiHost,
+			"API host",
+			options.allowCustomHosts,
+		);
+	}
+	throwIfAborted(options.signal);
 	const preflightResult = await preflight(config, cwd);
+	throwIfAborted(options.signal);
 	options.onEvent?.({
 		type: "preflight:done",
 		staticPath: preflightResult.staticPath,
@@ -198,40 +230,59 @@ export async function deployResolved(
 		})),
 	});
 
+	const accessToken = dryRun ? undefined : await resolveToken(config, meta, env, options.onEvent);
+	throwIfAborted(options.signal);
 	let archive: Uint8Array;
+	let sourceBytes: number;
 	if (preflightResult.bundlePath !== undefined) {
-		const file = await fs.readFile(preflightResult.bundlePath);
-		archive = new Uint8Array(file);
-		options.onEvent?.({
-			type: "zip:done",
-			bytes: archive.length,
-			archiveBytes: archive.length,
-			files: 1,
-		});
+		try {
+			archive = await fs.readFile(preflightResult.bundlePath, { signal: options.signal });
+		} catch (cause) {
+			throwIfAborted(options.signal);
+			throw new DeployError("config", `Cannot read bundle: ${preflightResult.bundlePath}`, {
+				cause,
+			});
+		}
+		sourceBytes = archive.length;
 	} else {
-		const zipped = await zipDirectory(preflightResult.staticPath as string);
-		archive = zipped.archive;
-		options.onEvent?.({
-			type: "zip:done",
-			bytes: zipped.bytes,
-			archiveBytes: archive.length,
-			files: zipped.files,
+		const zipped = await zipDirectory(preflightResult.staticPath as string, {
+			signal: options.signal,
 		});
+		archive = zipped.archive;
+		sourceBytes = zipped.bytes;
 	}
+	throwIfAborted(options.signal);
+	const files = archiveFiles(archive);
+	for (const [platform, endpoint] of Object.entries(config.endpoints)) {
+		if (!files.has(endpointArchivePath(endpoint))) {
+			throw new DeployError(
+				"config",
+				`Endpoint file for "${platform}" is not in the ZIP: ${endpoint}`,
+				{
+					code: "E_NO_ENDPOINT",
+				},
+			);
+		}
+	}
+	options.onEvent?.({
+		type: "zip:done",
+		bytes: sourceBytes,
+		archiveBytes: archive.length,
+		files: files.size,
+	});
+	throwIfAborted(options.signal);
 
-	if (options.dryRun === true) {
+	if (accessToken === undefined) {
 		return {
 			dryRun: true,
 			appId: config.appId,
 			environment: config.environment,
 			urls: {},
 			bundleBytes: archive.length,
-			bundleFiles: preflightResult.bundlePath !== undefined ? 1 : undefined,
+			bundleFiles: files.size,
 			durationMs: Date.now() - startedAt,
 		};
 	}
-
-	const accessToken = await resolveToken(config, meta, env, options.onEvent);
 
 	const httpOptions: HttpOptions & { fetchImpl?: FetchLike } = {
 		signal: options.signal,
@@ -256,7 +307,6 @@ export async function deployResolved(
 	if (typeof uploadUrl !== "string" || uploadUrl === "") {
 		throw new DeployError("api", "VK did not return an upload_url", {
 			code: "E_NO_UPLOAD_URL",
-			details: uploadServer,
 		});
 	}
 
@@ -279,7 +329,6 @@ export async function deployResolved(
 	if (typeof version !== "number") {
 		throw new DeployError("api", "VK did not return a task version", {
 			code: "E_NO_VERSION",
-			details: task,
 		});
 	}
 	options.onEvent?.({ type: "task:created", version });
@@ -308,6 +357,7 @@ export async function deployResolved(
 		urls: queue.urls,
 		testGroupUrl: queue.testGroupUrl,
 		bundleBytes: archive.length,
+		bundleFiles: files.size,
 		durationMs: Date.now() - startedAt,
 	};
 	options.onEvent?.({ type: "deploy:success", result });

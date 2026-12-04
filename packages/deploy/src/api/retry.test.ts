@@ -66,6 +66,25 @@ describe("runWithRetry", () => {
 		expect(calls).toBe(1);
 	});
 
+	it("stops waiting when canceled during retry backoff", async () => {
+		const controller = new AbortController();
+		await expect(
+			runWithRetry(
+				async () => {
+					throw boom();
+				},
+				{
+					shouldRetry: () => true,
+					signal: controller.signal,
+					sleep: () => {
+						controller.abort();
+						return new Promise(() => {});
+					},
+				},
+			),
+		).rejects.toMatchObject({ kind: "aborted" });
+	});
+
 	it("throws the last error once the budget is exhausted", async () => {
 		let calls = 0;
 		await expect(

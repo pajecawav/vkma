@@ -1,7 +1,7 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 import { unzipSync } from "fflate";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { DeployError } from "./errors.ts";
 import { makeTempDir } from "./test-utils.ts";
 import { zipDirectory } from "./zip.ts";
@@ -47,22 +47,24 @@ describe("zipDirectory", () => {
 		expect(entries.toSorted()).toEqual(["assets/main.js", "index.html", "my file.txt"]);
 	});
 
-	it("follows symlinked files but skips symlinked directories", async () => {
-		const outside = path.join(path.dirname(dir), "outside-secret.txt");
-		await fs.writeFile(outside, "outside");
-		await fs.symlink(outside, path.join(dir, "linked.txt"));
-
-		const nestedOutside = await makeTempDir("vkma-zipdir-");
-		await fs.writeFile(path.join(nestedOutside, "x.txt"), "x");
-		await fs.symlink(nestedOutside, path.join(dir, "linked-dir"));
+	it("follows internal file symlinks but skips symlinked directories", async () => {
+		await fs.mkdir(path.join(dir, "nested"));
+		await fs.writeFile(path.join(dir, "nested", "x.txt"), "x");
+		await fs.symlink(path.join(dir, "nested", "x.txt"), path.join(dir, "linked.txt"));
+		await fs.symlink(path.join(dir, "nested"), path.join(dir, "linked-dir"));
 
 		const result = await zipDirectory(dir);
 		const unzipped = unzipSync(result.archive);
 		expect(Object.keys(unzipped)).toContain("linked.txt");
 		expect(Object.keys(unzipped).some(key => key.startsWith("linked-dir"))).toBe(false);
+	});
 
-		await fs.rm(nestedOutside, { recursive: true, force: true });
-		await fs.rm(outside, { force: true });
+	it("rejects a file symlink whose target is outside the build root", async () => {
+		const build = path.join(dir, "build");
+		await fs.mkdir(build);
+		await fs.writeFile(path.join(dir, "outside.txt"), "outside");
+		await fs.symlink(path.join(dir, "outside.txt"), path.join(build, "linked.txt"));
+		await expect(zipDirectory(build)).rejects.toMatchObject({ code: "E_EXTERNAL_SYMLINK" });
 	});
 
 	it("fails on an empty directory instead of uploading an empty bundle", async () => {
@@ -83,8 +85,14 @@ describe("zipDirectory", () => {
 		const tree = path.join(dir, "same");
 		await fs.mkdir(tree, { recursive: true });
 		await fs.writeFile(path.join(tree, "index.html"), "same content");
-		const first = await zipDirectory(tree);
-		const second = await zipDirectory(tree);
-		expect(Buffer.compare(first.archive, second.archive)).toBe(0);
+		try {
+			vi.stubEnv("TZ", "UTC");
+			const first = await zipDirectory(tree);
+			vi.stubEnv("TZ", "Etc/GMT+5");
+			const second = await zipDirectory(tree);
+			expect(Buffer.compare(first.archive, second.archive)).toBe(0);
+		} finally {
+			vi.unstubAllEnvs();
+		}
 	});
 });

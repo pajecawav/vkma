@@ -114,7 +114,7 @@ describe("preflight", () => {
 		expect(result.endpointFiles).toEqual([]);
 	});
 
-	it("validates a prebuilt bundle instead", async () => {
+	it("resolves the prebuilt bundle path instead of checking a build directory", async () => {
 		await fs.writeFile(path.join(root, "b.zip"), "zip");
 		const result = await preflight(
 			makeConfig({ staticPath: undefined, bundle: "./b.zip" }),

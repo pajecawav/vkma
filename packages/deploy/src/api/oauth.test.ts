@@ -48,7 +48,7 @@ describe("loginDeviceFlow", () => {
 		);
 	});
 
-	it("keeps raw server payloads out of the error message (redaction boundary)", async () => {
+	it("keeps raw server payloads out of serialized errors", async () => {
 		const spy = createFetchSpy(() => ({
 			body: { error: { error_code: 1, error_msg: "nope", echo: "tok-echoed-by-server" } },
 		}));
@@ -58,12 +58,10 @@ describe("loginDeviceFlow", () => {
 		expect(error.code).toBe("E_AUTH_CODE");
 		expect(error.message).not.toContain("error_msg");
 		expect(error.message).not.toContain("tok-echoed-by-server");
-		// The payload survives for --verbose diagnostics via details, where
-		// the logger's redactor (exact-value + structural) applies.
-		expect(JSON.stringify(error.details)).toContain("tok-echoed-by-server");
+		expect(JSON.stringify(error)).not.toContain("tok-echoed-by-server");
 	});
 
-	it("moves the confirm URL out of the timeout message into details", async () => {
+	it("keeps the confirmation URL out of timeout diagnostics", async () => {
 		const spy = createFetchSpy(
 			route([
 				["get_auth_code", () => ({ body: { auth_code: "A", device_id: "D" } })],
@@ -76,11 +74,7 @@ describe("loginDeviceFlow", () => {
 			timeoutMs: 10,
 		}).catch((e: unknown) => e)) as DeployError;
 		expect(error.code).toBe("E_LOGIN_TIMEOUT");
-		// Messages pass through the redactor, which masks code= parameters.
-		// The URL the user needs must not be mangled inside the message.
-		expect(error.message).not.toContain("code_auth");
-		const details = error.details as { confirmUrl?: string };
-		expect(details.confirmUrl).toContain("code_auth?stage=check&code=A&revoke=1");
+		expect(JSON.stringify(error)).not.toContain("code_auth");
 	});
 
 	it("times out with a helpful message instead of looping forever", async () => {
@@ -160,26 +154,25 @@ describe("loginDeviceFlow", () => {
 		expect(spy.calls.length).toBe(2);
 	});
 
-	it("never leaks the access token into onEvent response bodies", async () => {
+	it("keeps device-flow credentials out of onEvent diagnostics", async () => {
 		const spy = createFetchSpy(
 			sequence(
 				{ body: { auth_code: "A", device_id: "D" } },
 				{ body: { access_token: "super-secret-token-987", expires_in: 1 } },
 			),
 		);
-		const bodies: string[] = [];
+		const events: unknown[] = [];
 		await loginDeviceFlow({
 			...BASE,
 			fetchImpl: spy.fetchImpl,
-			onEvent: event => {
-				if (event.kind === "response" && event.body !== undefined) {
-					bodies.push(event.body);
-				}
-			},
+			onEvent: event => events.push(event),
 		});
-		expect(bodies.length).toBe(2);
-		expect(bodies.some(body => body.includes("super-secret-token-987"))).toBe(false);
-		expect(bodies[1]).toContain('"access_token":"***"');
+		expect(events).toEqual([
+			{ kind: "request", method: "GET", url: "https://oauth.vk.ru" },
+			{ kind: "response", status: 200 },
+			{ kind: "request", method: "GET", url: "https://oauth.vk.ru" },
+			{ kind: "response", status: 200 },
+		]);
 	});
 
 	it("calls the injected opener with the confirmation URL when provided", async () => {

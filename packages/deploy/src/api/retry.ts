@@ -16,7 +16,56 @@ export const RETRY_JITTER_MS = 250;
 const DEFAULT_MAX_ATTEMPTS = 3;
 const DEFAULT_BACKOFF_BASE_MS = 500;
 
-const defaultSleep = (ms: number) => new Promise<void>(resolve => setTimeout(resolve, ms));
+export function abortError(): DeployError {
+	return new DeployError("aborted", "Operation aborted", { code: "E_ABORTED" });
+}
+
+export function throwIfAborted(signal?: AbortSignal): void {
+	if (signal?.aborted) {
+		throw abortError();
+	}
+}
+
+export async function awaitWithAbort<T>(work: Promise<T>, signal?: AbortSignal): Promise<T> {
+	if (signal === undefined) {
+		return work;
+	}
+	let onAbort: () => void = () => {};
+	const interrupted = new Promise<never>((_, reject) => {
+		onAbort = () => reject(abortError());
+		signal.addEventListener("abort", onAbort, { once: true });
+		if (signal.aborted) {
+			onAbort();
+		}
+	});
+	try {
+		return await Promise.race([work, interrupted]);
+	} finally {
+		signal.removeEventListener("abort", onAbort);
+	}
+}
+
+export async function sleepWithAbort(
+	ms: number,
+	signal?: AbortSignal,
+	sleep?: (ms: number) => Promise<void>,
+): Promise<void> {
+	throwIfAborted(signal);
+	if (sleep !== undefined) {
+		return awaitWithAbort(sleep(ms), signal);
+	}
+	let timer: ReturnType<typeof setTimeout> | undefined;
+	try {
+		await awaitWithAbort(
+			new Promise<void>(resolve => {
+				timer = setTimeout(resolve, ms);
+			}),
+			signal,
+		);
+	} finally {
+		clearTimeout(timer);
+	}
+}
 
 export interface RetryOptions {
 	/** Total attempt budget for the whole operation. Default: 3. */
@@ -45,12 +94,9 @@ export async function runWithRetry<T>(
 ): Promise<T> {
 	const maxAttempts = options.maxAttempts ?? DEFAULT_MAX_ATTEMPTS;
 	const baseMs = options.backoffBaseMs ?? DEFAULT_BACKOFF_BASE_MS;
-	const sleep = options.sleep ?? defaultSleep;
 
 	for (let attempt = 1; ; attempt++) {
-		if (options.signal?.aborted) {
-			throw new DeployError("aborted", "Operation aborted", { code: "E_ABORTED" });
-		}
+		throwIfAborted(options.signal);
 		try {
 			return await fn();
 		} catch (error) {
@@ -63,7 +109,7 @@ export async function runWithRetry<T>(
 				throw error;
 			}
 			if (options.signal?.aborted) {
-				throw new DeployError("aborted", "Operation aborted", { code: "E_ABORTED" });
+				throw abortError();
 			}
 			const retriable = options.shouldRetry?.(error) ?? false;
 			if (!retriable || attempt >= maxAttempts) {
@@ -74,7 +120,7 @@ export async function runWithRetry<T>(
 				maxAttempts,
 				error: error instanceof Error ? error.message : String(error),
 			});
-			await sleep(retryDelayMs(attempt, baseMs));
+			await sleepWithAbort(retryDelayMs(attempt, baseMs), options.signal, options.sleep);
 		}
 	}
 }

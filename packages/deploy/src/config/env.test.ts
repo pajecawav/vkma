@@ -62,7 +62,8 @@ describe("readEnv", () => {
 
 	it("throws for a bad timeout", () => {
 		expect(() => readEnv({ VKMA_TIMEOUT: "0" })).toThrow(/VKMA_TIMEOUT/);
-		expect(() => readEnv({ VKMA_TIMEOUT: "-5" })).toThrow(/positive integer/);
+		expect(() => readEnv({ VKMA_TIMEOUT: "-5" })).toThrow(/integer from 1 to/);
+		expect(() => readEnv({ VKMA_TIMEOUT: "2147484" })).toThrow(/2147483/);
 		// parseInt without a round-trip check used to truncate these to 1
 		// (or 600). A user asking for 1000 seconds got a 1-second deadline.
 		expect(() => readEnv({ VKMA_TIMEOUT: "1e3" })).toThrow(/VKMA_TIMEOUT/);

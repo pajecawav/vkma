@@ -132,6 +132,99 @@ describe("main()", () => {
 		expect(err.join("")).toContain("Unknown flag");
 	});
 
+	it("rejects a login dry run without contacting OAuth", async () => {
+		const spy = createFetchSpy(() => ({ body: {} }));
+		const code = await main(["login", "--dry-run"], {
+			stdout,
+			stderr,
+			stdin,
+			env: env({ VKMA_APP_ID: "42" }),
+			cwd: root,
+			fetchImpl: spy.fetchImpl,
+		});
+		expect(code).toBe(1);
+		expect(err.join("")).toContain("login --help");
+		expect(spy.calls).toHaveLength(0);
+	});
+
+	it("shows only the applicable flags in command help", async () => {
+		expect(
+			await main(["init", "--help"], { stdout, stderr, stdin, env: env(), cwd: root }),
+		).toBe(0);
+		expect(out.join("")).toContain("--format <ts|json>");
+		expect(out.join("")).not.toContain("--dry-run");
+	});
+
+	it("rejects an oversized timeout in a config before talking to VK", async () => {
+		await makeProject();
+		await fs.writeFile(
+			path.join(root, "vkma-deploy.config.json"),
+			JSON.stringify({
+				appId: 42,
+				staticPath: "./build",
+				endpoints: { web: "index.html" },
+				queueTimeoutSec: 2147484,
+				updateProd: false,
+				updateDev: false,
+			}),
+		);
+		const spy = createFetchSpy(route(deployRoute()));
+		expect(
+			await main([], {
+				stdout,
+				stderr,
+				stdin,
+				env: env({ VKMA_ACCESS_TOKEN: "sample-token" }),
+				cwd: root,
+				fetchImpl: spy.fetchImpl,
+			}),
+		).toBe(1);
+		expect(err.join("")).toContain("queueTimeoutSec");
+		expect(spy.calls).toHaveLength(0);
+	});
+
+	it("rejects an attached boolean value before making any request", async () => {
+		const spy = createFetchSpy(route(deployRoute()));
+		const code = await main(["--update-prod=false"], {
+			stdout,
+			stderr,
+			stdin,
+			env: env(),
+			cwd: root,
+			fetchImpl: spy.fetchImpl,
+		});
+		expect(code).toBe(1);
+		expect(err.join("")).toContain("--no-update-prod");
+		expect(spy.calls).toHaveLength(0);
+	});
+
+	it("requires an explicit opt-in before using a custom API origin", async () => {
+		await makeProject();
+		await fs.writeFile(
+			path.join(root, "vkma-deploy.config.json"),
+			JSON.stringify({
+				appId: 42,
+				staticPath: "./build",
+				endpoints: { web: "index.html" },
+				apiHost: "https://api.example/method/",
+			}),
+		);
+		const spy = createFetchSpy(route(deployRoute()));
+		const options = {
+			stdout,
+			stderr,
+			stdin,
+			env: env({ VKMA_ACCESS_TOKEN: "dummy-token" }),
+			cwd: root,
+			fetchImpl: spy.fetchImpl,
+		};
+		const args = ["--update-prod", "--update-dev"];
+		expect(await main(args, options)).toBe(1);
+		expect(spy.calls).toHaveLength(0);
+		expect(await main([...args, "--allow-custom-hosts"], options)).toBe(0);
+		expect(spy.calls[0]?.url).toMatch(/^https:\/\/api\.example\//);
+	});
+
 	it("prints completion scripts", async () => {
 		const code = await main(["completions", "bash"], {
 			stdout,
@@ -194,6 +287,68 @@ describe("main()", () => {
 		expect(code).toBe(0);
 		const record = JSON.parse(out[0] ?? "{}") as { data: { config: { appId: number } } };
 		expect(record.data.config.appId).toBe(7);
+	});
+
+	it("explains effective deploy settings without network or proxy activation", async () => {
+		await fs.writeFile(
+			path.join(root, "vkma-deploy.config.json"),
+			JSON.stringify({
+				appId: 42,
+				staticPath: "./build",
+				endpoints: { web: "index.html" },
+				accessToken: "sample-config-token",
+				proxy: "http://config.example",
+			}),
+		);
+		const spy = createFetchSpy(() => ({ body: {} }));
+		const options = {
+			stdout,
+			stderr,
+			stdin,
+			cwd: root,
+			env: env({
+				MINI_APPS_ACCESS_TOKEN: "sample-env-token",
+				HTTPS_PROXY: "http://env.example",
+			}),
+			fetchImpl: spy.fetchImpl,
+			setGlobalProxyFromEnv: () => {
+				throw new Error("config must not activate a proxy");
+			},
+		};
+		const args = [
+			"config",
+			"--env",
+			"production",
+			"--no-update-prod",
+			"--proxy",
+			"http://demo:sample-password@flag.example",
+		];
+		expect(await main([...args, "--json"], options)).toBe(0);
+		expect(JSON.parse(out.join(""))).toMatchObject({
+			data: {
+				config: { environment: "production" },
+				effective: {
+					configPath: path.join(root, "vkma-deploy.config.json"),
+					paths: { staticPath: path.join(root, "build") },
+					token: { source: "env", envVar: "MINI_APPS_ACCESS_TOKEN" },
+					proxy: {
+						source: "--proxy",
+						origin: "http://flag.example",
+						status: "configured",
+					},
+					urlSwitch: {
+						production: { behavior: "explicit", value: false, source: "override" },
+						dev: { behavior: "not-targeted" },
+					},
+				},
+			},
+		});
+		expect(out.join("")).not.toMatch(/sample-(?:config-token|env-token|password)/);
+		out.length = 0;
+		expect(await main(args, options)).toBe(0);
+		expect(out.join("")).toContain("Token: *** (MINI_APPS_ACCESS_TOKEN)");
+		expect(out.join("")).toContain("URL switch: prod no (override) · dev not targeted");
+		expect(spy.calls).toHaveLength(0);
 	});
 
 	it("--json stays ANSI-free even when stdout is a TTY", async () => {
@@ -510,6 +665,30 @@ describe("main()", () => {
 			),
 		) as { accessToken: string };
 		expect(stored.accessToken).toBe("fresh-secret-token");
+	});
+
+	it("keeps the authorization link off JSON stdout and never opens a browser in CI", async () => {
+		const spy = createFetchSpy(
+			route([
+				["get_auth_code", () => ({ body: { auth_code: "A", device_id: "D" } })],
+				["code_auth_token", () => ({ body: { access_token: "sample-token" } })],
+			]),
+		);
+		const opened: string[] = [];
+		const code = await main(["login", "--json"], {
+			stdout,
+			stderr,
+			stdin: { isTTY: true },
+			env: env({ CI: "1", VKMA_APP_ID: "42" }),
+			cwd: root,
+			fetchImpl: spy.fetchImpl,
+			openUrl: url => opened.push(url),
+		});
+		expect(code).toBe(0);
+		expect(opened).toEqual([]);
+		expect(out.map(line => JSON.parse(line))).not.toHaveLength(0);
+		expect(out.join("")).not.toContain("code_auth");
+		expect(err.join("")).toContain("code_auth?stage=check&code=A");
 	});
 
 	it("empty event-205 confirmation code aborts with exit 130 (no --interactive needed)", async () => {

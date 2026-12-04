@@ -9,6 +9,7 @@
  * any output mode. Colors respect NO_COLOR, --no-color, and TTY detection.
  */
 
+import { isHostingUrl } from "../api/destination.ts";
 import { PLATFORM_LABELS } from "../constants.ts";
 import type { DeployResult } from "../deploy/flow.ts";
 import type { DeployError } from "../errors.ts";
@@ -41,6 +42,14 @@ const SPINNER_FRAMES = ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", 
  * binary entry, where a forced exit (second SIGINT) must not leave the
  * terminal cursor-less. */
 export const SHOW_CURSOR = "\x1b[?25h";
+
+// Preserve formatter-owned line breaks; strip other terminal controls.
+// oxlint-disable-next-line eslint/no-control-regex
+const TERMINAL_CONTROL = /[\u0000-\u0009\u000b-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069]/g;
+
+function safeTerminalText(text: string): string {
+	return text.replace(TERMINAL_CONTROL, " ");
+}
 
 export function formatBytes(bytes: number): string {
 	if (bytes < 1024) {
@@ -114,13 +123,18 @@ export class CliLogger {
 	 * parameter would otherwise be masked by the redactor). Every other
 	 * write goes through `emit()`/`fail()` and is redacted.
 	 */
-	public rawOut(text: string): void {
+	public authLink(url: string, browserOpens: boolean): void {
+		const text = `Open this URL to authorize vkma-deploy${browserOpens ? " (browser should open automatically)" : ""}:\n  ${url}`;
+		if (this.mode !== "pretty") {
+			this.writeErr(text);
+			return;
+		}
 		const resume = this.pauseSpinner();
 		this.writeOut(text);
 		resume();
 	}
 
-	public emit(record: LogRecord): void {
+	public emit(record: LogRecord, format?: (message: string) => string): void {
 		if (LEVEL_WEIGHT[record.level] < LEVEL_WEIGHT[this.level]) {
 			return;
 		}
@@ -141,7 +155,7 @@ export class CliLogger {
 		}
 		if (this.mode === "quiet") {
 			if (record.level === "error") {
-				this.writeErr(this.paint(message, "red"));
+				this.writeErr(this.paint(safeTerminalText(message), "red"));
 			}
 			return;
 		}
@@ -149,14 +163,15 @@ export class CliLogger {
 		// first and resume the animation after ("Waiting…GET -> 200" glue
 		// was a real-world verbose-mode report).
 		const resume = this.pauseSpinner();
+		const safe = format?.(safeTerminalText(message)) ?? safeTerminalText(message);
 		const colored =
 			record.level === "error"
-				? this.paint(message, "red")
+				? this.paint(safe, "red")
 				: record.level === "warn"
-					? this.paint(message, "yellow")
+					? this.paint(safe, "yellow")
 					: record.level === "debug"
-						? this.paint(message, "dim")
-						: message;
+						? this.paint(safe, "dim")
+						: safe;
 		if (record.level === "error" || record.level === "warn") {
 			this.writeErr(colored);
 		} else {
@@ -182,12 +197,15 @@ export class CliLogger {
 	}
 
 	public step(message: string, data?: unknown): void {
-		this.emit({
-			level: "info",
-			event: "step",
-			message: `${this.paint("✔", "green")} ${message}`,
-			data,
-		});
+		this.emit(
+			{
+				level: "info",
+				event: "step",
+				message,
+				data,
+			},
+			text => `${this.paint("✔", "green")} ${text}`,
+		);
 	}
 
 	// -- spinner -----------------------------------------------------------
@@ -360,21 +378,27 @@ export class CliLogger {
 		// Multi-line block: hold the spinner across the whole block,
 		// header line included.
 		const resume = this.pauseSpinner();
-		this.info(this.paint(`URLs changed for ${environment}:`, "green"));
+		this.emit(
+			{ level: "info", event: "urls", message: `URLs changed for ${environment}:` },
+			message => this.paint(message, "green"),
+		);
+		const entries = Object.entries(urls).filter(
+			([key, url]) => /^[a-z_][a-z0-9_]*$/i.test(key) && isHostingUrl(url),
+		);
 		if (this.ciUrls) {
-			for (const [key, url] of Object.entries(urls)) {
-				this.writeOut(`${key}=${url}`);
+			for (const [key, url] of entries) {
+				this.writeOut(`${key}=${this.redactor.redactString(url)}`);
 			}
 		} else {
 			// Space-pad labels to the widest one so all URLs start in the
 			// same column (tab stops misaligned short labels like "vk.ru:").
-			const labeled = Object.entries(urls).map(([key, url]) => {
+			const labeled = entries.map(([key, url]) => {
 				const label = PLATFORM_LABELS[key as keyof typeof PLATFORM_LABELS];
 				return { label: label !== undefined ? `${label}:` : key, url };
 			});
 			const width = Math.max(...labeled.map(({ label }) => label.length));
 			for (const { label, url } of labeled) {
-				this.writeOut(`${label.padEnd(width)}  ${url}`);
+				this.writeOut(`${label.padEnd(width)}  ${this.redactor.redactString(url)}`);
 			}
 		}
 		resume();
@@ -438,9 +462,16 @@ export class CliLogger {
 				: error instanceof Error
 					? error.message
 					: String(error);
-		this.writeErr(this.paint(`✖ ${this.redactor.redactString(hint)}`, "red"));
+		this.writeErr(this.paint(`✖ ${safeTerminalText(this.redactor.redactString(hint))}`, "red"));
 		if (verbose && error instanceof Error && error.stack) {
-			this.writeErr(this.paint(error.stack.split("\n").slice(1).join("\n"), "dim"));
+			this.writeErr(
+				this.paint(
+					safeTerminalText(
+						this.redactor.redactString(error.stack.split("\n").slice(1).join("\n")),
+					),
+					"dim",
+				),
+			);
 		}
 		if (verbose && deployError instanceof Error && deployError.details !== undefined) {
 			this.writeErr(

@@ -13,7 +13,7 @@ After installing the package, run `npx vkma-deploy`. Without a local installatio
 | Command                           | What it does                                                                         |
 | --------------------------------- | ------------------------------------------------------------------------------------ |
 | `vkma-deploy [deploy] [flags]`    | Publish a finished build                                                             |
-| `vkma-deploy init`                | Create `vkma-deploy.config.ts`                                                       |
+| `vkma-deploy init`                | Create a TypeScript or JSON config                                                   |
 | `vkma-deploy login`               | Authorize via the browser, store the token locally                                   |
 | `vkma-deploy logout`              | Remove stored credentials                                                            |
 | `vkma-deploy config`              | Print the resolved config: each value's source plus warnings; the token stays hidden |
@@ -29,13 +29,21 @@ npx vkma-deploy init --app-id 42 --static-path ./dist --endpoints mobile,web
 
 Without an interactive terminal, `--app-id` is required. `--static-path` defaults to `./dist`. `--endpoints` defaults to `mobile,mvk,web`, each using `index.html`.
 
+If you run without a local installation, use JSON. The generated `vkma-deploy.config.json` includes an editor schema and needs no imports:
+
+```sh
+npx @vkma.dev/deploy init --format json --app-id 42
+```
+
+Use `vkma-deploy <command> --help` to see which flags a command accepts. `config` shows the selected file, absolute build paths, credential and proxy sources, and URL-switch policy without contacting VK. Pass deploy overrides to preview them, for example `vkma-deploy config --env production --no-update-prod`.
+
 ## Deploy flags
 
 | Flag                                 | What it does                                                       |
 | ------------------------------------ | ------------------------------------------------------------------ |
 | `--env <dev\|production\|both>`      | Target environment (default `both`)                                |
 | `--config <path>`                    | Explicit config file, skipping discovery (not supported by `init`) |
-| `--timeout <sec>`                    | Hosting queue deadline (default 600)                               |
+| `--timeout <sec>`                    | Hosting queue deadline (default 600; range 1–2,147,483 seconds)    |
 | `--test-group <name>`                | Deploy into a named test group (dev only)                          |
 | `--proxy <url>`                      | Route all traffic through an HTTP(S) proxy                         |
 | `--update-prod` / `--no-update-prod` | Whether to switch production URLs; see [URL policy](#url-policy)   |

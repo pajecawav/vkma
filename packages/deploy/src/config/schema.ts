@@ -13,9 +13,13 @@ import {
 	DEFAULT_API_HOST,
 	DEFAULT_OAUTH_HOST,
 	DEFAULT_QUEUE_TIMEOUT_SEC,
+	MAX_QUEUE_TIMEOUT_SEC,
 	LEGACY_API_VERSION,
 	OAUTH_CLIENT_ID,
 } from "../constants.ts";
+
+export const DEPLOY_CONFIG_SCHEMA_URL =
+	"https://unpkg.com/@vkma.dev/deploy/schema/vkma-deploy.config.schema.json";
 
 export const DeployConfigSchema = Type.Object(
 	{
@@ -172,6 +176,7 @@ export const DeployConfigSchema = Type.Object(
 		queueTimeoutSec: Type.Optional(
 			Type.Integer({
 				minimum: 1,
+				maximum: MAX_QUEUE_TIMEOUT_SEC,
 				default: DEFAULT_QUEUE_TIMEOUT_SEC,
 				description: "Max seconds to wait for the hosting queue before failing.",
 			}),
@@ -183,7 +188,7 @@ export const DeployConfigSchema = Type.Object(
 		// `$schema` above stays whitelisted for JSON-editor autocomplete.
 		additionalProperties: false,
 		$schema: "https://json-schema.org/draft/2020-12/schema",
-		$id: "https://unpkg.com/@vkma.dev/deploy/schema/vkma-deploy.config.schema.json",
+		$id: DEPLOY_CONFIG_SCHEMA_URL,
 		title: "vkma-deploy configuration",
 		description: "Configuration for @vkma.dev/deploy (vkma-deploy).",
 	},
@@ -231,6 +236,8 @@ export interface ResolveResult {
 export interface ResolvedConfigMeta {
 	/** Config file that was loaded, if any. */
 	readonly configPath?: string;
+	/** True when the base configuration was supplied as an object. */
+	readonly inline?: true;
 	/** True when the file was a legacy `vk-hosting-config.json`. */
 	readonly legacy: boolean;
 	/** Non-fatal notes: ignored legacy fields, unsupported options, etc. */

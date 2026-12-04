@@ -108,6 +108,7 @@
 		},
 		"queueTimeoutSec": {
 			"minimum": 1,
+			"maximum": 2147483,
 			"default": 600,
 			"description": "Max seconds to wait for the hosting queue before failing.",
 			"type": "integer"

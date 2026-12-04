@@ -1,6 +1,6 @@
 /**
- * Preflight checks: everything that can be verified locally before touching
- * the network. Replaces upstream's silent failures (zipping `./undefined`,
+ * Cheap filesystem checks before packaging or network requests.
+ * Replaces upstream's silent failures (zipping `./undefined`,
  * `TypeError` on a missing `endpoints` key) with actionable errors.
  */
 
@@ -21,15 +21,29 @@ export interface PreflightResult {
  * bundle directory.
  */
 export function endpointFilePath(staticPath: string, endpoint: string): string {
-	const pathname = new URL(`/${endpoint}`, "https://.").pathname;
-	return path.join(staticPath, pathname);
+	return path.join(staticPath, endpointArchivePath(endpoint));
+}
+
+export function endpointArchivePath(endpoint: string): string {
+	return new URL(`/${endpoint}`, "https://.").pathname.replace(/^\/+/, "");
+}
+
+export function resolveBuildPaths(
+	config: ResolvedConfig,
+	cwd: string,
+): Pick<PreflightResult, "staticPath" | "bundlePath"> {
+	return {
+		staticPath:
+			config.staticPath === undefined ? undefined : path.resolve(cwd, config.staticPath),
+		bundlePath: config.bundle === undefined ? undefined : path.resolve(cwd, config.bundle),
+	};
 }
 
 export async function preflight(config: ResolvedConfig, cwd: string): Promise<PreflightResult> {
 	const endpointFiles: { platform: string; endpoint: string; file: string }[] = [];
+	const { bundlePath, staticPath: staticAbs } = resolveBuildPaths(config, cwd);
 
-	if (config.bundle !== undefined) {
-		const bundlePath = path.resolve(cwd, config.bundle);
+	if (bundlePath !== undefined) {
 		const stats = await fs.stat(bundlePath).catch(() => undefined);
 		if (stats === undefined) {
 			throw new DeployError(
@@ -48,13 +62,16 @@ export async function preflight(config: ResolvedConfig, cwd: string): Promise<Pr
 		return { bundlePath, endpointFiles };
 	}
 
-	const staticPath = config.staticPath as string;
-	const staticAbs = path.resolve(cwd, staticPath);
+	if (staticAbs === undefined) {
+		throw new DeployError("config", "Set staticPath or bundle before deploying", {
+			code: "E_NO_STATIC_PATH",
+		});
+	}
 	const staticStats = await fs.stat(staticAbs).catch(() => undefined);
 	if (staticStats === undefined) {
 		throw new DeployError(
 			"config",
-			`staticPath "${staticPath}" does not exist (resolved: ${staticAbs}). Fix staticPath or build the app first — upstream silently zipped "./undefined" here.`,
+			`staticPath "${config.staticPath}" does not exist (resolved: ${staticAbs}). Fix staticPath or build the app first — upstream silently zipped "./undefined" here.`,
 			{ code: "E_NO_STATIC_PATH" },
 		);
 	}

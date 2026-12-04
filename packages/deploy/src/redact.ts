@@ -8,12 +8,41 @@
  *    even when the exact value was never registered (defense in depth.
  *    Upstream leaks the token into GET query strings).
  */
+import type { ResolvedConfig } from "./config/schema.ts";
 
 const MIN_SECRET_LENGTH = 8;
 
 const REDACTED = "***";
 
-const TOKEN_QUERY_RE = /([?&](?:access_token|token|code|client_secret)=)[^&\s]*/g;
+const TOKEN_QUERY_RE =
+	/([?&](?:access_token|refresh_token|token|code|client_secret|device_id|key)=)[^&\s]*/gi;
+const URL_USERINFO_RE = /(\bhttps?:\/\/)[^/\s@]+@/gi;
+
+/** Network diagnostics retain only the origin, never an opaque path or query. */
+export function diagnosticOrigin(value: string): string | undefined {
+	const url = URL.parse(value);
+	return url?.protocol === "https:" || url?.protocol === "http:" ? url.origin : undefined;
+}
+
+export function redactConfig(config: ResolvedConfig): ResolvedConfig {
+	return {
+		...config,
+		endpoints: { ...config.endpoints },
+		accessToken: config.accessToken === undefined ? undefined : REDACTED,
+		proxy:
+			config.proxy === undefined ? undefined : (diagnosticOrigin(config.proxy) ?? REDACTED),
+		apiHost: safeBaseUrl(config.apiHost),
+		oauthHost: safeBaseUrl(config.oauthHost),
+	};
+}
+
+function safeBaseUrl(value: string): string {
+	const url = URL.parse(value);
+	if (url === null || (url.protocol !== "https:" && url.protocol !== "http:")) {
+		return REDACTED;
+	}
+	return `${url.origin}${url.pathname}`;
+}
 
 export interface Redactor {
 	/** Registers a secret value to be masked everywhere. */
@@ -28,7 +57,9 @@ export function createRedactor(): Redactor {
 	const secrets = new Set<string>();
 
 	function redactString(value: string): string {
-		let result = value.replace(TOKEN_QUERY_RE, `$1${REDACTED}`);
+		let result = value
+			.replace(URL_USERINFO_RE, `$1${REDACTED}@`)
+			.replace(TOKEN_QUERY_RE, `$1${REDACTED}`);
 		for (const secret of secrets) {
 			if (secret.length >= MIN_SECRET_LENGTH && result.includes(secret)) {
 				result = result.split(secret).join(REDACTED);

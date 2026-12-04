@@ -4,6 +4,7 @@ import { unzipSync } from "fflate";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { DeployError } from "../errors.ts";
 import { createFetchSpy, instantSleep, makeTempDir, route, type FetchSpy } from "../test-utils.ts";
+import { zipDirectory } from "../zip.ts";
 import { deploy, type DeployEvent, type DeployOptions } from "./flow.ts";
 
 function encodeAscii(text: string): Uint8Array {
@@ -314,13 +315,64 @@ describe("deploy()", () => {
 
 	it("supports a prebuilt bundle file", async () => {
 		await fs.rm(path.join(root, "vkma-deploy.config.json"));
-		await fs.writeFile(path.join(root, "prebuilt.zip"), "PK-zip-content");
-		await deploy(undefined, {
+		const { archive } = await zipDirectory(path.join(root, "build"));
+		await fs.writeFile(path.join(root, "prebuilt.zip"), archive);
+		const result = await deploy(undefined, {
 			...baseOptions(),
 			overrides: { appId: 42, bundle: "./prebuilt.zip", endpoints: { web: "index.html" } },
 		});
-		const uploadBody = new TextDecoder().decode(spy.calls[1]?.bodyBytes ?? new Uint8Array());
-		expect(uploadBody).toContain("PK-zip-content");
+		expect(indexOfBytes(spy.calls[1]?.bodyBytes ?? new Uint8Array(), archive)).toBeGreaterThan(
+			0,
+		);
+		expect(result.bundleFiles).toBe(2);
+	});
+
+	it("validates a prebuilt ZIP and its endpoints before uploading", async () => {
+		const config = { appId: 42, bundle: "prebuilt.zip", endpoints: { web: "missing.html" } };
+		const options = { ...baseOptions(), dryRun: true };
+		const file = path.join(root, config.bundle);
+		await fs.writeFile(file, "plain text");
+		await expect(deploy(config, options)).rejects.toMatchObject({ code: "E_BAD_ZIP" });
+		await fs.writeFile(file, (await zipDirectory(path.join(root, "build"))).archive);
+		await expect(deploy(config, options)).rejects.toMatchObject({ code: "E_NO_ENDPOINT" });
+		expect(spy.calls).toHaveLength(0);
+	});
+
+	it("rejects an endpoint inside a directory that the archive skips", async () => {
+		await fs.symlink(path.join(root, "build", "assets"), path.join(root, "build", "linked"));
+		const config = { appId: 42, staticPath: "./build", endpoints: { web: "linked/app.js" } };
+		await expect(deploy(config, { ...baseOptions(), dryRun: true })).rejects.toMatchObject({
+			code: "E_NO_ENDPOINT",
+		});
+	});
+
+	it("uses inline input as the base, then env and explicit overrides", async () => {
+		await fs.writeFile(path.join(root, "vkma-deploy.config.json"), "invalid JSON");
+		const config = { appId: 42, staticPath: "./build", endpoints: { web: "index.html" } };
+		const options = { ...baseOptions(), dryRun: true, env: { VKMA_APP_ID: "43" } };
+		await expect(deploy(config, options)).resolves.toMatchObject({ appId: 43 });
+		await expect(
+			deploy(config, { ...options, overrides: { appId: 44 } }),
+		).resolves.toMatchObject({ appId: 44 });
+	});
+
+	it("does no work for an already-aborted dry run", async () => {
+		await expect(
+			deploy(undefined, { ...baseOptions(), dryRun: true, signal: AbortSignal.abort() }),
+		).rejects.toMatchObject({ kind: "aborted" });
+		expect(events).toHaveLength(0);
+	});
+
+	it("redacts credentials in config and HTTP events", async () => {
+		const options = baseOptions();
+		await deploy(undefined, {
+			...options,
+			overrides: { proxy: "https://demo:sample-password@proxy.example" },
+		});
+		const logged = JSON.stringify(events);
+		expect(logged).not.toContain("sample-password");
+		expect(logged).not.toContain("flow-token-1");
+		expect(logged).not.toContain("upload.vk/ticket");
 	});
 
 	it("propagates queue timeouts as network errors", async () => {

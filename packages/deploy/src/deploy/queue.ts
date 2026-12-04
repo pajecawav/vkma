@@ -11,6 +11,7 @@
  */
 
 import {
+	assertTimeoutMs,
 	callApi,
 	deadlineSignal,
 	httpGet,
@@ -18,6 +19,8 @@ import {
 	type FetchClientOptions,
 	type RequestEvent,
 } from "../api/client.ts";
+import { httpsDestination, isHostingUrl } from "../api/destination.ts";
+import { awaitWithAbort, throwIfAborted } from "../api/retry.ts";
 import {
 	ERROR_TEST_GROUP_UPDATE,
 	EVENT_CODE,
@@ -67,20 +70,43 @@ export interface QueueResult {
 	readonly confirmed: boolean;
 }
 
-interface QueueResponse {
-	readonly ts: string | number;
-	readonly events?: readonly { data?: unknown }[];
-}
-
 function isRecord(value: unknown): value is Record<string, unknown> {
 	return value !== null && typeof value === "object" && !Array.isArray(value);
 }
 
 export async function waitForQueue(options: WaitForQueueOptions): Promise<QueueResult> {
-	const subscribe = await callApi(
-		"apps.subscribeToHostingQueue",
-		{ app_id: options.appId, version: options.version },
-		options,
+	assertTimeoutMs(options.timeoutMs);
+	let deadline = Date.now() + options.timeoutMs;
+	const queueTimeoutError = (): DeployError =>
+		new DeployError(
+			"network",
+			`Timed out waiting for the hosting queue after ${Math.round(options.timeoutMs / 1000)}s. Increase with --timeout <sec> or VKMA_TIMEOUT.`,
+			{ code: "E_QUEUE_TIMEOUT" },
+		);
+	async function withinDeadline<T>(request: (signal: AbortSignal) => Promise<T>): Promise<T> {
+		throwIfAborted(options.signal);
+		const signal = deadlineSignal(options.signal, deadline);
+		try {
+			const result = await awaitWithAbort(request(signal), signal);
+			throwIfAborted(signal);
+			if (Date.now() >= deadline) {
+				throw queueTimeoutError();
+			}
+			return result;
+		} catch (error) {
+			if (signal.aborted && !options.signal?.aborted) {
+				throw queueTimeoutError();
+			}
+			throw error;
+		}
+	}
+
+	const subscribe = await withinDeadline(signal =>
+		callApi(
+			"apps.subscribeToHostingQueue",
+			{ app_id: options.appId, version: options.version },
+			{ ...options, signal },
+		),
 	);
 	const baseUrl = subscribe["base_url"];
 	const key = subscribe["key"];
@@ -94,11 +120,10 @@ export async function waitForQueue(options: WaitForQueueOptions): Promise<QueueR
 	) {
 		throw new DeployError("api", "Malformed subscribeToHostingQueue response", {
 			code: "E_BAD_SUBSCRIBE",
-			details: subscribe,
 		});
 	}
 
-	let deadline = Date.now() + options.timeoutMs;
+	const pollDestination = httpsDestination(baseUrl, "Hosting queue URL", "api");
 	const targets = options.environments ?? { dev: true, production: true };
 	const handled = { production: !targets.production, dev: !targets.dev };
 	const result: {
@@ -109,58 +134,35 @@ export async function waitForQueue(options: WaitForQueueOptions): Promise<QueueR
 	} = { urls: {}, pushSent: false, confirmed: false };
 	let currentTs = String(ts);
 
-	const queueTimeoutError = (): DeployError =>
-		new DeployError(
-			"network",
-			`Timed out waiting for the hosting queue after ${Math.round(options.timeoutMs / 1000)}s. Increase with --timeout <sec> or VKMA_TIMEOUT.`,
-			{ code: "E_QUEUE_TIMEOUT" },
-		);
-
 	for (;;) {
-		if (options.signal?.aborted) {
-			throw new DeployError("aborted", "Aborted while waiting for the deploy queue", {
-				code: "E_ABORTED",
+		pollDestination.searchParams.set("act", "a_check");
+		pollDestination.searchParams.set("key", key);
+		pollDestination.searchParams.set("ts", currentTs);
+		pollDestination.searchParams.set("id", String(pollId));
+		pollDestination.searchParams.set("wait", String(QUEUE_POLL_WAIT_SEC));
+		const pollUrl = pollDestination.href;
+		const response = await withinDeadline(signal => httpGet(pollUrl, { ...options, signal }));
+		const json = parseJsonBody(response.text, pollUrl);
+		if (
+			!isRecord(json) ||
+			(typeof json["ts"] !== "string" && typeof json["ts"] !== "number") ||
+			(json["events"] !== undefined && !Array.isArray(json["events"]))
+		) {
+			throw new DeployError("api", "Malformed hosting queue response", {
+				code: "E_BAD_QUEUE",
 			});
 		}
-		if (Date.now() > deadline) {
-			throw queueTimeoutError();
-		}
+		currentTs = String(json["ts"]);
 
-		const pollUrl =
-			`${baseUrl}?act=a_check&key=${encodeURIComponent(key)}&ts=${encodeURIComponent(currentTs)}` +
-			`&id=${pollId}&wait=${QUEUE_POLL_WAIT_SEC}`;
-		let pollText: string;
-		try {
-			// Per-request deadline: a hung poll must not outlive the budget.
-			const response = await httpGet(pollUrl, {
-				...options,
-				signal: deadlineSignal(options.signal, deadline),
-			});
-			pollText = response.text;
-		} catch (error) {
-			if (
-				error instanceof DeployError &&
-				error.kind === "aborted" &&
-				options.signal?.aborted !== true
-			) {
-				// The per-request deadline cut this poll, not the user.
-				throw queueTimeoutError();
-			}
-			throw error;
-		}
-		const json = parseJsonBody(pollText, pollUrl) as QueueResponse;
-		if (json.ts === undefined) {
-			throw new DeployError("api", "Queue response is missing ts", { code: "E_BAD_QUEUE" });
-		}
-		currentTs = String(json.ts);
-
-		for (const wrapper of json.events ?? []) {
+		for (const wrapper of json["events"] ?? []) {
 			const data = isRecord(wrapper) ? wrapper["data"] : undefined;
 			if (!isRecord(data)) {
 				continue;
 			}
 			const type = data["type"];
-			const code = Number(data["code"] ?? 0);
+			const rawCode = data["code"];
+			const code =
+				typeof rawCode === "number" || typeof rawCode === "string" ? Number(rawCode) : 0;
 			const rawMessage = data["message"];
 			const message = isRecord(rawMessage) ? rawMessage : undefined;
 
@@ -172,25 +174,7 @@ export async function waitForQueue(options: WaitForQueueOptions): Promise<QueueR
 					} satisfies RequestEvent);
 					continue;
 				}
-				// VK has been observed sending `message` both as an object
-				// ({ message: "..." }) and as a plain string (upstream
-				// concatenated it directly). Handle both shapes.
-				const rawDetail =
-					typeof rawMessage === "string" ? rawMessage : message?.["message"];
-				const detail =
-					typeof rawDetail === "string"
-						? rawDetail
-						: rawDetail === undefined
-							? ""
-							: JSON.stringify(rawDetail);
-				throw new DeployError(
-					"api",
-					`Deploy failed, error code #${code}: ${detail}`.trim(),
-					{
-						code,
-						details: message,
-					},
-				);
+				throw new DeployError("api", `Deploy failed, error code #${code}`, { code });
 			}
 
 			if (type !== "success") {
@@ -208,12 +192,15 @@ export async function waitForQueue(options: WaitForQueueOptions): Promise<QueueR
 						break;
 					}
 					const isProduction = message?.["is_production"] === true;
-					const clean: Record<string, string> = {};
-					for (const [urlKey, urlValue] of Object.entries(urls)) {
-						if (urlKey === URL_KEYS.webLegacy || typeof urlValue !== "string") {
-							continue; // legacy iframe_url, same as upstream
-						}
-						clean[urlKey] = urlValue;
+					// Legacy iframe_url is omitted, same as upstream.
+					const clean = Object.fromEntries(
+						Object.entries(urls).filter(
+							([urlKey, urlValue]) =>
+								urlKey !== URL_KEYS.webLegacy && isHostingUrl(urlValue),
+						),
+					) as Record<string, string>;
+					if (Object.keys(clean).length === 0) {
+						break;
 					}
 					if (isProduction) {
 						handled.production = true;
@@ -261,14 +248,16 @@ export async function waitForQueue(options: WaitForQueueOptions): Promise<QueueR
 						);
 					}
 					const promptStartedAt = Date.now();
-					const code2 = await options.confirmCode();
+					const code2 = await awaitWithAbort(options.confirmCode(), options.signal);
 					// The deadline budgets network waiting, not the human
 					// entering the code VK just sent them.
 					deadline += Date.now() - promptStartedAt;
-					await callApi(
-						"apps.confirmDeploy",
-						{ app_id: options.appId, version: options.version, code: code2 },
-						options,
+					await withinDeadline(signal =>
+						callApi(
+							"apps.confirmDeploy",
+							{ app_id: options.appId, version: options.version, code: code2 },
+							{ ...options, signal },
+						),
 					);
 					options.onQueueEvent?.({ code });
 					break;
@@ -276,12 +265,13 @@ export async function waitForQueue(options: WaitForQueueOptions): Promise<QueueR
 
 				case EVENT_CODE.testGroupUrlUpdated: {
 					const url = message?.["url"];
-					if (typeof url === "string") {
-						result.testGroupUrl = url;
+					const testGroupUrl = isHostingUrl(url) ? url : undefined;
+					if (testGroupUrl !== undefined) {
+						result.testGroupUrl = testGroupUrl;
 					}
 					options.onQueueEvent?.({
 						code,
-						testGroupUrl: typeof url === "string" ? url : undefined,
+						testGroupUrl,
 					});
 					break;
 				}

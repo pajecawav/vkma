@@ -44,7 +44,7 @@ function requireTty(options: PromptOptions): void {
 }
 
 const sharedInterfaces = new WeakMap<object, readline.Interface>();
-const createdInterfaces: readline.Interface[] = [];
+const createdInterfaces = new Set<readline.Interface>();
 
 /**
  * readline needs an EventEmitter-ish output (`on`), but callers may pass
@@ -73,15 +73,20 @@ function interfaceFor(options: PromptOptions): readline.Interface {
 			input: input as NodeJS.ReadableStream,
 			output: writableFor(options.output ?? process.stdout),
 		});
-		sharedInterfaces.set(input, rl);
-		createdInterfaces.push(rl);
+		const created = rl;
+		sharedInterfaces.set(input, created);
+		createdInterfaces.add(created);
+		created.once("close", () => {
+			sharedInterfaces.delete(input);
+			createdInterfaces.delete(created);
+		});
 	}
 	return rl;
 }
 
 /** Closes every shared prompt interface so the process can exit. */
 export function closeAllPrompts(): void {
-	for (const rl of createdInterfaces.splice(0)) {
+	for (const rl of createdInterfaces) {
 		rl.close();
 	}
 }
@@ -99,13 +104,24 @@ async function ask(
 	query: string,
 	signal: AbortSignal | undefined,
 ): Promise<string> {
+	const closed = new AbortController();
+	const onClose = () => closed.abort();
+	const questionSignal =
+		signal === undefined ? closed.signal : AbortSignal.any([signal, closed.signal]);
+	rl.once("close", onClose);
 	try {
-		return await rl.question(query, { signal });
+		return await rl.question(query, { signal: questionSignal });
 	} catch (error) {
-		if (isAbortError(error) || signal?.aborted === true) {
+		if (
+			isAbortError(error) ||
+			questionSignal.aborted ||
+			(error as NodeJS.ErrnoException).code === "ERR_USE_AFTER_CLOSE"
+		) {
 			throw new DeployError("aborted", "Prompt canceled", { code: "E_ABORTED" });
 		}
 		throw error;
+	} finally {
+		rl.removeListener("close", onClose);
 	}
 }
 

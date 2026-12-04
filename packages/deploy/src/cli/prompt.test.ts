@@ -54,4 +54,11 @@ describe("prompts", () => {
 			(error: unknown) => (error as DeployError).kind === "aborted",
 		);
 	});
+
+	it("cancels a pending question when stdin closes", async () => {
+		const { input, output } = makeIO();
+		const pending = confirm("Deploy?", true, { stdin: { isTTY: true }, input, output });
+		input.end();
+		await expect(pending).rejects.toMatchObject({ kind: "aborted", exitCode: 130 });
+	});
 });

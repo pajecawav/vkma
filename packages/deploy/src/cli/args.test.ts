@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { MAX_QUEUE_TIMEOUT_SEC } from "../constants.ts";
 import { parseArgv } from "./args.ts";
 
 describe("parseArgv", () => {
@@ -31,6 +32,10 @@ describe("parseArgv", () => {
 		const bad = parseArgv(["--timeout", "nope"]);
 		expect(bad.errors.length).toBe(1);
 		expect(bad.errors[0]).toContain("timeout");
+		expect(parseArgv(["--timeout", String(MAX_QUEUE_TIMEOUT_SEC)]).errors).toEqual([]);
+		expect(parseArgv(["--timeout", String(MAX_QUEUE_TIMEOUT_SEC + 1)]).errors[0]).toContain(
+			String(MAX_QUEUE_TIMEOUT_SEC),
+		);
 	});
 
 	it("parses --proxy with inline and separate values", () => {
@@ -102,14 +107,37 @@ describe("parseArgv", () => {
 		expect(parseArgv(["deploy", "extra"]).errors[0]).toContain("Unexpected positional");
 	});
 
+	it.each(["prod", "dev"])("rejects a value on the %s URL switch", target => {
+		const parsed = parseArgv([`--update-${target}=false`]);
+		expect(parsed.errors).toEqual([
+			`Flag --update-${target} does not take a value; use --update-${target} or --no-update-${target}`,
+		]);
+		expect(parsed.booleans.updateProd).toBeUndefined();
+		expect(parsed.booleans.updateDev).toBeUndefined();
+	});
+
 	it("maps -h and -V", () => {
 		expect(parseArgv(["-h"]).booleans.help).toBe(true);
 		expect(parseArgv(["-V"]).booleans.version).toBe(true);
 	});
 
-	it("flags before a subcommand still imply deploy", () => {
-		const parsed = parseArgv(["--dry-run", "login"]);
-		expect(parsed.command).toBe("login");
-		expect(parsed.booleans.dryRun).toBe(true);
+	it("validates flags against the explicit command regardless of argument order", () => {
+		for (const args of [
+			["--dry-run", "login"],
+			["login", "--dry-run"],
+		]) {
+			expect(parseArgv(args).errors[0]).toContain("--dry-run is not supported by login");
+		}
+		expect(parseArgv(["--interactive", "login"]).errors).toEqual([]);
+		expect(parseArgv(["--dry-run"]).errors).toEqual([]);
+	});
+
+	it("limits --format to init and accepts only known formats", () => {
+		expect(parseArgv(["init", "--format=json"]).values.format).toBe("json");
+		expect(parseArgv(["--format", "ts", "init"]).values.format).toBe("ts");
+		expect(parseArgv(["init", "--format", "yaml"]).errors[0]).toContain("ts or json");
+		expect(parseArgv(["login", "--format", "json"]).errors[0]).toContain(
+			"only supported by init",
+		);
 	});
 });

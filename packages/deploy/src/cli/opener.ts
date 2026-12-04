@@ -26,7 +26,8 @@ export function launchOpener(command: string, args: readonly string[]): void {
 /** Best-effort cross-platform URL opener; never throws. */
 export function openUrl(url: string): void {
 	const platform = process.platform;
-	const command = platform === "darwin" ? "open" : platform === "win32" ? "cmd" : "xdg-open";
-	const args = platform === "win32" ? ["/c", "start", "", url] : [url];
+	const command =
+		platform === "darwin" ? "open" : platform === "win32" ? "rundll32.exe" : "xdg-open";
+	const args = platform === "win32" ? ["url.dll,FileProtocolHandler", url] : [url];
 	launchOpener(command, args);
 }
