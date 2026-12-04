@@ -717,6 +717,20 @@ describe("cloudflared provider — staying up and stopping", () => {
 		expect(await launches()).toBe(0);
 	});
 
+	it("does not launch if the signal was aborted during binary validation", async () => {
+		fast();
+		const env = await fake({ FAKE_CF_VERSION: "2020.1.1" });
+		const controller = new AbortController();
+		await expect(
+			connect({
+				env,
+				signal: controller.signal,
+				onWarning: () => controller.abort(),
+			}),
+		).rejects.toMatchObject({ kind: "aborted", code: "E_ABORTED" });
+		expect(await launches()).toBe(0);
+	});
+
 	it("an abort during the warm-up gate fails the start as an abort, not as a crash", async () => {
 		fast();
 		// The URL stays unanswered, so the gate is still open when the

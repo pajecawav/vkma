@@ -33,7 +33,7 @@ import type {
 	TunnelProviderConnectOptions,
 	TunnelProviderConnection,
 } from "../core/types.ts";
-import { TunnelError } from "../errors.ts";
+import { checkTunnelAbort, TunnelError } from "../errors.ts";
 import { createEventStream } from "./event-stream.ts";
 import { probeHttp } from "./probe.ts";
 
@@ -83,7 +83,9 @@ function routeOf(options: TunnelProviderConnectOptions): string {
 async function connectOpenTunnel(
 	options: TunnelProviderConnectOptions,
 ): Promise<TunnelProviderConnection> {
+	checkTunnelAbort(options.signal);
 	const sdk = await loadSdk();
+	checkTunnelAbort(options.signal);
 	const target = `${options.host}:${options.port}`;
 	const route = routeOf(options);
 
@@ -99,6 +101,7 @@ async function connectOpenTunnel(
 	// without this, Ctrl+C during first provisioning holds the process
 	// until the certificate loop eventually ends on its own.
 	try {
+		checkTunnelAbort(options.signal);
 		await raceAbort(
 			client.tunnel.ensure({
 				profile: options.profile,
@@ -392,6 +395,9 @@ function raceAbort<T>(promise: Promise<T>, signal: AbortSignal | undefined): Pro
 			settle(() => reject(signal.reason ?? new Error("aborted")));
 		};
 		signal.addEventListener("abort", onAbort, { once: true });
+		if (signal.aborted) {
+			onAbort();
+		}
 		promise.then(
 			value => settle(() => resolve(value)),
 			error => settle(() => reject(error)),

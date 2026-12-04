@@ -19,7 +19,7 @@ import {
 	ROUTE_PATTERN,
 	type TunnelProviderId,
 } from "../constants.ts";
-import { TunnelError } from "../errors.ts";
+import { checkTunnelAbort, TunnelError } from "../errors.ts";
 import { cloudflaredProvider } from "../providers/cloudflared.ts";
 import { opentunnelProvider } from "../providers/opentunnel.ts";
 import { localhostAliasFor, startForwardProxy, type ForwardProxy } from "../proxy.ts";
@@ -79,6 +79,7 @@ const UNHANDLED_HOST_HEADER = [
  * directory name); run `vkma-tunnel reset` to rotate it.
  */
 export async function createTunnel(options: CreateTunnelOptions): Promise<TunnelHandle> {
+	checkTunnelAbort(options.signal);
 	const providerId = options.provider ?? DEFAULT_PROVIDER;
 	const provider = getTunnelProvider(providerId);
 
@@ -150,6 +151,7 @@ async function connectTunnel(
 	route: string,
 	storesIdentity: boolean,
 ): Promise<TunnelHandle> {
+	checkTunnelAbort(options.signal);
 	const { dataDir, profile, host, port } = connectOptions;
 	const providerId = provider.id;
 	const closeTimeoutMs = provider.closeTimeoutMs?.();
@@ -244,6 +246,7 @@ async function connectTunnel(
 
 	let connection: TunnelProviderConnection;
 	try {
+		checkTunnelAbort(options.signal);
 		if (storesIdentity && owner === undefined) {
 			await mergeRecordFile(dataDir, profile, stamp);
 		}
@@ -272,6 +275,7 @@ async function connectTunnel(
 	// From here on everything is ours to unwind: a bridge nobody holds
 	// keeps the route, a proxy nobody closes keeps the process.
 	try {
+		checkTunnelAbort(options.signal);
 		if (storesIdentity) {
 			// First attach done: THIS process now holds the route.
 			const attachedAt = new Date().toISOString();

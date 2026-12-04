@@ -82,6 +82,19 @@ export function isTunnelError(value: unknown): value is TunnelError {
 	return value instanceof TunnelError;
 }
 
+export function abortedTunnelError(signal?: AbortSignal): TunnelError {
+	return new TunnelError("aborted", "Tunnel connect aborted", {
+		code: "E_ABORTED",
+		cause: signal?.reason,
+	});
+}
+
+export function checkTunnelAbort(signal?: AbortSignal): void {
+	if (signal?.aborted === true) {
+		throw abortedTunnelError(signal);
+	}
+}
+
 /** Normalizes any thrown value into a `TunnelError`. */
 export function toTunnelError(value: unknown): TunnelError {
 	if (isTunnelError(value)) {

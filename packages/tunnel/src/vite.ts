@@ -174,7 +174,7 @@ export function vkmaTunnel(options: VkmaTunnelPluginOptions = {}): Plugin[] {
 
 function vkmaTunnelPlugin(options: VkmaTunnelPluginOptions): Plugin {
 	let handle: TunnelHandle | undefined;
-	/** Removes the plugin's exit-signal listeners; set while a tunnel is live. */
+	/** Removes the exit-signal listeners when no tunnel needs cleanup. */
 	let releaseExitGuard: (() => void) | undefined;
 	/** The tunnel close still in flight, if any — see `stop()`. */
 	let closing: Promise<void> | undefined;
@@ -191,6 +191,13 @@ function vkmaTunnelPlugin(options: VkmaTunnelPluginOptions): Plugin {
 	/** The profile's hostname as the `config` hook found it — undefined for a brand-new profile. */
 	let storedHostname: string | undefined;
 
+	const releaseIfIdle = (): void => {
+		if (starting.size === 0 && handle === undefined && closing === undefined) {
+			releaseExitGuard?.();
+			releaseExitGuard = undefined;
+		}
+	};
+
 	/** Registers a start from its first line: its signal for `stop()` to abort, its `done` for `stop()` to await. */
 	const trackStart = (): StartingTunnel => {
 		const controller = new AbortController();
@@ -205,9 +212,11 @@ function vkmaTunnelPlugin(options: VkmaTunnelPluginOptions): Plugin {
 			finish: () => {
 				starting.delete(start);
 				settle();
+				releaseIfIdle();
 			},
 		};
 		starting.add(start);
+		releaseExitGuard ??= installExitGuard(stop);
 		return start;
 	};
 	/** A start's provider caps its own teardown at `ms`: a stop gives the unwind that long. */
@@ -264,9 +273,6 @@ function vkmaTunnelPlugin(options: VkmaTunnelPluginOptions): Plugin {
 	const stop = (): Promise<void> => {
 		const current = handle;
 		handle = undefined;
-		// No tunnel, no say in Ctrl+C: back to Vite's own (default) behaviour.
-		releaseExitGuard?.();
-		releaseExitGuard = undefined;
 		const starts = [...starting];
 		starting.clear();
 		for (const start of starts) {
@@ -277,12 +283,44 @@ function vkmaTunnelPlugin(options: VkmaTunnelPluginOptions): Plugin {
 			waits.push(current.close().catch(() => undefined));
 		}
 		if (waits.length > 0) {
-			closing = cap(
+			if (closing !== undefined) {
+				waits.push(closing);
+			}
+			const pending = cap(
 				Promise.all(waits),
 				Math.max(EXIT_CLOSE_CAP_MS, current?.closeTimeoutMs ?? 0, closeLimit),
 			);
+			closing = pending;
+			void pending.then(() => {
+				if (closing === pending) {
+					closing = undefined;
+					releaseIfIdle();
+				}
+			});
 		}
 		return closing ?? Promise.resolve();
+	};
+
+	const attachServer = (server: TunnelServerLike, preview: boolean): void => {
+		wireServer(server, options, {
+			setHandle: next => {
+				void stop();
+				handle = next;
+				releaseExitGuard ??= installExitGuard(stop);
+			},
+			releaseHandle: stopped => {
+				if (handle === stopped) {
+					handle = undefined;
+					releaseIfIdle();
+				}
+			},
+			close: () => void stop(),
+			trackStart,
+			teardownBound,
+			resolve,
+			registeredHostname: () => storedHostname,
+			preview,
+		});
 	};
 
 	return {
@@ -317,37 +355,10 @@ function vkmaTunnelPlugin(options: VkmaTunnelPluginOptions): Plugin {
 			}
 		},
 		configureServer(server) {
-			wireServer(server as unknown as TunnelServerLike, options, {
-				setHandle: next => {
-					// Restarts: the previous tunnel closes in the background
-					// while the new one takes over.
-					void stop();
-					handle = next;
-					releaseExitGuard = installExitGuard(stop);
-				},
-				close: () => void stop(),
-				trackStart,
-				teardownBound,
-				resolve,
-				registeredHostname: () => storedHostname,
-			});
+			attachServer(server as unknown as TunnelServerLike, false);
 		},
 		configurePreviewServer(server) {
-			wireServer(server as unknown as TunnelServerLike, options, {
-				setHandle: next => {
-					// Restarts: the previous tunnel closes in the background
-					// while the new one takes over.
-					void stop();
-					handle = next;
-					releaseExitGuard = installExitGuard(stop);
-				},
-				close: () => void stop(),
-				trackStart,
-				teardownBound,
-				resolve,
-				registeredHostname: () => storedHostname,
-				preview: true,
-			});
+			attachServer(server as unknown as TunnelServerLike, true);
 		},
 		// Vite awaits both hooks before it exits (`q`, SIGTERM, stdin
 		// closing) — returning the promise is what makes the close graceful.
@@ -364,6 +375,7 @@ interface WireContext {
 	/** Close the active tunnel, if any (restarts and server shutdown). */
 	close(): void;
 	setHandle(handle: TunnelHandle): void;
+	releaseHandle(handle: TunnelHandle): void;
 	/**
 	 * Registers a start from its first line, so that a `close()` during it
 	 * aborts the connect and waits for the provider to unwind.
@@ -444,6 +456,10 @@ async function startTunnel(
 	const start = context.trackStart();
 	try {
 		const { config } = await context.resolve(root);
+		if (start.signal.aborted) {
+			start.finish();
+			return;
+		}
 		cloudflaredMode = config.cloudflared?.mode;
 		// An aborted start is unwound by the provider's own teardown.
 		context.teardownBound(getTunnelProvider(config.provider).closeTimeoutMs?.() ?? 0);
@@ -526,6 +542,7 @@ async function startTunnel(
 		// The handle arrived a moment too late: the provider had already
 		// closed what it brought up (the SDK resolves its last attach before
 		// it closes the bridge). Nothing is announced, nothing is installed.
+		void tunnel.closed.catch(() => undefined);
 		await tunnel.close().catch(() => undefined);
 		start.finish();
 		return;
@@ -600,12 +617,17 @@ async function startTunnel(
 		void import("./cli/opener.ts").then(({ openUrl }) => openUrl(tunnel.primaryUrl));
 	}
 
-	tunnel.closed.catch(error => {
-		serverLog(
-			`tunnel: stopped — ${error instanceof Error ? error.message : String(error)}`,
-			"red",
-		);
-	});
+	void tunnel.closed
+		.catch(error => {
+			serverLog(
+				`tunnel: stopped — ${error instanceof Error ? error.message : String(error)}`,
+				"red",
+			);
+		})
+		.finally(() => {
+			releaseKeepAlive();
+			context.releaseHandle(tunnel);
+		});
 }
 
 /** Renders plugin lifecycle lines (plain console, devtools-plugin style). */

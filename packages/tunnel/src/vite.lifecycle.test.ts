@@ -144,11 +144,12 @@ beforeEach(() => {
 	});
 });
 
-afterEach(() => {
+afterEach(async () => {
 	// The httpServer "close" event is vite's own shutdown path for the plugin.
 	for (const httpServer of httpServers) {
 		httpServer.emit("close");
 	}
+	await new Promise<void>(resolve => setImmediate(resolve));
 	vi.restoreAllMocks();
 });
 
@@ -255,7 +256,7 @@ describe("vkmaTunnel keep-alive", () => {
 });
 
 describe("vkmaTunnel shutdown", () => {
-	it("owns Vite's unhandled exit signals only while a tunnel is live", async () => {
+	it("owns Vite's unhandled exit signals until the tunnel has stopped", async () => {
 		// Vite registers nothing; neither does this test worker.
 		expect(process.listenerCount("SIGINT")).toBe(0);
 		expect(process.listenerCount("SIGHUP")).toBe(0);
@@ -263,7 +264,6 @@ describe("vkmaTunnel shutdown", () => {
 
 		const { plugin } = await boot({ profile: "app" });
 
-		// The guard is installed once the tunnel is up.
 		await vi.waitFor(() => {
 			expect(process.listenerCount("SIGINT")).toBe(1);
 			expect(process.listenerCount("SIGHUP")).toBe(1);
@@ -272,6 +272,20 @@ describe("vkmaTunnel shutdown", () => {
 		// No tunnel, no say in Ctrl+C.
 		expect(process.listenerCount("SIGINT")).toBe(0);
 		expect(process.listenerCount("SIGHUP")).toBe(0);
+	});
+
+	it("releases the exit guard and keep-alive hold on a fatal tunnel error", async () => {
+		let fail: (error: Error) => void = () => undefined;
+		const closed = new Promise<void>((_, reject) => {
+			fail = reject;
+		});
+		vi.mocked(createTunnel).mockImplementation(async () => ({ ...fakeHandle(), closed }));
+		await boot({ profile: "app" });
+		await vi.waitFor(() => expect(output()).toContain(URL));
+
+		fail(new Error("bridge stopped"));
+		await vi.waitFor(() => expect(httpServers[0]?.keepAliveTimeout).toBe(5000));
+		expect(process.listenerCount("SIGINT")).toBe(0);
 	});
 
 	it("closeServer waits for the tunnel close — but never longer than the cap", async () => {
@@ -364,6 +378,7 @@ describe("vkmaTunnel shutdown", () => {
 		});
 		const { plugin } = await boot({ profile: "app" });
 		await vi.waitFor(() => expect(createTunnel).toHaveBeenCalled());
+		expect(process.listenerCount("SIGINT")).toBe(1);
 
 		httpServers[0]?.emit("close");
 		let settled = false;
@@ -378,7 +393,7 @@ describe("vkmaTunnel shutdown", () => {
 		await new Promise(resolve => setTimeout(resolve, 10));
 		expect(settled).toBe(false);
 		await closing;
-		// Nothing was announced, nothing installed, and it is not a failure.
+		// Nothing was announced and the guard was released after the unwind.
 		expect(output()).not.toContain(URL);
 		expect(output()).not.toContain("failed to start");
 		expect(process.listenerCount("SIGINT")).toBe(0);

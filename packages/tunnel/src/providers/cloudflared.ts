@@ -29,7 +29,7 @@ import type {
 	TunnelProviderConnection,
 	TunnelStatus,
 } from "../core/types.ts";
-import { TunnelError } from "../errors.ts";
+import { abortedTunnelError, checkTunnelAbort, TunnelError } from "../errors.ts";
 import {
 	CLOUDFLARED_SUPPORT_DAYS,
 	childEnv as toChildEnv,
@@ -215,9 +215,12 @@ function abortable<T>(promise: Promise<T>, signal: AbortSignal | undefined): Pro
 	}
 	return new Promise<T>((resolve, reject) => {
 		const onAbort = (): void => {
-			reject(new TunnelError("aborted", "Tunnel connect aborted", { code: "E_ABORTED" }));
+			reject(abortedTunnelError(signal));
 		};
 		signal.addEventListener("abort", onAbort, { once: true });
+		if (signal.aborted) {
+			onAbort();
+		}
 		promise.then(
 			value => {
 				signal.removeEventListener("abort", onAbort);
@@ -252,9 +255,7 @@ async function connectCloudflared(
 ): Promise<TunnelProviderConnection> {
 	// An already-aborted signal fires no `abort` event, so nothing below
 	// would ever stop the tunnel. The Node API can be handed one.
-	if (options.signal?.aborted === true) {
-		throw new TunnelError("aborted", "Tunnel connect aborted", { code: "E_ABORTED" });
-	}
+	checkTunnelAbort(options.signal);
 	const settings = options.cloudflared;
 	const mode = cloudflaredMode(options);
 	const protocol = settings?.protocol ?? DEFAULT_CLOUDFLARED_PROTOCOL;
@@ -264,12 +265,13 @@ async function connectCloudflared(
 
 	// -- the binary ----------------------------------------------------------
 	const binary = resolveCloudflaredBinary(settings?.binary, env, process.platform, options.cwd);
-	const version = await readCloudflaredVersion(binary, env);
+	const version = await readCloudflaredVersion(binary, env, undefined, options.signal);
 	if (version.ageDays > CLOUDFLARED_SUPPORT_DAYS) {
 		warn(
 			`cloudflared ${version.version} is about ${String(Math.round(version.ageDays / 30))} months old — Cloudflare supports releases for one year, update it`,
 		);
 	}
+	checkTunnelAbort(options.signal);
 
 	// -- what to run ---------------------------------------------------------
 	const baseArgs = ["tunnel", "--no-autoupdate", "--loglevel", "info", "--protocol", protocol];
@@ -333,6 +335,8 @@ async function connectCloudflared(
 	let failures = 0;
 	let watchdog: NodeJS.Timeout | undefined;
 	let current: Run | undefined;
+	const lifetime = new AbortController();
+	let shutdown: Promise<void> | undefined;
 	/** The last lines of child output: what an unexpected exit shows. */
 	const recent: string[] = [];
 
@@ -512,7 +516,7 @@ async function connectCloudflared(
 		const timeout = new AbortController();
 		try {
 			await Promise.race([
-				abortable(ready, options.signal),
+				abortable(ready, lifetime.signal),
 				run.exit.then(info => {
 					throw exitedError(info, first);
 				}),
@@ -530,7 +534,7 @@ async function connectCloudflared(
 			timeout.abort();
 		}
 		if (mode === "quick") {
-			const target = await abortable(run.url, options.signal);
+			const target = await abortable(run.url, lifetime.signal);
 			url = target;
 			// The gate watches the process too. A death behind it fails this
 			// settle — the start, or a respawn's next backoff — so the handle
@@ -538,7 +542,7 @@ async function connectCloudflared(
 			const gate = new AbortController();
 			try {
 				await Promise.race([
-					abortable(warmUp(target, gate.signal), options.signal),
+					abortable(warmUp(target, gate.signal), lifetime.signal),
 					run.exit.then(info => {
 						throw exitedError(info, first);
 					}),
@@ -547,9 +551,7 @@ async function connectCloudflared(
 				gate.abort();
 			}
 		}
-		if (tornDown) {
-			throw new TunnelError("aborted", "Tunnel connect aborted", { code: "E_ABORTED" });
-		}
+		checkTunnelAbort(lifetime.signal);
 		if (!first) {
 			if (mode === "quick") {
 				events.push({ type: "url-changed", url: url ?? "" });
@@ -590,7 +592,7 @@ async function connectCloudflared(
 			}
 			respawns += 1;
 			events.push({ type: "reconnecting", attempt: respawns, delayMs: delay });
-			await sleep(delay);
+			await sleep(delay, undefined, { signal: lifetime.signal }).catch(() => undefined);
 			if (tornDown) {
 				return;
 			}
@@ -629,38 +631,38 @@ async function connectCloudflared(
 		await settlesWithin(run.exit, timings.killGraceMs);
 	}
 
-	/** Kills the child and ends the stream — without a `stopped` event (a failure, not a stop). */
-	const dispose = async (): Promise<void> => {
-		tornDown = true;
-		state = "stopped";
-		stopWatchdog();
-		if (current !== undefined) {
-			await stopRun(current);
-		}
-		events.end();
-	};
-
-	const teardown = async (): Promise<void> => {
-		if (tornDown) {
-			return;
+	const stop = (onStopped: () => void): Promise<void> => {
+		if (shutdown !== undefined) {
+			return shutdown;
 		}
 		tornDown = true;
 		state = "stopped";
 		stopWatchdog();
-		if (current !== undefined) {
-			await stopRun(current);
-		}
-		events.push({ type: "stopped" });
-		events.end();
-		settleResolve();
+		options.signal?.removeEventListener("abort", onAbort);
+		lifetime.abort(options.signal?.reason);
+		shutdown = (current === undefined ? Promise.resolve() : stopRun(current)).then(() => {
+			try {
+				onStopped();
+			} finally {
+				events.end();
+			}
+		});
+		return shutdown;
 	};
 
+	const teardown = (): Promise<void> =>
+		stop(() => {
+			try {
+				events.push({ type: "stopped" });
+			} finally {
+				settleResolve();
+			}
+		});
+	const onAbort = (): void => {
+		void teardown();
+	};
 	const fatal = (error: unknown): void => {
-		if (tornDown) {
-			return;
-		}
-		void dispose();
-		settleReject(error);
+		void stop(() => settleReject(error));
 	};
 
 	const check = async (): Promise<void> => {
@@ -704,14 +706,15 @@ async function connectCloudflared(
 	};
 
 	// -- go ------------------------------------------------------------------
-	options.signal?.addEventListener("abort", () => void teardown(), { once: true });
+	checkTunnelAbort(options.signal);
+	options.signal?.addEventListener("abort", onAbort, { once: true });
 
-	const first = launch();
-	current = first;
 	try {
+		const first = launch();
+		current = first;
 		await settle(first, true);
 	} catch (error) {
-		await dispose();
+		await stop(() => undefined);
 		throw error;
 	}
 	started = true;
