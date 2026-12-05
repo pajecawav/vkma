@@ -1,5 +1,5 @@
 import { fileURLToPath } from "node:url";
-import { defineDevframe } from "devframe";
+import { defineDevframe, type DevframeNodeContext } from "devframe";
 import {
 	VKMA_RPC,
 	type ClientInfo,
@@ -11,7 +11,14 @@ import { ExecResponders } from "./exec-responders.ts";
 import { McpQueries, mcpSchemas, validate } from "./mcp-query.ts";
 import { bounded, redact } from "./mcp-redact.ts";
 import { DevtoolsStore } from "./store.ts";
-import { EmbeddedSubscriptions } from "./subscriptions.ts";
+import { EmbeddedSubscriptions, groupByClient } from "./subscriptions.ts";
+
+const statusTimers = new WeakMap<DevframeNodeContext, ReturnType<typeof setInterval>>();
+
+export function stopStatusUpdates(ctx: DevframeNodeContext): void {
+	clearInterval(statusTimers.get(ctx));
+	statusTimers.delete(ctx);
+}
 
 /**
  * The vkma devframe node side: event ring buffer, client registry and
@@ -34,56 +41,23 @@ export const vkmaDevframe = defineDevframe({
 		const execResponders = new ExecResponders();
 		// Embedded panels (the FAB's `?client=` iframe) subscribe to one
 		// client id; the node then delivers them only their own traffic via
-		// targeted broadcasts and per-client streams instead of the full feed.
+		// targeted broadcasts instead of the full feed.
 		const embedded = new EmbeddedSubscriptions();
 		const mcp = new McpQueries(store);
 		// NOTE: we register on the raw ctx.rpc rather than ctx.scope('vkma'):
 		// scoped broadcasts carry no `filter`, and the embedded panel scoping
 		// is built on broadcast filters. Wire names stay `vkma:*` in VKMA_RPC.
 
-		// The timeline rides a devframe streaming channel: one evergreen
-		// `live` stream carries every event (a late standalone panel replays
-		// the last RING_LIMIT chunks on connect), and lazily-created
-		// `client:<id>` streams carry a single client's traffic for embedded
-		// panels, seeded with that client's history on subscribe. An
-		// unsubscribed sink keeps buffering: losing every subscriber aborts
-		// the sink's signal but not the stream itself.
-		// The channel id carries the store's runId: the devframe instance
-		// survives dev-server restarts (globalThis in the rsbuild adapter),
-		// and its replay window would otherwise mix the previous store's
-		// chunks into the fresh run; panels flip-flop between epochs. A
-		// per-run channel starts empty; readers derive the id from
-		// `state.runId`.
-		const timeline = ctx.rpc.streaming.create<WireEvent>(`vkma:timeline:${store.runId}`, {
-			replayWindow: 500,
+		const snapshot = (scope: string | undefined): DevtoolsSnapshot => ({
+			runId: store.runId,
+			lastSeq: store.lastSeq,
+			events: store
+				.snapshotEvents()
+				.filter(event => scope === undefined || event.clientId === scope),
+			clients: store
+				.listClients()
+				.filter(client => scope === undefined || client.clientId === scope),
 		});
-		const live = timeline.start({ id: "live" });
-
-		/** Write one stamped event to the live stream and the per-client
-		 * stream if one exists (created lazily by `ensureClientStream`). */
-		const pushToStreams = (event: WireEvent) => {
-			live.write(event);
-			timeline.get(`client:${event.clientId}`)?.write(event);
-		};
-
-		/** Lazily create the `client:<id>` stream and seed it with the
-		 * client's buffered history so late embedded panels replay via
-		 * the channel's replay window, not a custom snapshot path. */
-		const ensureClientStream = (clientId: string) => {
-			const id = `client:${clientId}`;
-			const existing = timeline.get(id);
-			if (existing) {
-				return existing;
-			}
-			const sink = timeline.start({ id });
-			for (const event of store.snapshotEvents()) {
-				if (event.clientId !== clientId) {
-					continue;
-				}
-				sink.write(event);
-			}
-			return sink;
-		};
 
 		const broadcastClients = () => {
 			const clients = store.listClients();
@@ -93,19 +67,15 @@ export const vkmaDevframe = defineDevframe({
 				optional: true,
 				event: true,
 				// the full registry only goes to sessions without a scope
-				filter: client => !embedded.has(client.$meta),
+				filter: client => embedded.receives(client.$meta, null),
 			});
-			for (const [meta, clientId] of embedded.scoped()) {
-				const scoped = clients.filter(client => client.clientId === clientId);
-				if (scoped.length === 0) {
-					continue;
-				}
+			for (const [clientId, scoped] of groupByClient(clients)) {
 				void ctx.rpc.broadcast({
 					method: VKMA_RPC.onClients,
 					args: [scoped],
 					optional: true,
 					event: true,
-					filter: client => client.$meta === meta,
+					filter: client => embedded.receives(client.$meta, clientId),
 				});
 			}
 		};
@@ -116,20 +86,10 @@ export const vkmaDevframe = defineDevframe({
 				args: [{ clientId }],
 				optional: true,
 				event: true,
-				filter: client => !embedded.has(client.$meta),
+				filter: client =>
+					embedded.receives(client.$meta, null) ||
+					embedded.receives(client.$meta, clientId),
 			});
-			for (const [meta, scopedClientId] of embedded.scoped()) {
-				if (scopedClientId !== clientId) {
-					continue;
-				}
-				void ctx.rpc.broadcast({
-					method: VKMA_RPC.onSessionReset,
-					args: [{ clientId }],
-					optional: true,
-					event: true,
-					filter: client => client.$meta === meta,
-				});
-			}
 		};
 
 		// Broadcast when a client's online flag flips (heartbeat every 5s,
@@ -148,18 +108,30 @@ export const vkmaDevframe = defineDevframe({
 			}
 		}, 5_000);
 		statusTimer.unref?.();
+		statusTimers.set(ctx, statusTimer);
 
 		ctx.rpc.register({
 			name: VKMA_RPC.hello,
 			type: "event",
-			handler: (info: ClientInfo) => {
+			handler: (payload: ClientInfo & { resumeKey: string }) => {
+				const meta = ctx.rpc.getCurrentRpcSession()?.meta;
+				if (meta === undefined || embedded.has(meta) || !payload) {
+					return;
+				}
+				const { resumeKey, ...info } = payload;
+				if (
+					typeof info.clientId !== "string" ||
+					typeof resumeKey !== "string" ||
+					!/^[0-9a-f]{64}$/.test(resumeKey) ||
+					!execResponders.bind(meta, info.clientId, resumeKey)
+				) {
+					return;
+				}
 				const previous = store.getClient(info.clientId);
 				const sessionChanged =
 					previous !== undefined && previous.sessionId !== info.sessionId;
-				// The registering session becomes the only legitimate
-				// exec-result responder for this client (see ExecResponders).
-				execResponders.bind(ctx.rpc.getCurrentRpcSession()?.meta, info.clientId);
 				const changed = store.touchClient(info);
+				execResponders.prune(id => store.getClient(id) !== undefined);
 				if (sessionChanged) {
 					// The page reloaded: its previous session's history is dead
 					// on every surface.
@@ -177,11 +149,27 @@ export const vkmaDevframe = defineDevframe({
 			type: "event",
 			handler: (payload: {
 				clientId: string;
-				events: Omit<import("../shared/protocol.ts").WireEvent, "seq" | "clientId">[];
+				events: Omit<WireEvent, "seq" | "clientId" | "runId">[];
 			}) => {
+				const meta = ctx.rpc.getCurrentRpcSession()?.meta;
+				if (
+					meta === undefined ||
+					!Array.isArray(payload?.events) ||
+					execResponders.responderOf(payload.clientId) !== meta
+				) {
+					return;
+				}
 				const stamped = store.pushEvents(payload.clientId, payload.events);
-				for (const event of stamped) {
-					pushToStreams(event);
+				if (stamped.length > 0) {
+					void ctx.rpc.broadcast({
+						method: VKMA_RPC.onEvents,
+						args: [stamped],
+						optional: true,
+						event: true,
+						filter: client =>
+							embedded.receives(client.$meta, null) ||
+							embedded.receives(client.$meta, payload.clientId),
+					});
 				}
 			},
 		});
@@ -189,40 +177,30 @@ export const vkmaDevframe = defineDevframe({
 		ctx.rpc.register({
 			name: VKMA_RPC.subscribe,
 			type: "query",
-			// Embedded mode: the panel pins itself to one client and receives
-			// its back a lazily-built `client:<id>` stream, seeded with the
-			// client's buffered history; the channel's replay window replays
-			// missed chunks to reconnecting readers, so the panel consumes
-			// one timeline spine and drops no snapshot race.
-			handler: (payload: { clientId: string }) => {
-				const session = ctx.rpc.getCurrentRpcSession();
-				if (session === undefined) {
-					return;
+			// Bind before the snapshot; subsequent live batches use the same
+			// filter. Stream ids are routable names, not an authorization check.
+			handler: (payload: { clientId: string | null }) => {
+				const meta = ctx.rpc.getCurrentRpcSession()?.meta;
+				if (
+					meta === undefined ||
+					(payload?.clientId !== null && typeof payload?.clientId !== "string") ||
+					!embedded.bind(meta, payload.clientId)
+				) {
+					throw new Error("Invalid panel subscription");
 				}
-				embedded.bind(session.meta, payload.clientId);
-				const sink = ensureClientStream(payload.clientId);
-				return { streamId: sink.id };
+				return snapshot(embedded.scopeOf(meta));
 			},
 		});
 
 		ctx.rpc.register({
 			name: VKMA_RPC.state,
 			type: "query",
-			// `lastSeq` rides along: read in the same turn as the ring, so
-			// the panel can floor the stream's replay window against it.
 			handler: (): DevtoolsSnapshot => {
-				const events = store.snapshotEvents();
-				const clients = store.listClients();
-				const scope = embedded.scopeOf(ctx.rpc.getCurrentRpcSession()?.meta);
-				if (scope === undefined) {
-					return { runId: store.runId, events, clients, lastSeq: store.lastSeq };
+				const meta = ctx.rpc.getCurrentRpcSession()?.meta;
+				if (meta !== undefined && !embedded.has(meta)) {
+					throw new Error("Panel has not subscribed");
 				}
-				return {
-					runId: store.runId,
-					events: events.filter(event => event.clientId === scope),
-					clients: clients.filter(client => client.clientId === scope),
-					lastSeq: store.lastSeq,
-				};
+				return snapshot(embedded.scopeOf(meta));
 			},
 		});
 
@@ -235,10 +213,10 @@ export const vkmaDevframe = defineDevframe({
 				ok: boolean;
 				payload?: unknown;
 			}) => {
-				// Only the session that registered the client may settle its
-				// execs: every collector sees the broadcast's execId, so the
-				// id alone would let any page forge any pending answer.
-				store.settleExec(report, execResponders.responderOf(report.clientId));
+				const meta = ctx.rpc.getCurrentRpcSession()?.meta;
+				if (meta !== undefined && execResponders.responderOf(report.clientId) === meta) {
+					store.settleExec(report, meta);
+				}
 			},
 		});
 
@@ -248,6 +226,10 @@ export const vkmaDevframe = defineDevframe({
 			// Registry hygiene only: live clients are skipped (see
 			// DevtoolsStore.deleteClients), history is not touched.
 			handler: (payload: { clientIds: string[] }) => {
+				const meta = ctx.rpc.getCurrentRpcSession()?.meta;
+				if (meta !== undefined && !embedded.receives(meta, null)) {
+					return [];
+				}
 				const removed = store.deleteClients(payload?.clientIds ?? []);
 				if (removed.length > 0) {
 					broadcastClients();
@@ -337,25 +319,33 @@ export const vkmaDevframe = defineDevframe({
 			name: string;
 			params?: Record<string, unknown>;
 		}): Promise<ExecResult> {
-			const scope = embedded.scopeOf(ctx.rpc.getCurrentRpcSession()?.meta);
-			if (scope !== undefined && scope !== payload.clientId) {
+			const meta = ctx.rpc.getCurrentRpcSession()?.meta;
+			if (
+				meta !== undefined &&
+				!embedded.receives(meta, null) &&
+				!embedded.receives(meta, payload.clientId)
+			) {
 				// an embedded session may only execute against its own client
 				return { status: "forbidden", clientId: payload.clientId } as const;
 			}
-			if (!store.getClient(payload.clientId)) {
+			const owner = execResponders.responderOf(payload.clientId);
+			if (owner === undefined || !store.getClient(payload.clientId)) {
 				return { status: "no-client", clientId: payload.clientId } as const;
 			}
-			// The pending exec is bound to the session that registered the
-			// target client; reports from any other session are forgeries
-			// (every collector sees the broadcast's execId).
-			const { execId, promise } = store.beginExec(
-				execResponders.responderOf(payload.clientId),
-			);
+			const { execId, promise } = store.beginExec(owner, payload.clientId);
 			await ctx.rpc.broadcast({
 				method: VKMA_RPC.clientExecute,
-				args: [{ execId, ...payload }],
+				args: [
+					{
+						execId,
+						clientId: payload.clientId,
+						name: payload.name,
+						params: payload.params,
+					},
+				],
 				optional: true,
 				event: true,
+				filter: client => client.$meta === owner,
 			});
 			return promise;
 		}

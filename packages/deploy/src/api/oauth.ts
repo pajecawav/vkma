@@ -13,6 +13,7 @@
 
 import { DeployError } from "../errors.ts";
 import {
+	assertTimeoutMs,
 	deadlineSignal,
 	httpGet,
 	httpOnce,
@@ -20,6 +21,8 @@ import {
 	parseJsonBody,
 	type HttpOptions,
 } from "./client.ts";
+import { httpsBase } from "./destination.ts";
+import { awaitWithAbort, sleepWithAbort, throwIfAborted } from "./retry.ts";
 
 export interface LoginOptions extends HttpOptions {
 	readonly appId: number;
@@ -50,21 +53,49 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 }
 
 export async function loginDeviceFlow(options: LoginOptions): Promise<LoginResult> {
+	const oauthHost = httpsBase(options.oauthHost, "OAuth host").href;
+	const timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
+	assertTimeoutMs(timeoutMs);
+	const deadline = Date.now() + timeoutMs;
+	const signal = deadlineSignal(options.signal, deadline);
+	let lastPollError: string | undefined;
+	const loginTimeoutError = (): DeployError =>
+		new DeployError(
+			"network",
+			`Login timed out — did you confirm access in the browser?${
+				lastPollError === undefined ? "" : ` Last poll error: ${lastPollError}`
+			}`,
+			{ code: "E_LOGIN_TIMEOUT" },
+		);
+	try {
+		return await runLogin({ ...options, oauthHost }, signal, deadline, error => {
+			lastPollError = error;
+		});
+	} catch (error) {
+		if ((signal.aborted || Date.now() >= deadline) && !options.signal?.aborted) {
+			throw loginTimeoutError();
+		}
+		throw error;
+	}
+}
+
+async function runLogin(
+	options: LoginOptions,
+	signal: AbortSignal,
+	deadline: number,
+	recordPollError: (message: string) => void,
+): Promise<LoginResult> {
 	const authCodeUrl =
 		joinUrl(options.oauthHost, "get_auth_code") +
 		`?scope=offline&client_id=${options.oauthClientId}&mini_app_id=${options.appId}`;
 
-	const { text } = await httpGet(authCodeUrl, options);
+	throwIfAborted(signal);
+	const { text } = await awaitWithAbort(httpGet(authCodeUrl, { ...options, signal }), signal);
 	const authJson = parseJsonBody(text, authCodeUrl);
 
 	if (!isRecord(authJson) || typeof authJson["auth_code"] !== "string") {
-		const error =
-			isRecord(authJson) && isRecord(authJson["error"]) ? authJson["error"] : authJson;
-		// Raw server payloads belong in details (redacted at print time),
-		// never in the message. Messages flow into terminals and --json.
 		throw new DeployError("api", "OAuth failed to issue an auth code", {
 			code: "E_AUTH_CODE",
-			details: { response: error },
 		});
 	}
 	const authCode = authJson["auth_code"];
@@ -76,6 +107,7 @@ export async function loginDeviceFlow(options: LoginOptions): Promise<LoginResul
 	}
 
 	const confirmUrl = `${joinUrl(options.oauthHost, "code_auth")}?stage=check&code=${encodeURIComponent(authCode)}&revoke=1`;
+	throwIfAborted(signal);
 	options.onAuthUrl?.(confirmUrl);
 	options.openBrowser?.(confirmUrl);
 
@@ -84,32 +116,10 @@ export async function loginDeviceFlow(options: LoginOptions): Promise<LoginResul
 		`?device_id=${encodeURIComponent(deviceId)}&client_id=${options.oauthClientId}&mini_app_id=${options.appId}`;
 
 	const pollInterval = options.pollIntervalMs ?? DEFAULT_POLL_INTERVAL_MS;
-	const deadline = Date.now() + (options.timeoutMs ?? DEFAULT_TIMEOUT_MS);
-	const sleep =
-		options.sleep ?? ((ms: number) => new Promise<void>(resolve => setTimeout(resolve, ms)));
-	// Surfaced in the timeout error: "not confirmed yet" and a permanently
-	// broken poll (bad client_id, revoked app) are both non-200 answers, so
-	// we cannot fail fast. But we can explain what kept happening.
-	let lastPollError: string | undefined;
-
-	const loginTimeoutError = (): DeployError =>
-		new DeployError(
-			"network",
-			`Login timed out — did you confirm access in the browser?${
-				lastPollError === undefined ? "" : ` Last poll error: ${lastPollError}`
-			}`,
-			// The confirm URL carries a single-use code= parameter that
-			// the redactor would mask inside any message; it was already
-			// surfaced via onAuthUrl and survives verbatim in details.
-			{ code: "E_LOGIN_TIMEOUT", details: { confirmUrl } },
-		);
-
 	for (;;) {
-		if (options.signal?.aborted) {
-			throw new DeployError("aborted", "Login aborted", { code: "E_ABORTED" });
-		}
+		throwIfAborted(signal);
 		if (Date.now() >= deadline) {
-			throw loginTimeoutError();
+			throw new DeployError("network", "OAuth deadline exceeded");
 		}
 
 		let status = 0;
@@ -117,28 +127,21 @@ export async function loginDeviceFlow(options: LoginOptions): Promise<LoginResul
 		try {
 			// Single-shot by design: the poll loop is its own retry. The
 			// per-request deadline keeps a hung poll from outliving the budget.
-			const result = await httpOnce(tokenUrl, {
-				...options,
-				signal: deadlineSignal(options.signal, deadline),
-			});
+			const result = await awaitWithAbort(httpOnce(tokenUrl, { ...options, signal }), signal);
 			status = result.status;
 			text = result.text;
 		} catch (error) {
-			if (error instanceof DeployError && error.kind === "aborted") {
-				if (options.signal?.aborted !== true) {
-					// The per-request deadline cut this poll, not the user.
-					throw loginTimeoutError();
-				}
+			if (!(error instanceof DeployError) || error.kind !== "network") {
 				throw error;
 			}
 			// Not confirmed yet (VK answers non-200 until the user approves)
 			// or a transient network hiccup. Keep polling.
-			lastPollError = (error as Error).message;
+			recordPollError(error.message);
 			options.onEvent?.({
 				kind: "retry",
 				attempt: 1,
 				maxAttempts: 1,
-				error: (error as Error).message,
+				error: error.message,
 			});
 		}
 
@@ -155,13 +158,15 @@ export async function loginDeviceFlow(options: LoginOptions): Promise<LoginResul
 						typeof json["expires_in"] === "number" ? json["expires_in"] : undefined,
 				};
 			}
-			const error = isRecord(json) && isRecord(json["error"]) ? json["error"] : json;
 			throw new DeployError("api", "OAuth failed to issue an access token", {
 				code: "E_AUTH_TOKEN",
-				details: { response: error },
 			});
 		}
 
-		await sleep(pollInterval);
+		await sleepWithAbort(
+			Math.min(pollInterval, Math.max(0, deadline - Date.now())),
+			signal,
+			options.sleep,
+		);
 	}
 }

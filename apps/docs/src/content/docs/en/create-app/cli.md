@@ -46,11 +46,11 @@ If the directory is not empty, the generator asks for confirmation. Use an empty
 
 ## Non-interactive mode (CI)
 
-To run without prompts, specify the preset and package manager:
+To run without prompts, specify the preset:
 
 ```sh
 npm create @vkma.dev/app my-app -- \
-  --preset base --pm npm --no-install --no-git
+  --preset base --no-install --no-git
 ```
 
 `--no-install` and `--no-git` skip dependency installation and Git initialization. Omit them if you need those actions.

@@ -8,6 +8,8 @@ sidebar:
 
 `VKMA Devtools` lets you debug published mini apps and games on VK websites. No dev server or app code changes are needed.
 
+If you have not opened your game inside VK yet, start with the [HTML5 game testing and publishing guide](/en/publish-vk-html5-game/).
+
 ## What it does
 
 Open a mini app on a supported website and click the floating button. Use the [panel](/en/devtools/panel/) to inspect requests and responses, call bridge methods and check launch parameters.

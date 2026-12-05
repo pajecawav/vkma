@@ -1,5 +1,7 @@
 # @vkma.dev/tunnel
 
+Docs: https://vkma.dev/en/tunnel/
+
 `@vkma.dev/tunnel` gives a local VK Mini App server a public HTTPS address. You can open a dev build on a phone or on any other device without deploying it. The package ships a CLI (`vkma-tunnel`), a Node API and a Vite plugin, and it works with two providers:
 
 - [opentunnel](https://opentunnel.xyz) is the default. It forwards TLS without reading it, so the key never leaves your machine and HTTPS needs no setup.
@@ -43,7 +45,7 @@ The plugin needs no options. It reads the port the dev server actually listens o
 
 Vite checks the `Host` header of every request against `allowedHosts`. The package routes requests through a loopback proxy that rewrites the header (see below), so your Vite config needs no change. Vite copies `allowedHosts` when the server starts and ignores later edits.
 
-With `hostRewrite: false` (see below) Vite has to know the tunnel's hostname before the server starts. If the profile's identity already exists, the plugin adds the hostname to `server.allowedHosts` and `preview.allowedHosts` while the config is still loading. A new profile gets its hostname only after the server has started. It then needs one restart, and the plugin says so.
+With `hostRewrite: false` (see below) Vite has to know the public URL's hostname before the server starts. If the profile's identity already exists, the plugin adds the hostname of the selected route to the dev and preview allowlists while the config is still loading. A new profile gets its hostname only after the server has started. It then needs one restart, and the plugin says so.
 
 HMR works through the tunnel.
 
@@ -57,11 +59,11 @@ While a tunnel is live, the plugin raises the server's keep-alive timeout to two
 
 ## CLI with Vite's own dev or preview server
 
-Vite's DNS-rebinding protection rejects any request whose `Host` header is not `localhost`. A tunnel would get "Blocked request" without further setup. The package therefore puts a small loopback proxy in front of your server, in the CLI and in the plugin. The proxy rewrites the tunnel hostname into a `*.localhost` alias of the same byte length, for example `m3f2vu5sb237.opentunnel.xyz` into `m3f2vu5sb237.open.localhost`. Vite always allows `*.localhost`. Because the length stays the same, the proxy rewrites `Host`, `Origin` and `Referer` by replacing bytes, and WebSocket upgrades pass through unchanged. Your Vite config needs no change.
+Vite's DNS-rebinding protection rejects unknown `Host` headers. The CLI and plugin put a loopback HTTP proxy in front of your server for opentunnel. It changes the tunnel hostname in `Host`, `Origin` and `Referer` to a `*.localhost` alias, which Vite accepts. Request bodies and WebSocket traffic pass through unchanged. Your Vite config needs no change.
 
 Turn the proxy off with `--no-host-rewrite` or `hostRewrite: false`. Do it when the target serves its own TLS or routes on the public `Host`.
 
-The proxy forwards to `localhost` by default. On modern Node, `localhost` resolves to `::1` or `127.0.0.1`. `vite preview` often listens on IPv6 loopback only, where `127.0.0.1` would be refused.
+The CLI and Node API forward to `localhost` by default. The Vite plugin uses the server's actual listening address, including IPv6 loopback when `vite preview` listens there. A wildcard bind uses the loopback address in the same address family.
 
 ## Cloudflare Tunnel (`cloudflared`)
 

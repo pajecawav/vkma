@@ -44,7 +44,7 @@ describe("callApi", () => {
 			callApi("apps.getGoHostingTask", { app_id: 1 }, { ...BASE, fetchImpl: spy.fetchImpl }),
 		).rejects.toSatisfy((error: unknown) => {
 			const e = error as DeployError;
-			return e.kind === "api" && e.code === 15 && e.message.includes("Access denied");
+			return e.kind === "api" && e.code === 15 && e.message.includes("apps.getGoHostingTask");
 		});
 	});
 
@@ -174,7 +174,7 @@ describe("callApi", () => {
 		);
 	});
 
-	it("masks the access token in request events", async () => {
+	it("keeps only the origin in request events", async () => {
 		const urls: string[] = [];
 		const spy = createFetchSpy(() => vkOk({}));
 		await callApi(
@@ -190,57 +190,30 @@ describe("callApi", () => {
 				},
 			},
 		);
-		expect(urls.length).toBeGreaterThan(0);
-		expect(urls[0]).toContain("access_token=***");
-		expect(urls[0]).not.toContain("token-1234567890");
+		expect(urls).toEqual(["https://api.vk.ru"]);
 	});
 
-	it("includes a truncated response body preview in response events (verbose diagnostics)", async () => {
-		const spy = createFetchSpy(() => vkOk({ padding: "x".repeat(5000) }));
-		const bodies: string[] = [];
-		await callApi(
-			"m",
-			{},
-			{
-				...BASE,
-				fetchImpl: spy.fetchImpl,
-				onEvent: event => {
-					if (event.kind === "response" && event.body !== undefined) {
-						bodies.push(event.body);
-					}
-				},
-			},
-		);
-		expect(bodies.length).toBe(1);
-		expect(bodies[0]).toContain("bytes)");
-		expect((bodies[0] ?? "").length).toBeLessThan(1200);
-	});
-
-	it("masks token values in response body previews (invariant #3)", async () => {
+	it("keeps response payloads out of diagnostics", async () => {
 		const spy = createFetchSpy(() => ({
 			body: {
-				access_token: "tok-secret-1234567890",
-				refresh_token: "ref-secret-1234567890",
-				error_code: 6,
+				upload_url: "https://uploads.example/private-ticket",
 			},
 		}));
-		const bodies: string[] = [];
-		await httpGet("https://api.vk.ru/method/m?access_token=tok-secret-1234567890", {
-			sleep: instantSleep,
-			backoffBaseMs: 0,
-			fetchImpl: spy.fetchImpl,
-			onEvent: event => {
-				if (event.kind === "response" && event.body !== undefined) {
-					bodies.push(event.body);
-				}
+		const events: unknown[] = [];
+		const result = await httpGet(
+			"https://api.vk.ru/method/m?access_token=tok-secret-1234567890",
+			{
+				sleep: instantSleep,
+				backoffBaseMs: 0,
+				fetchImpl: spy.fetchImpl,
+				onEvent: event => events.push(event),
 			},
-		});
-		expect(bodies.length).toBe(1);
-		expect(bodies[0]).not.toContain("tok-secret");
-		expect(bodies[0]).not.toContain("ref-secret");
-		expect(bodies[0]).toContain('"access_token":"***"');
-		// Error codes must stay readable. The JSON key "code" is never masked.
-		expect(bodies[0]).toContain('"error_code":6');
+		);
+		expect(result.text).toContain("private-ticket");
+		expect(events).toEqual([
+			{ kind: "request", method: "GET", url: "https://api.vk.ru" },
+			{ kind: "response", status: 200 },
+		]);
 	});
 
 	it("throws aborted when the signal is already aborted", async () => {
@@ -292,18 +265,12 @@ describe("callApi", () => {
 		}
 	});
 
-	it("reports UTF-8 byte counts (not UTF-16 code units) in body previews", async () => {
-		const bodies: string[] = [];
-		const spy = createFetchSpy(() => ({ body: { padding: "я".repeat(2000) } }));
-		await httpGet("https://x/", {
-			fetchImpl: spy.fetchImpl,
-			onEvent: event => {
-				if (event.kind === "response" && event.body !== undefined) {
-					bodies.push(event.body);
-				}
-			},
-		});
-		expect(bodies[0]).toMatch(/\(4014 bytes\)/);
+	it("does not replay a task creation when the response is lost", async () => {
+		const spy = createFetchSpy(() => ({ status: 502, body: {} }));
+		await expect(
+			callApi("apps.createGoHostingTask", {}, { ...BASE, fetchImpl: spy.fetchImpl }),
+		).rejects.toMatchObject({ code: "E_MUTATION_OUTCOME_UNKNOWN" });
+		expect(spy.calls).toHaveLength(1);
 	});
 });
 

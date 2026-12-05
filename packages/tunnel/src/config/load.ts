@@ -30,7 +30,10 @@ export async function loadConfigFile(filePath: string): Promise<LoadedConfigFile
 
 	if (ext === "json") {
 		const raw = await readJson(resolved);
-		return { config: raw as TunnelConfigInput, path: resolved };
+		if (!isConfigObject(raw)) {
+			throw new TunnelError("config", `Config file ${resolved} must contain a JSON object`);
+		}
+		return { config: raw, path: resolved };
 	}
 
 	if (ext === "ts" || ext === "mts") {
@@ -44,6 +47,10 @@ export async function loadConfigFile(filePath: string): Promise<LoadedConfigFile
 	}
 
 	throw new TunnelError("config", `Unsupported config file extension: ${filePath}`);
+}
+
+function isConfigObject(value: unknown): value is TunnelConfigInput {
+	return value !== null && typeof value === "object" && !Array.isArray(value);
 }
 
 async function readJson(filePath: string): Promise<unknown> {
@@ -155,7 +162,7 @@ async function unwrapDefault(
 		value = await value();
 	}
 
-	if (value === null || typeof value !== "object" || Array.isArray(value)) {
+	if (!isConfigObject(value)) {
 		throw new TunnelError(
 			"config",
 			`Config file ${filePath} must default-export an object (or a function returning one)`,

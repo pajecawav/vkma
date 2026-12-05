@@ -29,7 +29,7 @@ import type {
 	TunnelProviderConnection,
 	TunnelStatus,
 } from "../core/types.ts";
-import { TunnelError } from "../errors.ts";
+import { abortedTunnelError, checkTunnelAbort, TunnelError } from "../errors.ts";
 import {
 	CLOUDFLARED_SUPPORT_DAYS,
 	childEnv as toChildEnv,
@@ -38,7 +38,12 @@ import {
 	resolveCloudflaredBinary,
 } from "./cloudflared-binary.ts";
 import { createEventStream } from "./event-stream.ts";
-import { CLOUDFLARE_ERROR_STATUS, httpStatus, probeHttp } from "./probe.ts";
+import {
+	CLOUDFLARE_ERROR_STATUS,
+	DIRECT_PROBE_TIMEOUT_MS,
+	httpStatus,
+	httpTargetUrl,
+} from "./probe.ts";
 
 /**
  * Every timing in one mutable object so tests can shrink them; production
@@ -90,6 +95,7 @@ export interface ParsedCloudflaredLine {
 	readonly url?: string;
 	readonly error?: string;
 	readonly retryInMs?: number;
+	readonly connectionIndex?: string;
 	readonly location?: string;
 	readonly protocol?: string;
 }
@@ -100,18 +106,20 @@ export function parseCloudflaredLine(line: string): ParsedCloudflaredLine {
 	if (url !== undefined) {
 		return { kind: "url", url };
 	}
+	const connectionIndex = /\bconnIndex=(\d+)\b/.exec(line)?.[1];
 	if (line.includes("Registered tunnel connection")) {
 		return {
 			kind: "registered",
+			connectionIndex,
 			location: /\blocation=(\w+)/.exec(line)?.[1],
 			protocol: /\bprotocol=(\w+)/.exec(line)?.[1],
 		};
 	}
 	if (line.includes("Unregistered tunnel connection")) {
-		return { kind: "unregistered" };
+		return { kind: "unregistered", connectionIndex };
 	}
 	if (line.includes("Connection terminated")) {
-		return { kind: "terminated" };
+		return { kind: "terminated", connectionIndex };
 	}
 	if (line.includes("Serve tunnel error")) {
 		return { kind: "error", error: logValue(line, "error") ?? "serve tunnel error" };
@@ -121,6 +129,7 @@ export function parseCloudflaredLine(line: string): ParsedCloudflaredLine {
 		const amount = Number(retry[1]);
 		return {
 			kind: "retrying",
+			connectionIndex,
 			retryInMs: Math.round(retry[2] === "s" ? amount * 1000 : amount),
 		};
 	}
@@ -152,6 +161,8 @@ interface Run {
 	readonly id: number;
 	readonly child: ChildProcess;
 	readonly exit: Promise<ExitInfo>;
+	readonly edgeConnections: Set<string>;
+	stopping?: Promise<void>;
 	/** Resolves when this process reported `Registered tunnel connection`. */
 	readonly registeredAt: Promise<number>;
 	/** Resolves with the URL this process printed (quick mode). */
@@ -215,9 +226,12 @@ function abortable<T>(promise: Promise<T>, signal: AbortSignal | undefined): Pro
 	}
 	return new Promise<T>((resolve, reject) => {
 		const onAbort = (): void => {
-			reject(new TunnelError("aborted", "Tunnel connect aborted", { code: "E_ABORTED" }));
+			reject(abortedTunnelError(signal));
 		};
 		signal.addEventListener("abort", onAbort, { once: true });
+		if (signal.aborted) {
+			onAbort();
+		}
 		promise.then(
 			value => {
 				signal.removeEventListener("abort", onAbort);
@@ -252,9 +266,7 @@ async function connectCloudflared(
 ): Promise<TunnelProviderConnection> {
 	// An already-aborted signal fires no `abort` event, so nothing below
 	// would ever stop the tunnel. The Node API can be handed one.
-	if (options.signal?.aborted === true) {
-		throw new TunnelError("aborted", "Tunnel connect aborted", { code: "E_ABORTED" });
-	}
+	checkTunnelAbort(options.signal);
 	const settings = options.cloudflared;
 	const mode = cloudflaredMode(options);
 	const protocol = settings?.protocol ?? DEFAULT_CLOUDFLARED_PROTOCOL;
@@ -264,12 +276,13 @@ async function connectCloudflared(
 
 	// -- the binary ----------------------------------------------------------
 	const binary = resolveCloudflaredBinary(settings?.binary, env, process.platform, options.cwd);
-	const version = await readCloudflaredVersion(binary, env);
+	const version = await readCloudflaredVersion(binary, env, undefined, options.signal);
 	if (version.ageDays > CLOUDFLARED_SUPPORT_DAYS) {
 		warn(
 			`cloudflared ${version.version} is about ${String(Math.round(version.ageDays / 30))} months old — Cloudflare supports releases for one year, update it`,
 		);
 	}
+	checkTunnelAbort(options.signal);
 
 	// -- what to run ---------------------------------------------------------
 	const baseArgs = ["tunnel", "--no-autoupdate", "--loglevel", "info", "--protocol", protocol];
@@ -299,7 +312,7 @@ async function connectCloudflared(
 		args = [...baseArgs, "run"];
 		childEnv = { ...toChildEnv(env), TUNNEL_TOKEN: token };
 	} else {
-		args = [...baseArgs, "--url", `http://${options.host}:${String(options.port)}`];
+		args = [...baseArgs, "--url", httpTargetUrl(options.host, options.port)];
 		// `--http-host-header` is honoured with `--url` only, i.e. exactly in
 		// quick mode: Vite's allowedHosts check wants `localhost`. This is
 		// the provider's own rewrite, so it obeys the caller's switch like
@@ -315,10 +328,6 @@ async function connectCloudflared(
 	const events = createEventStream(options.onEvent);
 	let state: TunnelStatus["state"] = "connecting";
 	let lastError: string | undefined;
-	/** The current run reported `Registered tunnel connection`. */
-	let registered = false;
-	/** The first `connected` event went out; later ones follow the gate. */
-	let announced = false;
 	let tornDown = false;
 	let respawning = false;
 	/**
@@ -331,8 +340,11 @@ async function connectCloudflared(
 	/** When the live run last settled; a death long after it starts a new streak. */
 	let settledAt: number | undefined;
 	let failures = 0;
+	let checking = false;
 	let watchdog: NodeJS.Timeout | undefined;
 	let current: Run | undefined;
+	const lifetime = new AbortController();
+	let shutdown: Promise<void> | undefined;
 	/** The last lines of child output: what an unexpected exit shows. */
 	const recent: string[] = [];
 
@@ -364,6 +376,7 @@ async function connectCloudflared(
 			id: runCounter,
 			child,
 			exit,
+			edgeConnections: new Set(),
 			registeredAt: new Promise<number>(resolve => {
 				markRegistered = () => resolve(Date.now());
 			}),
@@ -371,9 +384,9 @@ async function connectCloudflared(
 				giveUrl = resolve;
 			}),
 		};
-		const feed = lineFeeder(line => onLine(line, run, markRegistered, giveUrl));
-		child.stdout?.on("data", feed);
-		child.stderr?.on("data", feed);
+		const parse = (line: string): void => onLine(line, run, markRegistered, giveUrl);
+		child.stdout?.on("data", lineFeeder(parse));
+		child.stderr?.on("data", lineFeeder(parse));
 		void exit.then(info => onExit(run, info));
 		return run;
 	};
@@ -393,21 +406,22 @@ async function connectCloudflared(
 		if (parsed.kind === "url") {
 			giveUrl(parsed.url ?? "");
 		}
-		if (tornDown) {
+		if (tornDown || run !== current) {
 			return;
 		}
+		const edge = parsed.connectionIndex ?? "unknown";
 		switch (parsed.kind) {
-			case "registered":
-				if (run !== current || registered) {
+			case "registered": {
+				const wasOffline = run.edgeConnections.size === 0;
+				run.edgeConnections.add(edge);
+				if (!wasOffline) {
 					return;
 				}
-				registered = true;
 				state = "connected";
 				lastError = undefined;
 				markRegistered();
-				// The first attach is announced by the caller's banner; a later
-				// one only once the warm-up gate has passed.
-				if (!announced) {
+				// Process replacements are announced by settle() after warm-up.
+				if (!respawning) {
 					events.push({
 						type: "connected",
 						session: `${String(run.id)}@${parsed.location ?? "edge"}`,
@@ -415,27 +429,32 @@ async function connectCloudflared(
 					});
 				}
 				break;
+			}
 			case "error":
 				lastError = parsed.error;
 				break;
 			case "retrying":
-				if (run !== current) {
-					return;
-				}
-				registered = false;
-				state = "reconnecting";
-				events.push({ type: "disconnected", reason: lastError ?? "connection lost" });
-				events.push({ type: "reconnecting", attempt: 1, delayMs: parsed.retryInMs ?? 0 });
-				break;
 			case "unregistered":
-			case "terminated":
-				if (run !== current || !registered) {
+			case "terminated": {
+				const lost = run.edgeConnections.delete(edge);
+				if (run.edgeConnections.size > 0) {
 					return;
 				}
-				registered = false;
-				state = "reconnecting";
-				events.push({ type: "disconnected", reason: lastError ?? "connection terminated" });
+				if (lost || parsed.kind === "retrying") {
+					state = "reconnecting";
+				}
+				if (lost) {
+					events.push({ type: "disconnected", reason: lastError ?? "connection lost" });
+				}
+				if (parsed.kind === "retrying") {
+					events.push({
+						type: "reconnecting",
+						attempt: 1,
+						delayMs: parsed.retryInMs ?? 0,
+					});
+				}
 				break;
+			}
 			case "shutdown":
 			case "stopped":
 				state = "stopped";
@@ -453,7 +472,7 @@ async function connectCloudflared(
 		if (tornDown || respawning || run !== current || !started) {
 			return;
 		}
-		registered = false;
+		run.edgeConnections.clear();
 		state = "reconnecting";
 		void supervise(info);
 	}
@@ -489,17 +508,25 @@ async function connectCloudflared(
 	 * edge — or the tunnel is being torn down, which `settle` reports.
 	 */
 	async function warmUp(target: string, signal: AbortSignal): Promise<void> {
-		const startedAt = Date.now();
-		await sleep(timings.warmupMinDelayMs, undefined, { signal });
+		const deadline = performance.now() + timings.warmupCapMs;
+		const remaining = (): number => Math.max(0, Math.ceil(deadline - performance.now()));
+		await sleep(Math.min(timings.warmupMinDelayMs, remaining()), undefined, { signal });
 		for (;;) {
-			if (tornDown || Date.now() - startedAt >= timings.warmupCapMs) {
+			const probeBudget = remaining();
+			if (tornDown || probeBudget === 0) {
 				return;
 			}
-			const status = await httpStatus(target, timings.probeTimeoutMs, { signal });
+			const status = await httpStatus(target, Math.min(timings.probeTimeoutMs, probeBudget), {
+				signal,
+			});
 			if (status !== undefined && status < CLOUDFLARE_ERROR_STATUS) {
 				return;
 			}
-			await sleep(timings.warmupStepMs, undefined, { signal });
+			const retryDelay = Math.min(timings.warmupStepMs, remaining());
+			if (retryDelay === 0) {
+				return;
+			}
+			await sleep(retryDelay, undefined, { signal });
 		}
 	}
 
@@ -512,7 +539,7 @@ async function connectCloudflared(
 		const timeout = new AbortController();
 		try {
 			await Promise.race([
-				abortable(ready, options.signal),
+				abortable(ready, lifetime.signal),
 				run.exit.then(info => {
 					throw exitedError(info, first);
 				}),
@@ -529,16 +556,17 @@ async function connectCloudflared(
 		} finally {
 			timeout.abort();
 		}
+		let nextUrl = url;
 		if (mode === "quick") {
-			const target = await abortable(run.url, options.signal);
-			url = target;
+			const target = await abortable(run.url, lifetime.signal);
+			nextUrl = target;
 			// The gate watches the process too. A death behind it fails this
 			// settle — the start, or a respawn's next backoff — so the handle
 			// never carries the URL of a dead process.
 			const gate = new AbortController();
 			try {
 				await Promise.race([
-					abortable(warmUp(target, gate.signal), options.signal),
+					abortable(warmUp(target, gate.signal), lifetime.signal),
 					run.exit.then(info => {
 						throw exitedError(info, first);
 					}),
@@ -547,17 +575,25 @@ async function connectCloudflared(
 				gate.abort();
 			}
 		}
-		if (tornDown) {
-			throw new TunnelError("aborted", "Tunnel connect aborted", { code: "E_ABORTED" });
+		checkTunnelAbort(lifetime.signal);
+		if (run.edgeConnections.size === 0 || state === "stopped") {
+			throw new TunnelError(
+				"network",
+				"cloudflared lost all edge connections before it was ready",
+				{
+					code: "E_CLOUDFLARED_NOT_READY",
+				},
+			);
 		}
+		url = nextUrl;
 		if (!first) {
 			if (mode === "quick") {
 				events.push({ type: "url-changed", url: url ?? "" });
 			}
 			events.push({ type: "connected", session: `${String(run.id)}@edge`, routes: ["@"] });
 		}
-		announced = true;
 		settledAt = Date.now();
+		failures = 0;
 	}
 
 	/**
@@ -566,6 +602,7 @@ async function connectCloudflared(
 	 * reports.
 	 */
 	async function supervise(exitInfo: ExitInfo): Promise<void> {
+		let failure = exitedError(exitInfo, false);
 		// `tornDown` is closure state, changed from the outside.
 		const alive = (): boolean => !tornDown;
 		// A run that stayed up for `respawnResetMs` after it settled was
@@ -583,14 +620,14 @@ async function connectCloudflared(
 					new TunnelError(
 						"network",
 						`cloudflared exited and ${String(respawns)} restarts did not keep it up — giving up`,
-						{ code: "E_CLOUDFLARED_EXITED", cause: exitedError(exitInfo, false) },
+						{ code: "E_CLOUDFLARED_EXITED", cause: failure },
 					),
 				);
 				return;
 			}
 			respawns += 1;
 			events.push({ type: "reconnecting", attempt: respawns, delayMs: delay });
-			await sleep(delay);
+			await sleep(delay, undefined, { signal: lifetime.signal }).catch(() => undefined);
 			if (tornDown) {
 				return;
 			}
@@ -604,10 +641,23 @@ async function connectCloudflared(
 				if (tornDown || (error instanceof TunnelError && error.kind === "aborted")) {
 					return;
 				}
-				// It died again: the next backoff. Anything else is fatal.
-				if (!(error instanceof TunnelError) || error.code !== "E_CLOUDFLARED_EXITED") {
+				// A replacement can die, time out or lose its registrations
+				// before it is ready. Each consumes one attempt.
+				if (
+					!(error instanceof TunnelError) ||
+					![
+						"E_CLOUDFLARED_EXITED",
+						"E_CLOUDFLARED_URL",
+						"E_CLOUDFLARED_NOT_READY",
+					].includes(error.code ?? "")
+				) {
 					fatal(error);
 					return;
+				}
+				failure = error;
+				await stopRun(run);
+				if (!tornDown) {
+					state = "reconnecting";
 				}
 			} finally {
 				respawning = false;
@@ -616,82 +666,97 @@ async function connectCloudflared(
 	}
 
 	/** SIGTERM, a short grace, SIGKILL: never longer than the two caps together. */
-	async function stopRun(run: Run): Promise<void> {
-		const child = run.child;
-		if (child.exitCode !== null || child.signalCode !== null) {
-			return;
-		}
-		child.kill("SIGTERM");
-		if (await settlesWithin(run.exit, timings.termGraceMs)) {
-			return;
-		}
-		child.kill("SIGKILL");
-		await settlesWithin(run.exit, timings.killGraceMs);
+	function stopRun(run: Run): Promise<void> {
+		return (run.stopping ??= (async () => {
+			const child = run.child;
+			if (child.exitCode !== null || child.signalCode !== null) {
+				return;
+			}
+			child.kill("SIGTERM");
+			if (await settlesWithin(run.exit, timings.termGraceMs)) {
+				return;
+			}
+			child.kill("SIGKILL");
+			await settlesWithin(run.exit, timings.killGraceMs);
+		})());
 	}
 
-	/** Kills the child and ends the stream — without a `stopped` event (a failure, not a stop). */
-	const dispose = async (): Promise<void> => {
-		tornDown = true;
-		state = "stopped";
-		stopWatchdog();
-		if (current !== undefined) {
-			await stopRun(current);
-		}
-		events.end();
-	};
-
-	const teardown = async (): Promise<void> => {
-		if (tornDown) {
-			return;
+	const stop = (onStopped: () => void): Promise<void> => {
+		if (shutdown !== undefined) {
+			return shutdown;
 		}
 		tornDown = true;
 		state = "stopped";
 		stopWatchdog();
-		if (current !== undefined) {
-			await stopRun(current);
-		}
-		events.push({ type: "stopped" });
-		events.end();
-		settleResolve();
+		options.signal?.removeEventListener("abort", onAbort);
+		lifetime.abort(options.signal?.reason);
+		shutdown = (current === undefined ? Promise.resolve() : stopRun(current)).then(() => {
+			try {
+				onStopped();
+			} finally {
+				events.end();
+			}
+		});
+		return shutdown;
 	};
 
+	const teardown = (): Promise<void> =>
+		stop(() => {
+			try {
+				events.push({ type: "stopped" });
+			} finally {
+				settleResolve();
+			}
+		});
+	const onAbort = (): void => {
+		void teardown();
+	};
 	const fatal = (error: unknown): void => {
-		if (tornDown) {
-			return;
-		}
-		void dispose();
-		settleReject(error);
+		void stop(() => settleReject(error));
 	};
 
 	const check = async (): Promise<void> => {
-		if (tornDown || respawning || state !== "connected" || url === undefined) {
+		const run = current;
+		const publicUrl = url;
+		const isCurrent = (): boolean =>
+			!tornDown && !respawning && state === "connected" && current === run;
+		if (!isCurrent() || checking || run === undefined || publicUrl === undefined) {
 			return;
 		}
-		// A target that fails directly is the problem itself: no restart.
-		if (!(await probeHttp(`http://${options.host}:${String(options.port)}`))) {
-			failures = 0;
-			return;
-		}
-		// The Cloudflare edge answers `530` while the tunnel behind it is dead,
-		// so here the STATUS is the signal, not the presence of a reply.
-		const status = await httpStatus(url, timings.probeTimeoutMs);
-		failures = status !== undefined && status < CLOUDFLARE_ERROR_STATUS ? 0 : failures + 1;
-		if (
-			failures >= timings.watchdogFailureLimit &&
-			!tornDown &&
-			!respawning &&
-			current !== undefined
-		) {
-			failures = 0;
-			// The process's own "Unregistered" line must not add a second
-			// `disconnected` under this one.
-			registered = false;
-			events.push({
-				type: "disconnected",
-				reason: "health watchdog: the tunnel stopped serving, restarting cloudflared",
-			});
-			// The exit starts the usual respawn with backoff.
-			await stopRun(current);
+		checking = true;
+		const probeOptions = { signal: lifetime.signal };
+		try {
+			const direct = await httpStatus(
+				httpTargetUrl(options.host, options.port),
+				DIRECT_PROBE_TIMEOUT_MS,
+				probeOptions,
+			);
+			if (!isCurrent()) {
+				return;
+			}
+			if (direct === undefined) {
+				failures = 0;
+				return;
+			}
+			const status = await httpStatus(publicUrl, timings.probeTimeoutMs, probeOptions);
+			if (!isCurrent()) {
+				return;
+			}
+			// No response only describes this machine's reachability. An
+			// actual edge error is evidence that visitors cannot use the URL.
+			failures = status !== undefined && status >= CLOUDFLARE_ERROR_STATUS ? failures + 1 : 0;
+			if (failures >= timings.watchdogFailureLimit) {
+				failures = 0;
+				run.edgeConnections.clear();
+				state = "reconnecting";
+				events.push({
+					type: "disconnected",
+					reason: "health watchdog: the tunnel stopped serving, restarting cloudflared",
+				});
+				await stopRun(run);
+			}
+		} finally {
+			checking = false;
 		}
 	};
 
@@ -704,14 +769,15 @@ async function connectCloudflared(
 	};
 
 	// -- go ------------------------------------------------------------------
-	options.signal?.addEventListener("abort", () => void teardown(), { once: true });
+	checkTunnelAbort(options.signal);
+	options.signal?.addEventListener("abort", onAbort, { once: true });
 
-	const first = launch();
-	current = first;
 	try {
+		const first = launch();
+		current = first;
 		await settle(first, true);
 	} catch (error) {
-		await dispose();
+		await stop(() => undefined);
 		throw error;
 	}
 	started = true;

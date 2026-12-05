@@ -220,6 +220,21 @@ describe("reset", () => {
 		expect(result.out).toContain("No stored identity");
 	});
 
+	it("reports a corrupt record in status and still lets the user explicitly reset it", async () => {
+		const file = profileFilePath(dataDir, "corrupt");
+		await fs.writeFile(file, "{");
+
+		const status = await run(["status", "corrupt"]);
+		expect(status.code).toBe(1);
+		expect(status.err).toContain(file);
+		expect(await fs.readFile(file, "utf8")).toBe("{");
+
+		const reset = await run(["reset", "--profile", "corrupt"]);
+		expect(reset.code).toBe(0);
+		expect(reset.out).toContain("No public URL could be read from it.");
+		await expect(fs.access(file)).rejects.toMatchObject({ code: "ENOENT" });
+	});
+
 	it("still find a profile that an invalid config names", async () => {
 		// `reset` is often the way out of an error. A config that fails
 		// validation elsewhere used to stop both commands before they got
@@ -274,12 +289,59 @@ describe("reset", () => {
 		const result = await run(["reset", "--all"]);
 		expect(result.code).toBe(0);
 		expect(result.out).toContain('Removed the stored record for profile "half"');
-		expect(result.out).toContain("It held no public URL yet");
+		expect(result.out).toContain("No public URL could be read from it.");
 		await expect(fs.access(file)).rejects.toThrow();
 	});
 });
 
 describe("config errors", () => {
+	it.skipIf(process.platform === "win32")(
+		"exits on the first SIGINT during async config evaluation",
+		async () => {
+			const config = path.join(cwd, "stuck.mjs");
+			await fs.writeFile(
+				config,
+				`
+			export default async () => {
+				setInterval(() => {}, 1000);
+				console.log("config is waiting");
+				await new Promise(() => {});
+			};
+		`,
+			);
+			const child = spawn(
+				process.execPath,
+				[path.join(import.meta.dirname, "../cli.ts"), "--config", config],
+				{
+					cwd,
+					env: { ...process.env, XDG_DATA_HOME: dataDir },
+					stdio: ["ignore", "pipe", "ignore"],
+				},
+			);
+			let code: number | null | undefined;
+			const closed = new Promise<void>(resolve => {
+				child.once("close", exitCode => {
+					code = exitCode;
+					resolve();
+				});
+			});
+			let output = "";
+			child.stdout?.on("data", (chunk: Buffer) => {
+				output += chunk.toString();
+			});
+			try {
+				await vi.waitFor(() => expect(output).toContain("config is waiting"));
+				child.kill("SIGINT");
+				await vi.waitFor(() => expect(code).toBe(130), { timeout: 3500 });
+			} finally {
+				if (child.exitCode === null && child.signalCode === null) {
+					child.kill("SIGKILL");
+				}
+				await closed;
+			}
+		},
+	);
+
 	it("fails fast for an unknown provider (exit 1)", async () => {
 		const result = await run(["--provider", "nope"]);
 		expect(result.code).toBe(1);
@@ -917,3 +979,4 @@ describe("list with a second provider", () => {
 		expect(result.out).toMatch(/plain-ot.*opentunnel/);
 	});
 });
+import { spawn } from "node:child_process";

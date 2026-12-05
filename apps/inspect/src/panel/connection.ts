@@ -1,5 +1,6 @@
-import type { ClientStatus, ConnectionStatus, ExecResult, WireEvent } from "@vkma.dev/protocol";
+import type { ConnectionStatus, ExecResult, WireEvent } from "@vkma.dev/protocol";
 import { useCallback, useEffect, useState } from "react";
+import type { InspectClientStatus } from "../host/host.ts";
 import type { ApprovalRequest, InspectRuntime } from "../host/runtime.ts";
 import { absorbEvents } from "./absorb.ts";
 
@@ -16,7 +17,7 @@ export type InspectStatus = Exclude<ConnectionStatus, "unauthorized">;
 export interface InspectConnection {
 	status: InspectStatus;
 	events: WireEvent[];
-	clients: ClientStatus[];
+	clients: InspectClientStatus[];
 	lastError?: string;
 	execute: (
 		clientId: string,
@@ -27,8 +28,9 @@ export interface InspectConnection {
 	/** Gate state and the parked connections waiting on the human. */
 	gateEnabled: boolean;
 	approvals: ApprovalRequest[];
-	approve: (clientId: string, remember: boolean) => void;
-	deny: (clientId: string) => void;
+	approve: (requestId: string, remember: boolean) => void;
+	deny: (requestId: string) => void;
+	revokeClient: (clientId: string) => void;
 	setGateEnabled: (enabled: boolean) => void;
 	/** Setup screen inputs. */
 	peerId: string | undefined;
@@ -44,7 +46,7 @@ export function useInspect(runtime: InspectRuntime): InspectConnection {
 	const { host } = runtime;
 
 	const [events, setEvents] = useState<WireEvent[]>(() => host.snapshot().events);
-	const [clients, setClients] = useState<ClientStatus[]>(() => host.snapshot().clients);
+	const [clients, setClients] = useState<InspectClientStatus[]>(() => host.snapshot().clients);
 	const [approvals, setApprovals] = useState<ApprovalRequest[]>(() => host.pendingApprovals());
 	const [gateEnabled, setGateEnabledState] = useState(() => host.isGateEnabled());
 	const [peerStatus, setPeerStatus] = useState(() => runtime.peerStatus());
@@ -104,11 +106,15 @@ export function useInspect(runtime: InspectRuntime): InspectConnection {
 	);
 
 	const approve = useCallback<InspectConnection["approve"]>(
-		(clientId, remember) => host.approve(clientId, remember),
+		(requestId, remember) => host.approve(requestId, remember),
 		[host],
 	);
 
-	const deny = useCallback<InspectConnection["deny"]>(clientId => host.deny(clientId), [host]);
+	const deny = useCallback<InspectConnection["deny"]>(requestId => host.deny(requestId), [host]);
+	const revokeClient = useCallback<InspectConnection["revokeClient"]>(
+		clientId => host.revokeClient(clientId),
+		[host],
+	);
 
 	const setGateEnabled = useCallback<InspectConnection["setGateEnabled"]>(
 		enabled => {
@@ -156,6 +162,7 @@ export function useInspect(runtime: InspectRuntime): InspectConnection {
 		approvals,
 		approve,
 		deny,
+		revokeClient,
 		setGateEnabled,
 		peerId,
 		scriptUrl,

@@ -227,7 +227,7 @@ describe("waitForQueue", () => {
 		);
 	});
 
-	it("keeps the detail when the queue error message is a plain string (upstream shape)", async () => {
+	it("preserves the queue error code without forwarding the raw message", async () => {
 		const spy = createFetchSpy(
 			route([
 				["subscribeToHostingQueue", subscribeResponse],
@@ -240,7 +240,8 @@ describe("waitForQueue", () => {
 		await expect(waitForQueue({ ...BASE, fetchImpl: spy.fetchImpl })).rejects.toSatisfy(
 			(error: unknown) =>
 				(error as DeployError).kind === "api" &&
-				(error as DeployError).message.includes("boom-string"),
+				(error as DeployError).code === 103 &&
+				!JSON.stringify(error).includes("boom-string"),
 		);
 	});
 
@@ -322,6 +323,41 @@ describe("waitForQueue", () => {
 		});
 		expect(result.confirmed).toBe(true);
 		expect(result.urls.production).toEqual({ [URLS.web]: "https://p" });
+	});
+
+	it.each(["subscribeToHostingQueue", "apps.confirmDeploy"])(
+		"applies the queue deadline to %s",
+		async stalledMethod => {
+			const spy = createFetchSpy(async url => {
+				if (url.includes(stalledMethod)) {
+					await new Promise(resolve => setTimeout(resolve, 100));
+				}
+				return url.includes("subscribeToHostingQueue")
+					? subscribeResponse()
+					: poll([{ type: "success", code: 205 }], 2);
+			});
+			await expect(
+				waitForQueue({
+					...BASE,
+					fetchImpl: spy.fetchImpl,
+					timeoutMs: 40,
+					confirmCode: async () => "1234",
+				}),
+			).rejects.toMatchObject({ code: "E_QUEUE_TIMEOUT" });
+			expect(spy.calls.some(call => call.url.includes(stalledMethod))).toBe(true);
+		},
+	);
+
+	it("returns a typed error for an invalid poll payload", async () => {
+		const spy = createFetchSpy(
+			route([
+				["subscribeToHostingQueue", subscribeResponse],
+				["act=a_check", () => ({ body: { ts: "2", events: {} } })],
+			]),
+		);
+		await expect(waitForQueue({ ...BASE, fetchImpl: spy.fetchImpl })).rejects.toMatchObject({
+			code: "E_BAD_QUEUE",
+		});
 	});
 
 	it("rejects malformed subscribe responses", async () => {

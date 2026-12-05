@@ -12,7 +12,6 @@
  * never drifts with the SDK's store layout.
  */
 
-import fs from "node:fs/promises";
 import type {
 	OpenTunnelClientEvent,
 	OpenTunnelIdentity,
@@ -25,7 +24,8 @@ import {
 	listProfileRecords,
 	mergeRecordFile,
 	profileFilePath,
-	removeProfileRecord,
+	readRawRecord,
+	removeProviderRecord,
 } from "../core/identity.ts";
 import type {
 	TunnelEvent,
@@ -33,9 +33,13 @@ import type {
 	TunnelProviderConnectOptions,
 	TunnelProviderConnection,
 } from "../core/types.ts";
-import { TunnelError } from "../errors.ts";
+import { checkTunnelAbort, TunnelError } from "../errors.ts";
 import { createEventStream } from "./event-stream.ts";
-import { probeHttp } from "./probe.ts";
+import { httpTargetUrl, probeHttp } from "./probe.ts";
+
+const SDK_TEARDOWN_STEP_MS = 2500;
+/** Close the bridge, dispose the runtime, and let the last timer's cleanup run. */
+const CLOSE_TIMEOUT_MS = 2 * SDK_TEARDOWN_STEP_MS + 100;
 
 /** The identity fields stored verbatim in the record file. */
 const IDENTITY_KEYS = [
@@ -70,6 +74,7 @@ export const opentunnelProvider: TunnelProvider<"opentunnel"> = {
 	// The run's public route is this provider's setting: `"@"` serves the
 	// tunnel hostname itself, a label a subdomain of it.
 	primaryRoute: routeOf,
+	closeTimeoutMs: () => CLOSE_TIMEOUT_MS,
 	connect(options: TunnelProviderConnectOptions): Promise<TunnelProviderConnection> {
 		return connectOpenTunnel(options);
 	},
@@ -83,13 +88,16 @@ function routeOf(options: TunnelProviderConnectOptions): string {
 async function connectOpenTunnel(
 	options: TunnelProviderConnectOptions,
 ): Promise<TunnelProviderConnection> {
+	checkTunnelAbort(options.signal);
 	const sdk = await loadSdk();
-	const target = `${options.host}:${options.port}`;
+	checkTunnelAbort(options.signal);
+	const { host, port } = options.forwardTarget ?? options;
+	const target = `${host}:${String(port)}`;
 	const route = routeOf(options);
 
 	const client = sdk.create({
 		api: options.opentunnel?.api,
-		store: createRecordStorage(options.dataDir),
+		store: createRecordStorage(options.dataDir, options.recordId),
 	});
 
 	// Provision (or resume) the identity before attaching: `ensure` is the
@@ -99,6 +107,7 @@ async function connectOpenTunnel(
 	// without this, Ctrl+C during first provisioning holds the process
 	// until the certificate loop eventually ends on its own.
 	try {
+		checkTunnelAbort(options.signal);
 		await raceAbort(
 			client.tunnel.ensure({
 				profile: options.profile,
@@ -133,6 +142,9 @@ async function connectOpenTunnel(
 	let current: SdkConnection;
 	let tornDown = false;
 	let restarting = false;
+	let restartAbort: AbortController | undefined;
+	let retiringBridge: Promise<void> | undefined;
+	let shutdown: Promise<void> | undefined;
 	let watchdogTimer: ReturnType<typeof setInterval> | undefined;
 	let timeoutStreak = 0;
 
@@ -187,11 +199,11 @@ async function connectOpenTunnel(
 	// restarts must then attach to the swapped target too.
 	let forwardTarget = target;
 
-	const attach = async (): Promise<SdkConnection> => {
-		const connection = await client.tunnel.connect({
+	const attach = (signal = options.signal): Promise<SdkConnection> =>
+		client.tunnel.connect({
 			profile: options.profile,
 			routes: { [route]: forwardTarget },
-			signal: options.signal,
+			signal,
 			onEvent: event => {
 				const mapped = mapEvent(event);
 				// `stopped` from the SDK belongs to the supervisor: a
@@ -204,16 +216,24 @@ async function connectOpenTunnel(
 				events.push(mapped);
 			},
 		});
+
+	const observe = (connection: SdkConnection): void => {
 		// Rejection is a fatal the supervisor surfaces as `closed`. A clean
 		// resolution is OUR stop, just initiated one layer down: the wrapper
 		// closes the bridge itself when `signal` aborts. During a watchdog
 		// restart the resolution belongs to the bridge being replaced.
-		void connection.closed.then(settled, (error: unknown) => {
-			if (!restarting && !tornDown) {
-				fatal(error);
-			}
-		});
-		return connection;
+		void connection.closed.then(
+			() => {
+				if (connection === current) {
+					settled();
+				}
+			},
+			(error: unknown) => {
+				if (connection === current && !restarting && !tornDown) {
+					fatal(error);
+				}
+			},
+		);
 	};
 
 	const setRoutes = async (routes: Readonly<Record<string, string>>): Promise<void> => {
@@ -230,13 +250,36 @@ async function connectOpenTunnel(
 	const restart = async (): Promise<void> => {
 		restarting = true;
 		timeoutStreak = 0;
-		events.push({
-			type: "disconnected",
-			reason: "health watchdog: bridge unresponsive, restarting bridge",
-		});
-		await bounded(current.close());
-		current = await attach();
-		restarting = false;
+		const controller = new AbortController();
+		restartAbort = controller;
+		const signal =
+			options.signal === undefined
+				? controller.signal
+				: AbortSignal.any([controller.signal, options.signal]);
+		try {
+			events.push({
+				type: "disconnected",
+				reason: "health watchdog: bridge unresponsive, restarting bridge",
+			});
+			await (retiringBridge ??= bounded(current.close()));
+			if (tornDown || signal.aborted) {
+				return;
+			}
+			const next = await attach(signal);
+			if (tornDown || signal.aborted) {
+				void bounded(next.close());
+				return;
+			}
+			current = next;
+			observe(next);
+		} finally {
+			restarting = false;
+			retiringBridge = undefined;
+			restartAbort = undefined;
+			if (options.signal?.aborted === true) {
+				settled();
+			}
+		}
 	};
 
 	const stopWatchdog = (): void => {
@@ -257,7 +300,7 @@ async function connectOpenTunnel(
 		// Baseline: the target answering DIRECTLY (plain http://localhost —
 		// vite always allows localhost). A target that fails directly is
 		// the problem itself; restarting bridges would fix nothing.
-		const direct = await probeHttp(`http://${options.host}:${String(options.port)}`);
+		const direct = await probeHttp(httpTargetUrl(options.host, options.port));
 		if (!direct) {
 			timeoutStreak = 0;
 			return;
@@ -300,6 +343,7 @@ async function connectOpenTunnel(
 
 	try {
 		current = await attach();
+		observe(current);
 	} catch (error) {
 		await bounded(client.dispose());
 		// Aborting mid-attach rejects with the signal's reason: report the
@@ -315,19 +359,25 @@ async function connectOpenTunnel(
 
 	startWatchdog();
 
-	const teardown = async (): Promise<void> => {
+	const teardown = (): Promise<void> => {
+		if (shutdown !== undefined) {
+			return shutdown;
+		}
 		if (tornDown) {
-			return;
+			return Promise.resolve();
 		}
 		tornDown = true;
 		stopWatchdog();
-		await bounded(current.close());
-		await bounded(client.dispose());
-		// The supervisor owns the `stopped` semantics (SDK copies are
-		// filtered in attach): one clean stop when the user asks for it.
-		events.push({ type: "stopped" });
-		events.end();
-		settleResolve();
+		restartAbort?.abort();
+		shutdown = (async () => {
+			await (retiringBridge ??= bounded(current.close()));
+			await bounded(client.dispose());
+			// The supervisor owns the `stopped` event; SDK copies are filtered.
+			events.push({ type: "stopped" });
+			events.end();
+			settleResolve();
+		})();
+		return shutdown;
 	};
 
 	return {
@@ -351,7 +401,7 @@ const PROBE_FAILURE_LIMIT = 2;
 const PROBE_INTERVAL_MS = 20_000;
 
 /** Swallows rejections AND never waits longer than `ms` (SDK teardown can hang on a dead bridge). */
-function bounded(promise: Promise<unknown>, ms = 2500): Promise<void> {
+function bounded(promise: Promise<unknown>, ms = SDK_TEARDOWN_STEP_MS): Promise<void> {
 	return new Promise<void>(resolve => {
 		const timer = setTimeout(() => resolve(undefined), ms);
 		timer.unref?.();
@@ -392,6 +442,9 @@ function raceAbort<T>(promise: Promise<T>, signal: AbortSignal | undefined): Pro
 			settle(() => reject(signal.reason ?? new Error("aborted")));
 		};
 		signal.addEventListener("abort", onAbort, { once: true });
+		if (signal.aborted) {
+			onAbort();
+		}
 		promise.then(
 			value => settle(() => resolve(value)),
 			error => settle(() => reject(error)),
@@ -441,22 +494,12 @@ function mapStatus(status: OpenTunnelStatus): {
  * `pending` provisioning state, and the shared metadata fields — which
  * `save`/`savePending` preserve through merges.
  */
-export function createRecordStorage(dataDir: string): OpenTunnelStorage {
+export function createRecordStorage(dataDir: string, recordId?: string | null): OpenTunnelStorage {
 	const now = (): string => new Date().toISOString();
-	const read = async (profile: string): Promise<Record<string, unknown>> => {
-		try {
-			const text = await fs.readFile(profileFilePath(dataDir, profile), "utf8");
-			const parsed: unknown = JSON.parse(text);
-			if (parsed !== null && typeof parsed === "object" && !Array.isArray(parsed)) {
-				return parsed as Record<string, unknown>;
-			}
-			return {};
-		} catch {
-			return {};
-		}
-	};
+	const read = async (profile: string): Promise<Record<string, unknown>> =>
+		(await readRawRecord(profileFilePath(dataDir, profile))) ?? {};
 	const write = async (profile: string, patch: Record<string, unknown>): Promise<void> => {
-		await mergeRecordFile(dataDir, profile, { ...patch, updatedAt: now() });
+		await mergeRecordFile(dataDir, profile, { ...patch, updatedAt: now() }, recordId);
 	};
 
 	return {
@@ -485,7 +528,7 @@ export function createRecordStorage(dataDir: string): OpenTunnelStorage {
 			await write(profile, patch);
 		},
 		remove: async profile => {
-			await removeProfileRecord(dataDir, profile);
+			await removeProviderRecord(dataDir, profile, recordId);
 		},
 		list: async () => {
 			const records = await listProfileRecords(dataDir);

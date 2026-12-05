@@ -33,7 +33,9 @@ process.on("SIGINT", () => {
 	if (interrupted > 1) {
 		// Second Ctrl+C: exit immediately, but never leave the terminal
 		// cursor-less (the spinner hides it and normal disposal never runs).
-		process.stdout.write(SHOW_CURSOR);
+		if (process.stdout.isTTY && !process.argv.includes("--json")) {
+			process.stdout.write(SHOW_CURSOR);
+		}
 		process.exit(130);
 	}
 	controller.abort();

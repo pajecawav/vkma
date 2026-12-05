@@ -51,9 +51,10 @@ import path from "node:path";
 import type { Plugin, UserConfig } from "vite";
 import { rivalHint } from "./cli/conflict-hint.ts";
 import { resolveTunnelConfig, type ResolveTunnelConfigResult } from "./config/resolve.ts";
-import type { TunnelProviderId } from "./constants.ts";
+import { DEFAULT_ROUTE, type TunnelProviderId } from "./constants.ts";
 import { readProfileRecord, tunnelDataDir } from "./core/identity.ts";
 import { defaultProfile } from "./core/profile.ts";
+import { routeHostname } from "./core/route.ts";
 import { createTunnel, getTunnelProvider } from "./core/tunnel.ts";
 import type { TunnelHandle, TunnelEvent } from "./core/types.ts";
 import { cap, EXIT_CLOSE_CAP_MS, installExitGuard } from "./vite-exit.ts";
@@ -66,7 +67,7 @@ export interface VkmaTunnelPluginOptions {
 	provider?: TunnelProviderId;
 	/** Overrides the auto-detected server port. */
 	port?: number;
-	/** Overrides the default forward target host (`localhost`). */
+	/** Overrides the server's detected listening address. */
 	host?: string;
 	/** Identity profile; default: project directory name. */
 	profile?: string;
@@ -174,7 +175,7 @@ export function vkmaTunnel(options: VkmaTunnelPluginOptions = {}): Plugin[] {
 
 function vkmaTunnelPlugin(options: VkmaTunnelPluginOptions): Plugin {
 	let handle: TunnelHandle | undefined;
-	/** Removes the plugin's exit-signal listeners; set while a tunnel is live. */
+	/** Removes the exit-signal listeners when no tunnel needs cleanup. */
 	let releaseExitGuard: (() => void) | undefined;
 	/** The tunnel close still in flight, if any — see `stop()`. */
 	let closing: Promise<void> | undefined;
@@ -188,8 +189,18 @@ function vkmaTunnelPlugin(options: VkmaTunnelPluginOptions): Plugin {
 	let closeLimit = 0;
 	/** Resolved tunnel configs by project root — one per root per plugin instance (Vite re-creates plugins on restart). */
 	const resolved = new Map<string, Promise<ResolveTunnelConfigResult>>();
-	/** The profile's hostname as the `config` hook found it — undefined for a brand-new profile. */
-	let storedHostname: string | undefined;
+	/** Public hostname allowed by the config hook. */
+	let allowedHostname: string | undefined;
+
+	const releaseIfIdle = (): void => {
+		if (starting.size === 0 && handle === undefined && closing === undefined) {
+			releaseExitGuard?.();
+			releaseExitGuard = undefined;
+		}
+	};
+	const ensureExitGuard = (): void => {
+		releaseExitGuard ??= installExitGuard(stop, { viteCli: isViteCli() });
+	};
 
 	/** Registers a start from its first line: its signal for `stop()` to abort, its `done` for `stop()` to await. */
 	const trackStart = (): StartingTunnel => {
@@ -205,9 +216,11 @@ function vkmaTunnelPlugin(options: VkmaTunnelPluginOptions): Plugin {
 			finish: () => {
 				starting.delete(start);
 				settle();
+				releaseIfIdle();
 			},
 		};
 		starting.add(start);
+		ensureExitGuard();
 		return start;
 	};
 	/** A start's provider caps its own teardown at `ms`: a stop gives the unwind that long. */
@@ -264,9 +277,6 @@ function vkmaTunnelPlugin(options: VkmaTunnelPluginOptions): Plugin {
 	const stop = (): Promise<void> => {
 		const current = handle;
 		handle = undefined;
-		// No tunnel, no say in Ctrl+C: back to Vite's own (default) behaviour.
-		releaseExitGuard?.();
-		releaseExitGuard = undefined;
 		const starts = [...starting];
 		starting.clear();
 		for (const start of starts) {
@@ -277,12 +287,44 @@ function vkmaTunnelPlugin(options: VkmaTunnelPluginOptions): Plugin {
 			waits.push(current.close().catch(() => undefined));
 		}
 		if (waits.length > 0) {
-			closing = cap(
+			if (closing !== undefined) {
+				waits.push(closing);
+			}
+			const pending = cap(
 				Promise.all(waits),
 				Math.max(EXIT_CLOSE_CAP_MS, current?.closeTimeoutMs ?? 0, closeLimit),
 			);
+			closing = pending;
+			void pending.then(() => {
+				if (closing === pending) {
+					closing = undefined;
+					releaseIfIdle();
+				}
+			});
 		}
 		return closing ?? Promise.resolve();
+	};
+
+	const attachServer = (server: TunnelServerLike, preview: boolean): void => {
+		wireServer(server, options, {
+			setHandle: next => {
+				void stop();
+				handle = next;
+				ensureExitGuard();
+			},
+			releaseHandle: stopped => {
+				if (handle === stopped) {
+					handle = undefined;
+					releaseIfIdle();
+				}
+			},
+			close: () => void stop(),
+			trackStart,
+			teardownBound,
+			resolve,
+			registeredHostname: () => allowedHostname,
+			preview,
+		});
 	};
 
 	return {
@@ -292,62 +334,39 @@ function vkmaTunnelPlugin(options: VkmaTunnelPluginOptions): Plugin {
 			// this hook is the last moment the list can grow. A stored
 			// identity knows its hostname already: allow it here.
 			const root = viteRoot(userConfig);
+			allowedHostname = undefined;
 			try {
 				const { config } = await resolve(root);
-				// A token-mode hostname is configured, not minted: known even
-				// before the first run stored anything — from the plugin
-				// options or from the config file, whichever names it. The
-				// hook used to read the options only, so a hostname written
-				// in `vkma-tunnel.config.*` got nothing until a restart.
-				const tokenHostname =
-					config.cloudflared?.mode === "token" ? config.cloudflared.hostname : undefined;
-				const recordHostname = (
-					await readProfileRecord(tunnelDataDir(), config.profile ?? defaultProfile(root))
-				)?.hostname;
-				// Both, when they differ: the stored one may be an older name.
-				for (const hostname of new Set([recordHostname, tokenHostname])) {
-					if (hostname !== undefined) {
-						allowInConfig(userConfig, hostname);
+				if (config.provider === "opentunnel") {
+					const record = await readProfileRecord(
+						tunnelDataDir(),
+						config.profile ?? defaultProfile(root),
+					);
+					if (
+						record !== undefined &&
+						(record.provider ?? "opentunnel") === "opentunnel"
+					) {
+						allowedHostname = routeHostname(
+							config.opentunnel?.route ?? DEFAULT_ROUTE,
+							record.hostname,
+						);
 					}
+				} else if (config.cloudflared?.mode === "token") {
+					allowedHostname = config.cloudflared.hostname;
 				}
-				storedHostname = recordHostname ?? tokenHostname;
+				if (allowedHostname !== undefined) {
+					allowInConfig(userConfig, allowedHostname);
+				}
 			} catch {
 				// An invalid tunnel config must not take Vite down; the same
 				// (rejected) resolution surfaces as "failed to start" later.
 			}
 		},
 		configureServer(server) {
-			wireServer(server as unknown as TunnelServerLike, options, {
-				setHandle: next => {
-					// Restarts: the previous tunnel closes in the background
-					// while the new one takes over.
-					void stop();
-					handle = next;
-					releaseExitGuard = installExitGuard(stop);
-				},
-				close: () => void stop(),
-				trackStart,
-				teardownBound,
-				resolve,
-				registeredHostname: () => storedHostname,
-			});
+			attachServer(server as unknown as TunnelServerLike, false);
 		},
 		configurePreviewServer(server) {
-			wireServer(server as unknown as TunnelServerLike, options, {
-				setHandle: next => {
-					// Restarts: the previous tunnel closes in the background
-					// while the new one takes over.
-					void stop();
-					handle = next;
-					releaseExitGuard = installExitGuard(stop);
-				},
-				close: () => void stop(),
-				trackStart,
-				teardownBound,
-				resolve,
-				registeredHostname: () => storedHostname,
-				preview: true,
-			});
+			attachServer(server as unknown as TunnelServerLike, true);
 		},
 		// Vite awaits both hooks before it exits (`q`, SIGTERM, stdin
 		// closing) — returning the promise is what makes the close graceful.
@@ -364,6 +383,7 @@ interface WireContext {
 	/** Close the active tunnel, if any (restarts and server shutdown). */
 	close(): void;
 	setHandle(handle: TunnelHandle): void;
+	releaseHandle(handle: TunnelHandle): void;
 	/**
 	 * Registers a start from its first line, so that a `close()` during it
 	 * aborts the connect and waits for the provider to unwind.
@@ -433,7 +453,11 @@ async function startTunnel(
 		typeof address === "object" && address !== null ? address.port : undefined;
 	const configuredPort = preview ? server.config.preview.port : server.config.server.port;
 	const port = options.port ?? listeningPort ?? configuredPort ?? 5173;
-	const host = options.host ?? "localhost";
+	const boundHost =
+		typeof address === "object" && address !== null ? address.address : "localhost";
+	const host =
+		options.host ??
+		(boundHost === "0.0.0.0" ? "127.0.0.1" : boundHost === "::" ? "::1" : boundHost);
 
 	let tunnel: TunnelHandle;
 	/** The `cloudflared` section's mode once the config resolved (banner wording). */
@@ -444,6 +468,10 @@ async function startTunnel(
 	const start = context.trackStart();
 	try {
 		const { config } = await context.resolve(root);
+		if (start.signal.aborted) {
+			start.finish();
+			return;
+		}
 		cloudflaredMode = config.cloudflared?.mode;
 		// An aborted start is unwound by the provider's own teardown.
 		context.teardownBound(getTunnelProvider(config.provider).closeTimeoutMs?.() ?? 0);
@@ -526,6 +554,7 @@ async function startTunnel(
 		// The handle arrived a moment too late: the provider had already
 		// closed what it brought up (the SDK resolves its last attach before
 		// it closes the bridge). Nothing is announced, nothing is installed.
+		void tunnel.closed.catch(() => undefined);
 		await tunnel.close().catch(() => undefined);
 		start.finish();
 		return;
@@ -561,15 +590,15 @@ async function startTunnel(
 	);
 	context.setHandle(tunnel);
 	const quickTunnel = tunnel.provider === "cloudflared" && cloudflaredMode !== "token";
-	if (
-		options.hostRewrite === false &&
-		!quickTunnel &&
-		context.registeredHostname() !== tunnel.hostname
-	) {
+	const publicHostname =
+		options.hostRewrite === false && !quickTunnel
+			? new URL(tunnel.primaryUrl).hostname
+			: undefined;
+	if (publicHostname !== undefined && context.registeredHostname() !== publicHostname) {
 		// Nothing rewrote the Host header and Vite's frozen allowedHosts
 		// cannot learn this hostname any more — say why requests will 403.
 		serverLog(
-			`tunnel: host rewriting is off and "${tunnel.hostname}" only exists since this run — Vite snapshots allowedHosts at startup, so requests get 403 until the next restart`,
+			`tunnel: host rewriting is off and "${publicHostname}" only exists since this run — Vite snapshots allowedHosts at startup, so requests get 403 until the next restart`,
 			"yellow",
 		);
 	}
@@ -600,12 +629,17 @@ async function startTunnel(
 		void import("./cli/opener.ts").then(({ openUrl }) => openUrl(tunnel.primaryUrl));
 	}
 
-	tunnel.closed.catch(error => {
-		serverLog(
-			`tunnel: stopped — ${error instanceof Error ? error.message : String(error)}`,
-			"red",
-		);
-	});
+	void tunnel.closed
+		.catch(error => {
+			serverLog(
+				`tunnel: stopped — ${error instanceof Error ? error.message : String(error)}`,
+				"red",
+			);
+		})
+		.finally(() => {
+			releaseKeepAlive();
+			context.releaseHandle(tunnel);
+		});
 }
 
 /** Renders plugin lifecycle lines (plain console, devtools-plugin style). */
@@ -668,6 +702,20 @@ function viteRoot(userConfig: UserConfig): string {
 		return fs.realpathSync.native(root);
 	} catch {
 		return root;
+	}
+}
+
+function isViteCli(): boolean {
+	const entry = process.argv[1];
+	if (entry === undefined) {
+		return false;
+	}
+	try {
+		return fs.realpathSync
+			.native(entry)
+			.endsWith(`${path.sep}${path.join("vite", "bin", "vite.js")}`);
+	} catch {
+		return false;
 	}
 }
 

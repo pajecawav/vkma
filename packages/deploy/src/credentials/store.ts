@@ -30,13 +30,13 @@ const UPSTREAM_VAULT_RELATIVE = ["configstore", "@vkontakte", "vk-miniapps-deplo
 
 function configRoot(env: Record<string, string | undefined>): string {
 	const xdg = env["XDG_CONFIG_HOME"];
-	if (xdg !== undefined && xdg.trim() !== "") {
+	if (xdg !== undefined && path.isAbsolute(xdg)) {
 		return xdg;
 	}
 	// XDG spec: fall back to $HOME/.config. Respect the passed env (keeps the
 	// function testable); os.homedir() is only a last resort.
 	const home = env["HOME"];
-	return path.join(home !== undefined && home.trim() !== "" ? home : os.homedir(), ".config");
+	return path.join(home !== undefined && path.isAbsolute(home) ? home : os.homedir(), ".config");
 }
 
 export function credentialsPath(env: Record<string, string | undefined>): string {
@@ -94,7 +94,7 @@ export async function saveCredentials(
 	env: Record<string, string | undefined> = process.env,
 ): Promise<string> {
 	const filePath = credentialsPath(env);
-	await fs.mkdir(path.dirname(filePath), { recursive: true });
+	await fs.mkdir(path.dirname(filePath), { recursive: true, mode: 0o700 });
 	const payload: StoredCredentials = {
 		accessToken: credentials.accessToken,
 		expiresAt:
@@ -107,15 +107,18 @@ export async function saveCredentials(
 	// partial) credentials file behind. Write a 0600 temp sibling and
 	// rename over the target.
 	const tempPath = `${filePath}.tmp-${randomBytes(6).toString("hex")}`;
-	await fs.writeFile(tempPath, `${JSON.stringify(payload, null, "\t")}\n`, { mode: 0o600 });
+	const handle = await fs.open(tempPath, "wx", 0o600);
 	try {
+		try {
+			await handle.writeFile(`${JSON.stringify(payload, null, "\t")}\n`);
+		} finally {
+			await handle.close();
+		}
 		await fs.rename(tempPath, filePath);
 	} catch (error) {
 		await fs.rm(tempPath, { force: true }).catch(() => undefined);
 		throw error;
 	}
-	// mkdir/writeFile mode is best-effort on some platforms; enforce explicitly.
-	await fs.chmod(filePath, 0o600).catch(() => undefined);
 	return filePath;
 }
 
@@ -126,7 +129,10 @@ export async function clearCredentials(
 	try {
 		await fs.unlink(credentialsPath(env));
 		return true;
-	} catch {
-		return false;
+	} catch (error) {
+		if ((error as NodeJS.ErrnoException).code === "ENOENT") {
+			return false;
+		}
+		throw error;
 	}
 }

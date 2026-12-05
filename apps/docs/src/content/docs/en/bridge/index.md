@@ -1,12 +1,12 @@
 ---
-title: "@vkma.dev/bridge"
-description: "Send VK Bridge requests, subscribe to host events, set timeouts and cancel requests."
+title: "VK Bridge for VK Mini Apps"
+description: "Connect an independent VK Bridge: initialize with VKWebAppInit, fetch user info, subscribe to events, and debug requests."
 sidebar:
     order: 0
     label: "Overview"
 ---
 
-`@vkma.dev/bridge` lets you call VK Bridge methods and receive host events. It does not depend on `@vkontakte/vk-bridge` and supports the familiar `send`, `subscribe` and `supportsAsync` methods.
+`@vkma.dev/bridge` is an independent alternative to [the official `@vkontakte/vk-bridge`](https://github.com/VKCOM/vk-bridge). Use it to call VK Bridge methods and receive host events with the familiar `send`, `subscribe` and `supportsAsync` methods.
 
 Install it in your mini app project:
 
@@ -78,6 +78,7 @@ The bridge works in iframes, Android WebView, iOS WebView and React Native. No t
 - [Creating separate instances](/en/bridge/instances/)
 - [Event log](/en/bridge/tap/)
 - [Checking method support and environment](/en/bridge/transports/)
+- [Open your first mini app inside VK](/en/create-vk-mini-app/)
 
 ## Links
 

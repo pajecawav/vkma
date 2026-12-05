@@ -31,6 +31,46 @@ async function readConfig(): Promise<string> {
 }
 
 describe("init", () => {
+	it("creates a standalone JSON config with schema metadata and legacy settings", async () => {
+		await fs.writeFile(
+			path.join(root, "vk-hosting-config.json"),
+			JSON.stringify({
+				app_id: 42,
+				static_path: "./dist",
+				endpoints: { web: "index.html" },
+				access_token: "sample-legacy-token",
+				update_prod: 0,
+			}),
+		);
+		const options = { stdout, stderr, stdin, env: env(), cwd: root };
+		expect(await main(["init", "--format", "json"], options)).toBe(0);
+		const output = await fs.readFile(path.join(root, "vkma-deploy.config.json"), "utf8");
+		expect(JSON.parse(output)).toMatchObject({
+			$schema: "https://unpkg.com/@vkma.dev/deploy/schema/vkma-deploy.config.schema.json",
+			appId: 42,
+			staticPath: "./dist",
+			endpoints: { web: "index.html" },
+			updateProd: false,
+		});
+		expect(output).not.toContain("sample-legacy-token");
+		expect(err.join("")).not.toContain("is not in this project's dependencies");
+		await expect(readConfig()).rejects.toMatchObject({ code: "ENOENT" });
+		await fs.mkdir(path.join(root, "dist"));
+		await fs.writeFile(path.join(root, "dist", "index.html"), "ok");
+		expect(await main(["--dry-run"], options)).toBe(0);
+	});
+
+	it("shows a JSON example when non-interactive JSON init is missing an app ID", async () => {
+		expect(
+			await main(["init", "--format=json"], { stdout, stderr, stdin, env: env(), cwd: root }),
+		).toBe(1);
+		const message = err.join("");
+		expect(message).toContain("--app-id 123 --format json");
+		expect(message).toContain("vkma-deploy.config.json");
+		expect(message).toContain('"$schema"');
+		expect(message).not.toContain("defineDeployConfig");
+	});
+
 	it("creates the config from flags without a TTY", async () => {
 		const code = await main(["init", "--app-id", "42"], {
 			stdout,
@@ -100,15 +140,17 @@ describe("init", () => {
 		expect(err.join("")).not.toContain("create-app");
 	});
 
-	it("points a create-app placeholder (appId: 0) at the existing file", async () => {
+	it("points at the existing config without importing it", async () => {
+		const marker = path.join(root, "imported");
 		await fs.writeFile(
-			path.join(root, "vkma-deploy.config.ts"),
-			"export default { appId: 0, staticPath: './dist' };",
+			path.join(root, "vkma-deploy.config.mjs"),
+			`import { writeFileSync } from "node:fs"; writeFileSync(${JSON.stringify(marker)}, ""); export default { appId: 0 };`,
 		);
 		const code = await main(["init"], { stdout, stderr, stdin, env: env(), cwd: root });
 		expect(code).toBe(1);
 		expect(err.join("")).toContain("already exists");
-		expect(err.join("")).toContain("create-app");
+		expect(err.join("")).toContain("edit that file");
+		await expect(fs.stat(marker)).rejects.toMatchObject({ code: "ENOENT" });
 	});
 
 	it("imports vk-hosting-config.json values, never the token", async () => {
@@ -122,6 +164,7 @@ describe("init", () => {
 				test_group_name: "qa",
 				api_host: "https://api.example/method/",
 				update_prod: 1,
+				update_dev: 0,
 				noprompt: true,
 			}),
 		);
@@ -133,8 +176,8 @@ describe("init", () => {
 		expect(config).toContain('endpoints: { web: "main.html" },');
 		expect(config).toContain('testGroupName: "qa",');
 		expect(config).toContain('apiHost: "https://api.example/method/",');
-		// update flags are per-deploy policy, not scaffold material
-		expect(config).not.toContain("updateProd");
+		expect(config).toContain("updateProd: true,");
+		expect(config).toContain("updateDev: false,");
 		// the token never lands in a file users commit
 		expect(config).not.toContain("legacy-secret-token");
 		expect(config).not.toContain("accessToken");
@@ -170,7 +213,7 @@ describe("init", () => {
 	});
 
 	it("rejects init-only flags on other commands", async () => {
-		const code = await main(["deploy", "--app-id", "5"], {
+		const code = await main(["deploy", "--static-path", "./dist"], {
 			stdout,
 			stderr,
 			stdin,
@@ -296,6 +339,29 @@ describe("init", () => {
 		expect(text).toContain("Next: npx vkma-deploy login");
 	});
 
+	it("does not overwrite a config created during the review prompt", async () => {
+		const input = new PassThrough();
+		const content = "export default { appId: 99 };";
+		const pending = main(["init", "--app-id", "42"], {
+			stdout: {
+				write: text => {
+					if (text.includes("Write vkma-deploy.config.ts?")) {
+						writeFileSync(path.join(root, "vkma-deploy.config.ts"), content);
+						queueMicrotask(() => input.write("\n"));
+					}
+				},
+			},
+			stderr,
+			stdin: { isTTY: true },
+			input,
+			env: env(),
+			cwd: root,
+		});
+		expect(await pending).toBe(1);
+		expect(await readConfig()).toBe(content);
+		expect(err.join("")).toContain("already exists");
+	});
+
 	it("chains into login on accept and stores the token", async () => {
 		// The generated config imports "@vkma.dev/deploy"; a real project
 		// resolves it from node_modules, so the test project gets a stub.
@@ -351,3 +417,4 @@ describe("init", () => {
 		expect(out.join("")).toContain("--app-id");
 	});
 });
+import { writeFileSync } from "node:fs";

@@ -9,8 +9,10 @@
  * - request/response events with the access token always masked
  */
 
-import { CLI_VERSION } from "../constants.ts";
+import { CLI_VERSION, MAX_TIMER_DELAY_MS } from "../constants.ts";
 import { DeployError } from "../errors.ts";
+import { diagnosticOrigin } from "../redact.ts";
+import { httpsBase } from "./destination.ts";
 import { runWithRetry } from "./retry.ts";
 
 /** Internal marker: VK error 6 is retriable within the call budget. */
@@ -21,6 +23,7 @@ const VK_RATE_LIMIT_RETRY = "E_VK_RATE_LIMIT_RETRY";
  * upstream issue #3) and gets more chances within the budget. */
 const VK_UPLOAD_RESPONSE_RETRY = "E_VK_UPLOAD_RESPONSE_RETRY";
 const UPLOAD_TASK_METHOD = "apps.createGoHostingTask";
+const MUTATIONS = new Set([UPLOAD_TASK_METHOD, "apps.confirmDeploy"]);
 
 export type FetchLike = (url: string, init?: RequestInit) => Promise<Response>;
 
@@ -32,7 +35,7 @@ export interface RequestEvent {
 	readonly url?: string;
 	readonly method?: string;
 	readonly status?: number;
-	/** Response body preview (truncated), present on "response" events. */
+	/** @deprecated Response payloads are no longer emitted in diagnostics. */
 	readonly body?: string;
 	readonly attempt?: number;
 	readonly maxAttempts?: number;
@@ -76,10 +79,6 @@ export function isRetriableTransport(error: unknown): boolean {
 	return false;
 }
 
-function maskToken(url: string): string {
-	return url.replace(/([?&]access_token=)[^&\s]*/g, "$1***");
-}
-
 export function joinUrl(host: string, suffix: string): string {
 	return host.endsWith("/") ? `${host}${suffix}` : `${host}/${suffix}`;
 }
@@ -119,40 +118,16 @@ export function deadlineSignal(signal: AbortSignal | undefined, deadlineAt: numb
 	return signal === undefined ? timeoutSignal : AbortSignal.any([signal, timeoutSignal]);
 }
 
-/**
- * Masks secret values inside response body previews: JSON string values of
- * token fields and `access_token`-style query parameters. The JSON key
- * `"code"` is deliberately untouched. VK error payloads use it for error
- * codes, which must stay readable in verbose diagnostics.
- */
-const SECRET_JSON_RE = /("(?:access_token|refresh_token)"\s*:\s*)"[^"]*"/g;
-const SECRET_QUERY_RE = /([?&](?:access_token|refresh_token|code)=)[^&\s"']*/g;
-
-function maskSecrets(text: string): string {
-	return text.replace(SECRET_JSON_RE, '$1"***"').replace(SECRET_QUERY_RE, "$1***");
-}
-
-/** Max response body length embedded into verbose "response" events. */
-export const BODY_PREVIEW_LIMIT = 1024;
-
-const TEXT_ENCODER = new TextEncoder();
-
-/**
- * Truncated response body preview for verbose diagnostics. Secrets are
- * masked over the full text before truncation, so a token straddling the
- * cut can never leak into the event stream (AGENTS.md invariant #3).
- */
-export function bodyPreview(text: string): string {
-	const masked = maskSecrets(text);
-	if (masked.length > BODY_PREVIEW_LIMIT) {
-		// Never cut an astral character in half (lone surrogates break
-		// JSON.stringify and terminal decoding), and report real UTF-8
-		// bytes. VK error messages are frequently Cyrillic (2-3 bytes
-		// per character, not 1 per code unit).
-		const cut = masked.slice(0, BODY_PREVIEW_LIMIT).replace(/[\uD800-\uDBFF]$/, "");
-		return `${cut}… (${TEXT_ENCODER.encode(masked).length} bytes)`;
+export function assertTimeoutMs(timeoutMs: number): void {
+	if (!Number.isInteger(timeoutMs) || timeoutMs < 1 || timeoutMs > MAX_TIMER_DELAY_MS) {
+		throw new DeployError(
+			"config",
+			`Timeout must be an integer from 1 to ${MAX_TIMER_DELAY_MS} milliseconds`,
+			{
+				code: "E_BAD_TIMEOUT",
+			},
+		);
 	}
-	return masked;
 }
 
 /**
@@ -165,9 +140,10 @@ export async function httpOnce(
 ): Promise<{ status: number; text: string }> {
 	const fetchImpl = options.fetchImpl ?? fetch;
 	const method = "GET";
+	const origin = diagnosticOrigin(url);
 	// User callbacks run outside the transport try: a buggy onEvent must
 	// surface as itself, not be retried and misattributed as a network error.
-	options.onEvent?.({ kind: "request", method, url: maskToken(url) });
+	options.onEvent?.({ kind: "request", method, url: origin });
 	let response: Response;
 	let text: string;
 	try {
@@ -189,22 +165,21 @@ export async function httpOnce(
 			throw error;
 		}
 		// Transport failure (fetch rejects on DNS, socket, TLS...).
-		throw new DeployError("network", (error as Error).message, {
+		throw new DeployError("network", "Could not complete the HTTP request", {
 			code: "E_TRANSPORT",
-			details: { url: maskToken(url) },
+			details: { origin },
 		});
 	}
 	options.onEvent?.({
 		kind: "response",
 		status: response.status,
-		body: bodyPreview(text),
 	});
 	if (response.ok) {
 		return { status: response.status, text };
 	}
-	throw new DeployError("network", `HTTP ${response.status} ${response.statusText}`.trim(), {
+	throw new DeployError("network", `HTTP ${response.status}`, {
 		code: `HTTP_${response.status}`,
-		details: { url: maskToken(url) },
+		details: { origin },
 	});
 }
 
@@ -250,35 +225,22 @@ export function parseJsonBody(text: string, url: string): unknown {
 			"Server returned an HTML page instead of JSON (upstream hit this too)",
 			{
 				code: "E_HTML_RESPONSE",
-				details: { url: maskToken(url) },
+				details: { origin: diagnosticOrigin(url) },
 			},
 		);
 	}
 	try {
 		return JSON.parse(trimmed);
-	} catch (cause) {
+	} catch {
 		throw new DeployError("network", `Response is not valid JSON`, {
 			code: "E_BAD_JSON",
-			details: { url: maskToken(url) },
-			cause,
+			details: { origin: diagnosticOrigin(url) },
 		});
 	}
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
 	return value !== null && typeof value === "object" && !Array.isArray(value);
-}
-
-function vkErrorMessage(error: Record<string, unknown>): string {
-	const code = error["error_code"];
-	const message = error["error_msg"];
-	const codeText =
-		typeof code === "number" || typeof code === "string" ? String(code) : JSON.stringify(code);
-	if (message === undefined) {
-		return `${codeText}: unknown error`;
-	}
-	const messageText = typeof message === "string" ? message : JSON.stringify(message);
-	return `${codeText}: ${messageText}`;
 }
 
 /**
@@ -297,7 +259,8 @@ export async function callApi(
 		access_token: options.accessToken,
 		cli_version: CLI_VERSION,
 	});
-	const url = `${joinUrl(options.apiHost, method)}?${query}`;
+	const url = `${joinUrl(httpsBase(options.apiHost, "API host").href, method)}?${query}`;
+	const mutation = MUTATIONS.has(method);
 
 	return runWithRetry(
 		async () => {
@@ -306,14 +269,15 @@ export async function callApi(
 
 			if (isRecord(json) && isRecord(json["error"])) {
 				const error = json["error"];
-				const code = Number(error["error_code"] ?? 0);
+				const value = error["error_code"];
+				const code =
+					typeof value === "number" || typeof value === "string" ? Number(value) : 0;
 
 				if (code === 6) {
 					// Retriable marker, finalized as a VK api error once the
 					// budget runs out.
 					throw new DeployError("network", "VK error 6 (rate limit)", {
 						code: VK_RATE_LIMIT_RETRY,
-						details: { error },
 					});
 				}
 				if (code === 22 && method === UPLOAD_TASK_METHOD) {
@@ -321,20 +285,22 @@ export async function callApi(
 					// a plain (non-retriable) api error.
 					throw new DeployError("network", "VK error 22 (invalid upload_response)", {
 						code: VK_UPLOAD_RESPONSE_RETRY,
-						details: { error },
 					});
 				}
 				if (code === 5) {
 					throw new DeployError(
 						"api",
-						`VK authorization failed (${vkErrorMessage(error)}). The token is missing, expired, or invalid — run "vkma-deploy login" or set VKMA_ACCESS_TOKEN.`,
-						{ code: 5, details: error },
+						`VK authorization failed (error 5). The token is missing, expired, or invalid — run "vkma-deploy login" or set VKMA_ACCESS_TOKEN.`,
+						{ code: 5 },
 					);
 				}
-				throw new DeployError("api", `VK API error ${vkErrorMessage(error)}`, {
-					code,
-					details: error,
-				});
+				throw new DeployError(
+					"api",
+					`VK API error ${Number.isFinite(code) ? code : "unknown"} in ${method}`,
+					{
+						code,
+					},
+				);
 			}
 
 			if (isRecord(json) && "response" in json) {
@@ -351,28 +317,37 @@ export async function callApi(
 			sleep: options.sleep,
 			signal: options.signal,
 			shouldRetry: error =>
-				isRetriableTransport(error) ||
+				(!mutation && isRetriableTransport(error)) ||
 				(error instanceof DeployError &&
 					(error.code === VK_RATE_LIMIT_RETRY ||
 						error.code === VK_UPLOAD_RESPONSE_RETRY)),
 			onRetry: info => options.onEvent?.({ kind: "retry", ...info }),
 			finalizeError: (error, maxAttempts) => {
 				if (error instanceof DeployError && typeof error.code === "string") {
-					const vkError =
-						(error.details as { error?: Record<string, unknown> } | undefined)?.error ??
-						{};
 					if (error.code === VK_RATE_LIMIT_RETRY) {
-						return new DeployError("api", `VK API error ${vkErrorMessage(vkError)}`, {
+						return new DeployError("api", "VK API error 6 (rate limit)", {
 							code: 6,
-							details: vkError,
 						});
 					}
 					if (error.code === VK_UPLOAD_RESPONSE_RETRY) {
-						return new DeployError("api", `VK API error ${vkErrorMessage(vkError)}`, {
+						return new DeployError("api", "VK API error 22 (invalid upload_response)", {
 							code: 22,
-							details: vkError,
 						});
 					}
+				}
+				if (
+					mutation &&
+					error instanceof DeployError &&
+					(isRetriableTransport(error) ||
+						error.code === "E_BAD_JSON" ||
+						error.code === "E_HTML_RESPONSE" ||
+						error.code === "E_BAD_PAYLOAD")
+				) {
+					return new DeployError(
+						"network",
+						`The outcome of ${method} is unknown. Check the deployment in VK before retrying.`,
+						{ code: "E_MUTATION_OUTCOME_UNKNOWN" },
+					);
 				}
 				return finalizeTransportError(error, maxAttempts);
 			},

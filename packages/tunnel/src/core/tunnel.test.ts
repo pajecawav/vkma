@@ -126,6 +126,20 @@ describe("createTunnel resource ownership", () => {
 		expect(await listeners()).toBe(before);
 	});
 
+	it("rejects a corrupt profile before connecting or taking ownership", async () => {
+		const profile = "corrupt";
+		const file = profileFilePath(dataDir, profile);
+		const contents = '{"provider":';
+		await fs.writeFile(file, contents);
+		await expect(createTunnel({ port: 5173, profile, dataDir, env: {} })).rejects.toMatchObject(
+			{
+				code: "E_PROFILE_READ",
+			},
+		);
+		expect(fakeSdk.stats.attaches).toBe(0);
+		expect(await fs.readFile(file, "utf8")).toBe(contents);
+	});
+
 	it("closes the bridge when the first-run proxy cannot start", async () => {
 		// No stored identity: the hostname shows up during connect and the
 		// proxy starts right after the attach.
@@ -167,6 +181,38 @@ describe("createTunnel resource ownership", () => {
 
 		expect(await listeners()).toBe(before);
 		expect(fakeSdk.stats.closes).toBe(1);
+	});
+
+	it("probes the origin directly while a stored tunnel forwards through the proxy", async () => {
+		await storeIdentity("watch-origin");
+		const fetchMock = vi.fn(async () => new Response(null, { status: 200 }));
+		vi.stubGlobal("fetch", fetchMock);
+		vi.useFakeTimers();
+		try {
+			const handle = await createTunnel({
+				host: "127.0.0.1",
+				port: 4187,
+				profile: "watch-origin",
+				dataDir,
+				env: {},
+			});
+			try {
+				expect(fakeSdk.requests.routes["@"]).toMatch(/^127\.0\.0\.1:\d+$/);
+				expect(fakeSdk.requests.routes["@"]).not.toBe("127.0.0.1:4187");
+				await vi.advanceTimersByTimeAsync(20_001);
+				expect(fetchMock).toHaveBeenNthCalledWith(
+					1,
+					"http://127.0.0.1:4187",
+					expect.anything(),
+				);
+				expect(fetchMock).toHaveBeenNthCalledWith(2, handle.primaryUrl, expect.anything());
+			} finally {
+				await handle.close();
+			}
+		} finally {
+			vi.useRealTimers();
+			vi.unstubAllGlobals();
+		}
 	});
 });
 
@@ -251,7 +297,7 @@ describe("the opentunnel section", () => {
 			expect(Object.keys(fakeSdk.requests.routes)).toEqual(["@"]);
 			expect(handle.primaryUrl).toBe(`https://${fakeSdk.hostname}`);
 			// opentunnel caps nothing: a caller waits only as long as it chooses.
-			expect(handle.closeTimeoutMs).toBeUndefined();
+			expect(handle.closeTimeoutMs).toBeGreaterThanOrEqual(5000);
 		} finally {
 			await handle.close();
 		}
@@ -486,6 +532,33 @@ describe("createTunnel with the cloudflared provider", () => {
 		} finally {
 			await handle.close();
 		}
+	});
+
+	it("does not replace the target or hostname of an existing profile on failed attach", async () => {
+		const profile = "existing-cloudflared";
+		await mergeRecordFile(cfDir, profile, {
+			provider: "cloudflared",
+			hostname: "old.example.com",
+			lastTarget: "localhost:5173",
+			pid: 123,
+		});
+		const file = profileFilePath(cfDir, profile);
+		const before = await fs.readFile(file, "utf8");
+		await expect(
+			createTunnel({
+				provider: "cloudflared",
+				port: 8080,
+				profile,
+				dataDir: cfDir,
+				env: sandboxEnv,
+				cloudflared: {
+					mode: "token",
+					hostname: "new.example.com",
+					binary: path.join(cfDir, "missing"),
+				},
+			}),
+		).rejects.toMatchObject({ code: "E_CLOUDFLARED_MISSING" });
+		expect(await fs.readFile(file, "utf8")).toBe(before);
 	});
 
 	it("what the provider stored before a failure stays", async () => {

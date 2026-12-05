@@ -1,6 +1,7 @@
 import { defineRpcFunction } from "devframe";
 import { connectDevframe } from "devframe/client";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { EXEC_RPC_TIMEOUT_MS } from "../../../src/shared/protocol.ts";
 import type {
 	ClientStatus,
 	DevtoolsSnapshot,
@@ -68,7 +69,7 @@ export function useVkma(embeddedClientId?: string): VkmaConnection {
 		void connectDevframe({
 			// Above the store's 60s exec timeout so a slow execute
 			// resolves with { status: "timeout" } instead of rejecting.
-			callTimeout: 70_000,
+			callTimeout: EXEC_RPC_TIMEOUT_MS,
 		}).then(client => {
 			if (disposed) {
 				client.close?.();
@@ -79,106 +80,85 @@ export function useVkma(embeddedClientId?: string): VkmaConnection {
 			const scoped = scopeVkma(client);
 			scopedRef.current = scoped;
 
+			let ready = false;
+			let subscribing = false;
+			let floor: SnapshotFloor = { runId: "", seq: 0 };
+			const pending: (() => void)[] = [];
+			const onLive = (apply: () => void) => {
+				if (disposed) {
+					return;
+				}
+				if (ready) {
+					apply();
+				} else if (pending.length < 500) {
+					pending.push(apply);
+				}
+			};
 			scoped.rpc.register(
 				defineRpcFunction({
 					name: "on-clients",
 					type: "event",
-					handler: (next: ClientStatus[]) => {
-						setClients(
-							embeddedClientId
-								? next.filter(client => client.clientId === embeddedClientId)
-								: next,
-						);
-					},
+					handler: (next: ClientStatus[]) => onLive(() => setClients(next)),
+				}) as never,
+			);
+			scoped.rpc.register(
+				defineRpcFunction({
+					name: "on-events",
+					type: "event",
+					handler: (batch: WireEvent[]) =>
+						onLive(() => setEvents(prev => absorbEvents(prev, batch, floor))),
 				}) as never,
 			);
 			scoped.rpc.register(
 				defineRpcFunction({
 					name: "on-session-reset",
 					type: "event",
-					// A client's page reloaded; its previous history is dead.
-					handler: (payload: { clientId: string }) => {
-						setEvents(prev =>
-							prev.filter(event => event.clientId !== payload.clientId),
-						);
-					},
+					handler: ({ clientId }: { clientId: string }) =>
+						onLive(() =>
+							setEvents(prev => prev.filter(event => event.clientId !== clientId)),
+						),
 				}) as never,
 			);
 
-			// The timeline streams ('connected' only happens once trust is
-			// in, so subscription failures on the unauthorized path are
-			// irrelevant; startReader is idempotent and re-invoked by the
-			// status listener when the panel completes the OTP flow).
-			let readerStarted = false;
-			let floor: SnapshotFloor = { runId: "", seq: 0 };
 			const call = scoped.rpc.call as (name: string, ...args: unknown[]) => Promise<unknown>;
-			const startReader = async () => {
-				if (readerStarted || disposed) {
+			const subscribe = async () => {
+				if (subscribing || disposed) {
 					return;
 				}
-				readerStarted = true;
-				// State first: the timeline channel id is run-scoped (the
-				// devframe instance survives dev-server restarts, its replay
-				// window must never mix store epochs), so the reader needs
-				// `runId` before subscribing. The snapshot is the ring, the
-				// single source of truth, and it lands in the state as is;
-				// chunks written between the snapshot and the subscribe arrive
-				// through the replay window, and the (runId, seq) dedupe absorbs
-				// the overlap. That window remembers what the ring purged since
-				// (a reload's session reset), so its replay is floored at the
-				// snapshot's high-water mark: what the ring dropped stays dead.
-				// The snapshot replaces the state outright for the same reason:
-				// what a previous connection of this panel still holds and the
-				// ring no longer does, is gone too.
-				const state = (await call("state")) as DevtoolsSnapshot;
-				if (disposed) {
-					return;
-				}
-				// a pre-epoch node answers without the mark: no floor then
-				floor = { runId: state.runId, seq: state.lastSeq ?? 0 };
-				setClients(
-					embeddedClientId
-						? state.clients.filter(client => client.clientId === embeddedClientId)
-						: state.clients,
-				);
-				setEvents(state.events);
-				const streamId = embeddedClientId
-					? (
-							(await call("subscribe", {
-								clientId: embeddedClientId,
-							})) as { streamId: string }
-						).streamId
-					: "live";
-				const reader = scoped.rpc.streaming.subscribe<WireEvent>(
-					// Fully qualified on purpose: qualifyName() passes names that
-					// already contain `:` through unscoped, and the bare
-					// `timeline:<runId>` would never reach `vkma:timeline:<runId>`.
-					`vkma:timeline:${state.runId}`,
-					streamId,
-				);
-				void (async () => {
-					for await (const event of reader) {
-						if (disposed) {
-							return;
-						}
-						setEvents(prev => absorbEvents(prev, [event], floor));
+				subscribing = true;
+				try {
+					const state = (await call("subscribe", {
+						clientId: embeddedClientId ?? null,
+					})) as DevtoolsSnapshot;
+					if (disposed) {
+						return;
 					}
-				})().catch(() => {
-					// transport dropped; the devframe client does not reconnect
-					// on its own, the panel shows the gate and reconnect() makes
-					// a fresh client (and reader)
-				});
+					floor = { runId: state.runId, seq: state.lastSeq };
+					setClients(state.clients);
+					setEvents(state.events);
+					ready = true;
+					for (const apply of pending.splice(0)) {
+						apply();
+					}
+					setStatus("connected");
+				} catch (error) {
+					if (!disposed) {
+						setLastError(error instanceof Error ? error.message : String(error));
+						setStatus("error");
+					}
+				}
 			};
 
 			if (client.status === "connected") {
-				void startReader();
+				void subscribe();
 			}
 			client.events.on("connection:status", (next: string) => {
 				if (next === "connected") {
 					setLastError(undefined);
-					void startReader();
+					void subscribe();
+				} else {
+					setStatus(next as ConnectionStatus);
 				}
-				setStatus(next as ConnectionStatus);
 			});
 
 			client.events.on("connection:error", (error: Error) => {

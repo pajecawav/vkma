@@ -5,7 +5,13 @@ import {
 } from "@vkma.dev/ui/fab-position";
 import { defineRpcFunction } from "devframe";
 import { connectDevframe } from "devframe/client";
-import { VKMA_RPC, isLaunchParamKey, type ClientInfo } from "../shared/protocol.ts";
+import {
+	EXEC_TIMEOUT_MS,
+	VKMA_RPC,
+	isLaunchParamKey,
+	type ClientInfo,
+} from "../shared/protocol.ts";
+import { Backlog } from "./backlog.ts";
 
 /**
  * The inject collector: runs inside the mini app's page (loaded from
@@ -32,7 +38,11 @@ interface BridgeHandle {
 		/** The last events emitted before the call, oldest first. */
 		drain: () => TapEvent[];
 	};
-	send: (name: string, params?: Record<string, unknown>) => Promise<unknown>;
+	send: (
+		name: string,
+		params?: Record<string, unknown>,
+		options?: { timeout: number; signal?: AbortSignal },
+	) => Promise<unknown>;
 }
 
 /**
@@ -81,6 +91,7 @@ const pluginConfig =
 	).__VKMA_DEVTOOLS_CONFIG__ ?? {};
 
 const CLIENT_ID_KEY = "vkma:clientId";
+const RESUME_KEY = "vkma:devtools:resume-key";
 const CLIENT_ID_CHANNEL = "vkma:client-ids";
 const HEARTBEAT_MS = 5_000;
 const FLUSH_MS = 250;
@@ -128,6 +139,22 @@ function collectLaunchParams(): Record<string, string> {
 }
 
 let clientId = getOrCreateClientId();
+let resumeKey = getResumeKey();
+
+function getResumeKey(reset = false): string {
+	const bytes = crypto.getRandomValues(new Uint8Array(32));
+	const generated = [...bytes].map(byte => byte.toString(16).padStart(2, "0")).join("");
+	try {
+		const saved = reset ? null : sessionStorage.getItem(RESUME_KEY);
+		if (saved !== null && /^[0-9a-f]{64}$/.test(saved)) {
+			return saved;
+		}
+		sessionStorage.setItem(RESUME_KEY, generated);
+	} catch {
+		// In-memory only when storage is disabled.
+	}
+	return generated;
+}
 /** Fresh on every page load; the node side wipes this client's history
  * when it sees a new session for a known client. */
 const sessionId = mintId("s");
@@ -163,6 +190,7 @@ function watchClientIds(): (() => void) | undefined {
 
 	const regenerate = () => {
 		clientId = mintId("c");
+		resumeKey = getResumeKey(true);
 		storeClientId(clientId);
 		// the glyph color is derived from the id, so re-tint it too
 		retintFab?.();
@@ -239,7 +267,7 @@ let bridgeGlobal: BridgeHandle | undefined;
  * side sorts the registry (and shows "connected N ago") by it. */
 const connectedAt = Date.now();
 
-function clientInfo(): ClientInfo {
+function clientInfo(): ClientInfo & { resumeKey: string } {
 	const now = Date.now();
 	return {
 		clientId,
@@ -252,6 +280,7 @@ function clientInfo(): ClientInfo {
 		bridge: bridgeGlobal !== undefined,
 		appId: launchParams["vk_app_id"] ?? launchParams["api_id"],
 		launchParams,
+		resumeKey,
 	};
 }
 
@@ -281,17 +310,19 @@ const clientExecute = defineRpcFunction({
 });
 
 let current: ScopedClient | undefined;
-let queue: TapEvent[] = [];
+let currentExecs: AbortController | undefined;
+const queue = new Backlog<TapEvent>();
 let reconnectDelay = 500;
 let reconnectTimer: ReturnType<typeof setTimeout> | undefined;
 
 function flush(): void {
-	if (current === undefined || queue.length === 0) {
+	if (current === undefined) {
 		return;
 	}
-	const events = queue;
-	queue = [];
-	current.rpc.callEvent(VKMA_RPC.events, { clientId, events });
+	const events = queue.drain();
+	if (events.length > 0) {
+		current.rpc.callEvent(VKMA_RPC.events, { clientId, events });
+	}
 }
 
 function executeOnApp(payload: {
@@ -299,10 +330,15 @@ function executeOnApp(payload: {
 	name: string;
 	params?: Record<string, unknown>;
 }): void {
+	const connection = current;
+	const targetId = clientId;
 	const report = (ok: boolean, result: unknown) => {
-		current?.rpc.callEvent(VKMA_RPC.execResult, {
+		if (connection === undefined || connection !== current || targetId !== clientId) {
+			return;
+		}
+		connection.rpc.callEvent(VKMA_RPC.execResult, {
 			execId: payload.execId,
-			clientId,
+			clientId: targetId,
 			ok,
 			payload: result,
 		});
@@ -311,19 +347,26 @@ function executeOnApp(payload: {
 		report(false, { error: "bridge not detected on this page" });
 		return;
 	}
-	bridgeGlobal.send(payload.name, payload.params).then(
-		result => report(true, result),
-		(error: unknown) =>
-			report(
-				false,
-				error instanceof Error ? { name: error.name, message: error.message } : error,
-			),
-	);
+	bridgeGlobal
+		.send(payload.name, payload.params, {
+			timeout: EXEC_TIMEOUT_MS,
+			signal: currentExecs?.signal,
+		})
+		.then(
+			result => report(true, result),
+			(error: unknown) =>
+				report(
+					false,
+					error instanceof Error ? { name: error.name, message: error.message } : error,
+				),
+		);
 }
 
 async function connect(): Promise<void> {
 	const client = await connectDevframe({ baseURL: base });
 	const scoped = scopeVkma(client);
+	const execs = new AbortController();
+	currentExecs = execs;
 	current = scoped;
 
 	scoped.rpc.register(clientExecute as never);
@@ -333,6 +376,10 @@ async function connect(): Promise<void> {
 
 	client.events.on("connection:status", (status: string) => {
 		if (status === "disconnected" || status === "error") {
+			execs.abort();
+			if (current !== scoped) {
+				return;
+			}
 			current = undefined;
 			scheduleReconnect();
 		}

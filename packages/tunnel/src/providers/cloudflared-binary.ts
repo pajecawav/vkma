@@ -14,7 +14,7 @@ import { spawn } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { DEFAULT_CLOUDFLARED_BINARY } from "../constants.ts";
-import { TunnelError } from "../errors.ts";
+import { abortedTunnelError, checkTunnelAbort, TunnelError } from "../errors.ts";
 
 /** Environment as every provider receives it: the caller's snapshot. */
 export type ProviderEnv = Record<string, string | undefined>;
@@ -142,8 +142,10 @@ export function readCloudflaredVersion(
 	command: string,
 	env: ProviderEnv,
 	timeoutMs = 10_000,
+	signal?: AbortSignal,
 ): Promise<CloudflaredVersion> {
 	return new Promise((resolve, reject) => {
+		checkTunnelAbort(signal);
 		let stdout = "";
 		let stderr = "";
 		let settled = false;
@@ -153,6 +155,7 @@ export function readCloudflaredVersion(
 			}
 			settled = true;
 			clearTimeout(timer);
+			signal?.removeEventListener("abort", onAbort);
 			const output = run.output.trim();
 			const match =
 				/cloudflared version (\d{4})\.(\d{1,2})\.(\d{1,2})(?: \(built ([^)]*)\))?/.exec(
@@ -192,6 +195,14 @@ export function readCloudflaredVersion(
 				error: new Error(`no answer within ${String(timeoutMs)} ms`),
 			});
 		}, timeoutMs);
+		const onAbort = (): void => {
+			settled = true;
+			clearTimeout(timer);
+			signal?.removeEventListener("abort", onAbort);
+			child.kill("SIGKILL");
+			reject(abortedTunnelError(signal));
+		};
+		signal?.addEventListener("abort", onAbort, { once: true });
 		child.stdout?.setEncoding("utf8");
 		child.stderr?.setEncoding("utf8");
 		child.stdout?.on("data", (chunk: string) => {

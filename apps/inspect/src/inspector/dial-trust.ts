@@ -1,16 +1,20 @@
+import { challengeTranscript } from "../shared/channel-binding.ts";
 import { VERIFICATION_TIMEOUT_MS } from "../shared/config.ts";
 import {
 	PROTOCOL_VERSION,
 	type HostMessage,
 	type InspectChallengeProofMessage,
 	type InspectExecuteMessage,
+	type InspectExecResultMessage,
+	type InspectHelloMessage,
 	type InspectorMessage,
 } from "../shared/protocol.ts";
 import { randomNonce, verifyNonce } from "../shared/signing.ts";
 
 /**
  * The credential gate on the dial direction. NOTHING sensitive leaves
- * the inspector until the answering peer signs the fresh challenge:
+ * the inspector until the answering peer signs the fresh challenge
+ * bound to the negotiated DTLS endpoints:
  * hello carries the launch params (sign included), the page locator
  * and the clientId; the event backlog and exec-results are just as
  * sensitive. The peer id proves nothing (the broker hands a stopped
@@ -32,17 +36,22 @@ export interface DialTrustLinks {
 	/** Only challenge and verified credentials go through here. */
 	send(message: InspectorMessage): void;
 	isOpen(): boolean;
-	/** Drop the live connection. The close event triggers redial. */
+	/** Drop the live connection and redial. */
 	drop(): void;
+	hello(): InspectHelloMessage;
 	/** Verification succeeded: say hello and flush the backlog. */
 	onVerified(): void;
 	/** A verified execute, run it through the capture. */
-	onExecute(request: InspectExecuteMessage): void;
+	onExecute(
+		request: InspectExecuteMessage,
+		reply: (result: InspectExecResultMessage) => void,
+	): void;
 }
 
 export class DialTrust {
 	private verified = false;
 	private pendingNonce?: string;
+	private binding?: string;
 	private timer: ReturnType<typeof setTimeout> | undefined;
 	private warnedStale = false;
 	/** Connection generation: proofs are bound to the channel they were
@@ -62,9 +71,10 @@ export class DialTrust {
 	}
 
 	/** The DataChannel opened: credentials stay locked, challenge out. */
-	public channelOpened(): void {
-		this.epoch++;
+	public channelOpened(binding: string): void {
+		const generation = ++this.epoch;
 		this.verified = false;
+		this.binding = binding;
 		clearTimeout(this.timer);
 		if (this.verifyKey === undefined) {
 			// A stale snippet without ?k= cannot verify anyone. Shipping
@@ -85,6 +95,9 @@ export class DialTrust {
 		});
 		this.timer = setTimeout(() => {
 			// No proof. The dial landed on something that cannot sign.
+			if (generation !== this.epoch) {
+				return;
+			}
 			this.channelClosed();
 			this.links.drop();
 		}, VERIFICATION_TIMEOUT_MS);
@@ -96,24 +109,20 @@ export class DialTrust {
 		this.epoch++;
 		this.verified = false;
 		this.pendingNonce = undefined;
+		this.binding = undefined;
 		clearTimeout(this.timer);
 	}
 
 	/** Queue a credential-bearing message (hello, event batch, exec-
 	 * result): ships the moment the connection verifies, never before.
-	 * A queued hello is replaced by newer ones, since heartbeats would pile
-	 * up stale registrations otherwise. */
+	 * A new connection sends a fresh hello ahead of the backlog. */
 	public enqueue(message: InspectorMessage): void {
 		if (this.verified && this.links.isOpen()) {
 			this.links.send(message);
 			return;
 		}
 		if (message.t === "hello") {
-			const previous = this.credentials.findIndex(item => item.t === "hello");
-			if (previous !== -1) {
-				this.credentials[previous] = message;
-				return;
-			}
+			return; // the new connection always starts with a fresh hello
 		}
 		if (this.credentials.length >= MAX_CREDENTIALS) {
 			this.credentials.shift();
@@ -122,6 +131,9 @@ export class DialTrust {
 	}
 
 	public onMessage(message: HostMessage): void {
+		if (message?.v !== PROTOCOL_VERSION) {
+			return;
+		}
 		if (message.t === "challenge-proof") {
 			void this.onProof(message);
 			return;
@@ -130,18 +142,33 @@ export class DialTrust {
 		// verified flag IS the answerer's proof of identity (the hello
 		// that discloses the clientId never reached the peer otherwise).
 		if (message.t === "execute" && this.verified) {
-			this.links.onExecute(message);
+			const generation = this.epoch;
+			this.links.onExecute(message, result => {
+				if (generation === this.epoch && this.verified && this.links.isOpen()) {
+					this.links.send(result);
+				}
+			});
 		}
 	}
 
 	private async onProof(message: InspectChallengeProofMessage): Promise<void> {
 		const nonce = this.pendingNonce;
+		const binding = this.binding;
 		const generation = this.epoch;
-		if (nonce === undefined || message.nonce !== nonce || this.verifyKey === undefined) {
+		if (
+			nonce === undefined ||
+			binding === undefined ||
+			message.nonce !== nonce ||
+			this.verifyKey === undefined
+		) {
 			return; // unsolicited, stale, or a cross-connection replay
 		}
 		this.pendingNonce = undefined;
-		const ok = await verifyNonce(this.verifyKey, nonce, message.sig);
+		const ok = await verifyNonce(
+			this.verifyKey,
+			challengeTranscript(binding, nonce),
+			message.sig,
+		);
 		if (this.epoch !== generation) {
 			// The channel died (or a new one opened) while the crypto ran:
 			// this proof names a nonce the CURRENT channel never challenged.
@@ -153,8 +180,11 @@ export class DialTrust {
 		}
 		clearTimeout(this.timer);
 		this.verified = true;
+		this.links.send(this.links.hello());
 		this.flushCredentials();
-		this.links.onVerified();
+		if (generation === this.epoch) {
+			this.links.onVerified();
+		}
 	}
 
 	private flushCredentials(): void {

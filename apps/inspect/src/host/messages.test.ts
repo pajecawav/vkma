@@ -1,10 +1,13 @@
 import { describe, expect, it } from "vitest";
+import { PROTOCOL_VERSION } from "../shared/protocol.ts";
 import {
 	helloMessageSchema,
 	eventsMessageSchema,
 	execResultMessageSchema,
 	parseInspectorMessage,
 } from "./messages.ts";
+
+const resumeKey = "a".repeat(43);
 
 const clientInfo = {
 	clientId: "c1",
@@ -27,35 +30,56 @@ const tapEvent = {
 
 describe("inspect message boundary", () => {
 	it("parses a hello", () => {
-		expect(parseInspectorMessage({ v: 1, t: "hello", info: clientInfo })).toEqual({
-			v: 1,
+		expect(
+			parseInspectorMessage({ v: PROTOCOL_VERSION, t: "hello", resumeKey, info: clientInfo }),
+		).toEqual({
+			v: PROTOCOL_VERSION,
 			t: "hello",
+			resumeKey,
 			info: clientInfo,
 		});
 	});
 
 	it("parses an events batch and an exec-result", () => {
 		expect(
-			parseInspectorMessage({ v: 1, t: "events", clientId: "c1", events: [tapEvent] }),
+			parseInspectorMessage({
+				v: PROTOCOL_VERSION,
+				t: "events",
+				clientId: "c1",
+				events: [tapEvent],
+			}),
 		).toMatchObject({ t: "events", events: [tapEvent] });
 		expect(
-			parseInspectorMessage({ v: 1, t: "exec-result", execId: 1, clientId: "c1", ok: true }),
+			parseInspectorMessage({
+				v: PROTOCOL_VERSION,
+				t: "exec-result",
+				execId: 1,
+				clientId: "c1",
+				ok: true,
+			}),
 		).toMatchObject({ t: "exec-result", ok: true });
 	});
 
 	it("rejects a wrong protocol version", () => {
-		expect(parseInspectorMessage({ v: 2, t: "hello", info: clientInfo })).toBeUndefined();
+		expect(
+			parseInspectorMessage({ v: 1, t: "hello", resumeKey, info: clientInfo }),
+		).toBeUndefined();
 	});
 
 	it("rejects unknown types and junk", () => {
-		expect(parseInspectorMessage({ v: 1, t: "nope" })).toBeUndefined();
+		expect(parseInspectorMessage({ v: PROTOCOL_VERSION, t: "nope" })).toBeUndefined();
 		expect(parseInspectorMessage("hello")).toBeUndefined();
 		expect(parseInspectorMessage(null)).toBeUndefined();
 	});
 
 	it("rejects a hello with a malformed client info", () => {
 		expect(
-			parseInspectorMessage({ v: 1, t: "hello", info: { ...clientInfo, clientId: 42 } }),
+			parseInspectorMessage({
+				v: PROTOCOL_VERSION,
+				t: "hello",
+				resumeKey,
+				info: { ...clientInfo, clientId: 42 },
+			}),
 		).toBeUndefined();
 	});
 
@@ -64,24 +88,41 @@ describe("inspect message boundary", () => {
 		// `appId: undefined` arrives as null. That hello dropped here, so a
 		// page launched without vk_app_id/api_id could never connect.
 		const parsed = parseInspectorMessage({
-			v: 1,
+			v: PROTOCOL_VERSION,
 			t: "hello",
+			resumeKey,
 			info: { ...clientInfo, appId: null },
 		});
-		expect(parsed).toEqual({ v: 1, t: "hello", info: clientInfo });
+		expect(parsed).toEqual({ v: PROTOCOL_VERSION, t: "hello", resumeKey, info: clientInfo });
 		expect(
-			parseInspectorMessage({ v: 1, t: "hello", info: { ...clientInfo, appId: "42" } }),
-		).toEqual({ v: 1, t: "hello", info: { ...clientInfo, appId: "42" } });
+			parseInspectorMessage({
+				v: PROTOCOL_VERSION,
+				t: "hello",
+				resumeKey,
+				info: { ...clientInfo, appId: "42" },
+			}),
+		).toEqual({
+			v: PROTOCOL_VERSION,
+			t: "hello",
+			resumeKey,
+			info: { ...clientInfo, appId: "42" },
+		});
 	});
 
 	it("an app id still has to be a string of a sane size, null aside", () => {
 		expect(
-			parseInspectorMessage({ v: 1, t: "hello", info: { ...clientInfo, appId: 42 } }),
+			parseInspectorMessage({
+				v: PROTOCOL_VERSION,
+				t: "hello",
+				resumeKey,
+				info: { ...clientInfo, appId: 42 },
+			}),
 		).toBeUndefined();
 		expect(
 			parseInspectorMessage({
-				v: 1,
+				v: PROTOCOL_VERSION,
 				t: "hello",
+				resumeKey,
 				info: { ...clientInfo, appId: "x".repeat(65) },
 			}),
 		).toBeUndefined();
@@ -90,16 +131,35 @@ describe("inspect message boundary", () => {
 	it("rejects events with malformed tap events", () => {
 		const bad = { ...tapEvent, direction: "sideways" };
 		expect(
-			parseInspectorMessage({ v: 1, t: "events", clientId: "c1", events: [bad] }),
+			parseInspectorMessage({
+				v: PROTOCOL_VERSION,
+				t: "events",
+				clientId: "c1",
+				events: [bad],
+			}),
 		).toBeUndefined();
-		expect(helloMessageSchema.safeParse({ v: 1, t: "hello", info: clientInfo }).success).toBe(
-			true,
-		);
 		expect(
-			eventsMessageSchema.safeParse({ v: 1, t: "events", clientId: "", events: [] }).success,
+			helloMessageSchema.safeParse({
+				v: PROTOCOL_VERSION,
+				t: "hello",
+				resumeKey,
+				info: clientInfo,
+			}).success,
 		).toBe(true);
 		expect(
-			execResultMessageSchema.safeParse({ v: 1, t: "exec-result", execId: "x" }).success,
+			eventsMessageSchema.safeParse({
+				v: PROTOCOL_VERSION,
+				t: "events",
+				clientId: "",
+				events: [],
+			}).success,
+		).toBe(true);
+		expect(
+			execResultMessageSchema.safeParse({
+				v: PROTOCOL_VERSION,
+				t: "exec-result",
+				execId: "x",
+			}).success,
 		).toBe(false);
 	});
 });
@@ -108,11 +168,16 @@ describe("inspect message boundary bounds", () => {
 	it("rejects an oversized events batch (cardinality cap)", () => {
 		const batch = Array.from({ length: 201 }, (_, i) => ({ ...tapEvent, id: i + 1 }));
 		expect(
-			parseInspectorMessage({ v: 1, t: "events", clientId: "c1", events: batch }),
+			parseInspectorMessage({
+				v: PROTOCOL_VERSION,
+				t: "events",
+				clientId: "c1",
+				events: batch,
+			}),
 		).toBeUndefined();
 		expect(
 			parseInspectorMessage({
-				v: 1,
+				v: PROTOCOL_VERSION,
 				t: "events",
 				clientId: "c1",
 				events: batch.slice(0, 200),
@@ -123,7 +188,7 @@ describe("inspect message boundary bounds", () => {
 	it("rejects an oversized clientId and an out-of-range ts", () => {
 		expect(
 			parseInspectorMessage({
-				v: 1,
+				v: PROTOCOL_VERSION,
 				t: "events",
 				clientId: "x".repeat(257),
 				events: [tapEvent],
@@ -131,7 +196,7 @@ describe("inspect message boundary bounds", () => {
 		).toBeUndefined();
 		expect(
 			parseInspectorMessage({
-				v: 1,
+				v: PROTOCOL_VERSION,
 				t: "events",
 				clientId: "c1",
 				events: [{ ...tapEvent, ts: 1e16 }],

@@ -1,4 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
+import { challengeTranscript } from "../shared/channel-binding.ts";
+import { PROTOCOL_VERSION } from "../shared/protocol.ts";
 import { signNonce } from "../shared/signing.ts";
 import { DialTrust } from "./dial-trust.ts";
 import { InspectorTransport } from "./transport.ts";
@@ -24,6 +26,14 @@ const { FakePeer, peers } = vi.hoisted(() => {
 		public open = false;
 		public closed = false;
 		public sent: unknown[] = [];
+		public peerConnection = {
+			currentLocalDescription: {
+				sdp: `a=fingerprint:sha-256 ${Array(32).fill("AA").join(":")}\r\n`,
+			},
+			currentRemoteDescription: {
+				sdp: `a=fingerprint:sha-256 ${Array(32).fill("BB").join(":")}\r\n`,
+			},
+		};
 		readonly #listeners = new Map<string, Set<Listener>>();
 
 		public on(event: string, listener: Listener): void {
@@ -44,9 +54,12 @@ const { FakePeer, peers } = vi.hoisted(() => {
 		}
 
 		public close(): void {
+			const wasOpen = this.open;
 			this.open = false;
 			this.closed = true;
-			this.emit("close", undefined);
+			if (wasOpen) {
+				this.emit("close", undefined);
+			}
 		}
 
 		/** The answering peer "completes the handshake". */
@@ -109,7 +122,7 @@ const byType = (sent: unknown[], t: string) =>
 /** The collector's wiring (index.ts) over the transport + gate. */
 function wireInspector(verifyKey: string | undefined) {
 	const transport = new InspectorTransport("vkma-inspect-target", {
-		onOpen: () => link.channelOpened(),
+		onOpen: binding => link.channelOpened(binding),
 		onMessage: message => link.onMessage(message),
 		onDown: () => link.channelClosed(),
 	});
@@ -119,25 +132,26 @@ function wireInspector(verifyKey: string | undefined) {
 		send: message => transport.send(message),
 		isOpen: () => transport.isOpen(),
 		drop: () => transport.drop(),
+		hello: () => ({
+			v: PROTOCOL_VERSION,
+			t: "hello",
+			resumeKey: "a".repeat(43),
+			info: {
+				clientId: "c-phone",
+				sessionId: "s1",
+				connectedAt: 1,
+				lastSeenAt: 1,
+				ua: "ua",
+				url: "https://app.example.com/?sign=SECRET",
+				platform: "android",
+				bridge: false,
+				launchParams: { sign: "SECRET", vk_app_id: "42" },
+			},
+		}),
 		onVerified: () => {
 			verified = true;
 			link.enqueue({
-				v: 1,
-				t: "hello",
-				info: {
-					clientId: "c-phone",
-					sessionId: "s1",
-					connectedAt: 1,
-					lastSeenAt: 1,
-					ua: "ua",
-					url: "https://app.example.com/?sign=SECRET",
-					platform: "android",
-					bridge: false,
-					launchParams: { sign: "SECRET", vk_app_id: "42" },
-				},
-			});
-			link.enqueue({
-				v: 1,
+				v: PROTOCOL_VERSION,
 				t: "events",
 				clientId: "c-phone",
 				events: [{ id: 1, ts: 1, direction: "out", kind: "send", name: "VKWebAppInit" }],
@@ -168,7 +182,7 @@ describe("InspectorTransport dial trust (stubbed signaling)", () => {
 
 		// its execute is not honored either, unverified drop
 		conn.emit("data", {
-			v: 1,
+			v: PROTOCOL_VERSION,
 			t: "execute",
 			execId: 1,
 			clientId: "c-phone",
@@ -187,7 +201,7 @@ describe("InspectorTransport dial trust (stubbed signaling)", () => {
 
 		const challenge = byType(conn.sent, "challenge")[0];
 		conn.emit("data", {
-			v: 1,
+			v: PROTOCOL_VERSION,
 			t: "challenge-proof",
 			nonce: challenge.nonce,
 			sig: "forged-by-the-squatter",
@@ -220,10 +234,16 @@ describe("InspectorTransport dial trust (stubbed signaling)", () => {
 
 		const challenge = byType(conn.sent, "challenge")[0];
 		conn.emit("data", {
-			v: 1,
+			v: PROTOCOL_VERSION,
 			t: "challenge-proof",
 			nonce: challenge.nonce,
-			sig: await signNonce(key.privateKey, challenge.nonce as string),
+			sig: await signNonce(
+				key.privateKey,
+				challengeTranscript(
+					`${"aa".repeat(32)}:${"bb".repeat(32)}`,
+					challenge.nonce as string,
+				),
+			),
 		});
 		await new Promise(resolve => setTimeout(resolve, 20));
 
@@ -238,7 +258,7 @@ describe("InspectorTransport dial trust (stubbed signaling)", () => {
 
 		// and the verified panel's execute reaches the collector
 		conn.emit("data", {
-			v: 1,
+			v: PROTOCOL_VERSION,
 			t: "execute",
 			execId: 1,
 			clientId: hello!.info.clientId,
@@ -247,7 +267,7 @@ describe("InspectorTransport dial trust (stubbed signaling)", () => {
 		});
 		expect(app.inbound).toEqual([
 			{
-				v: 1,
+				v: PROTOCOL_VERSION,
 				t: "execute",
 				execId: 1,
 				clientId: "c-phone",
@@ -266,5 +286,23 @@ describe("InspectorTransport dial trust (stubbed signaling)", () => {
 		conn.accept();
 		expect(conn.sent).toHaveLength(0);
 		app.transport.stop();
+	});
+
+	it("redials if the channel never opens or emits close", () => {
+		vi.useFakeTimers();
+		const app = wireInspector("a".repeat(122));
+		try {
+			app.transport.start();
+			const peer = peers.at(-1)!;
+			peer.emit("open", undefined);
+			const conn = app.conn();
+			vi.advanceTimersByTime(16_000);
+			expect(conn.closed).toBe(true);
+			expect(peer.destroyed).toBe(true);
+			expect(peers.at(-1)).not.toBe(peer);
+		} finally {
+			app.transport.stop();
+			vi.useRealTimers();
+		}
 	});
 });

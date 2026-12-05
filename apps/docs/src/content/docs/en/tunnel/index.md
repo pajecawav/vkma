@@ -1,12 +1,14 @@
 ---
-title: "A public HTTPS address for a local server"
-description: "A public HTTPS address for a local dev server, to open a build on a phone without deploying."
+title: "HTTPS tunnel for VK Mini Apps: a VK Tunnel alternative"
+description: "Replace VK Tunnel, get a stable HTTPS address for Vite, and open a local mini app in the VK mobile client without deploying."
 sidebar:
     order: 0
     label: "Overview"
 ---
 
 `@vkma.dev/tunnel` gives your local server a public HTTPS address. Open it on your phone, share it with a colleague or add it to your VK mini app settings. No deployment is needed.
+
+If you're switching from [VK Tunnel](https://dev.vk.ru/ru/libraries/tunnel), replace `vk-tunnel` with the Vite plugin or the `vkma-tunnel` command and set the new development URL in the VK dashboard.
 
 Anyone with the link can access the server. The default provider has no authentication. Do not expose a server containing data that others must not see.
 
@@ -46,6 +48,12 @@ On the first run, certificate issuance can take several minutes. Wait for the ad
 Code changes update through HMR. To view a finished build, run `npm run build`, then `npm run preview`. The plugin also works with `vite preview`.
 
 Stopping Vite closes the tunnel. If the tunnel connection drops, the local dev server keeps running.
+
+## Open the app inside VK
+
+1. Open [Settings → Placement](https://dev.vk.ru/ru/mini-apps/settings/general/placement) in your mini app dashboard.
+2. Enable development mode for the platform you want to test. For the VK mobile client, configure the mobile app platform. Paste the HTTPS address from the terminal into the development URL field and save.
+3. Open the mini app's own link from the dashboard as an administrator. On your phone, send the link to Favorites and open it in the VK mobile client. Opening the HTTPS URL directly checks that the server is reachable; opening the mini app's link checks the VK Bridge integration.
 
 ## A server without Vite
 

@@ -93,7 +93,7 @@ describe("llms.txt", () => {
 		}
 	});
 
-	it("indexes the getting started page in both locales", () => {
+	it("indexes the getting started page and guides in both locales", () => {
 		// regression: page() once lost the slug field, silently dropping the
 		// homepage from llms.txt while package sections kept rendering
 		for (const [llms, home] of [
@@ -102,17 +102,22 @@ describe("llms.txt", () => {
 		] as const) {
 			const content = readFileSync(join(dist, llms), "utf8");
 			expect(content, llms).toContain(home);
+			const locale = llms.startsWith("en/") ? "en/" : "";
+			expect(content, llms).toContain(`https://vkma.dev/${locale}create-vk-mini-app.md`);
+			expect(content, llms).toContain(`https://vkma.dev/${locale}publish-vk-html5-game.md`);
 		}
 	});
 
 	it("links subpages by sidebar label, package indexes by title", () => {
 		// llms.txt is sectioned (## bridge …): subpages use the short
 		// sidebar label so the link text doesn't parrot the description;
-		// package indexes keep their title — the package identity line.
+		// package indexes keep their full overview title.
 		// llms-full keeps titles everywhere (flat dump, no section context).
 		const ru = readFileSync(join(dist, "llms.txt"), "utf8");
 		expect(ru).toContain("- [События и подписки](https://vkma.dev/bridge/events.md)");
-		expect(ru).toContain("- [@vkma.dev/bridge](https://vkma.dev/bridge.md)");
+		expect(ru).toContain(
+			"- [VK Bridge для мини-приложений ВКонтакте](https://vkma.dev/bridge.md)",
+		);
 		expect(ru).not.toContain("События VK Bridge: send");
 	});
 

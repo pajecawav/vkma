@@ -24,6 +24,9 @@ describe("credentials store", () => {
 		expect(credentialsPath({ ...env, XDG_CONFIG_HOME: undefined })).toBe(
 			path.join(home, ".config", "vkma", "deploy", "credentials.json"),
 		);
+		expect(credentialsPath({ ...env, XDG_CONFIG_HOME: "relative-config" })).toBe(
+			credentialsPath(env),
+		);
 	});
 
 	it("round-trips credentials with 0600 permissions", async () => {
@@ -119,6 +122,11 @@ describe("credentials store", () => {
 		expect(await clearCredentials(env)).toBe(true);
 		expect(await loadCredentials(env)).toBeUndefined();
 		expect(await clearCredentials(env)).toBe(false);
+	});
+
+	it("reports failure when the credentials path cannot be removed as a file", async () => {
+		await fs.mkdir(credentialsPath(env), { recursive: true });
+		await expect(clearCredentials(env)).rejects.toBeInstanceOf(Error);
 	});
 
 	it("ignores malformed files", async () => {

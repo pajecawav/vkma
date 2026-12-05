@@ -44,6 +44,10 @@ describe("head", () => {
 			["en/bridge/index.html", "https://vkma.dev/en/bridge/"],
 			["index.html", "https://vkma.dev/"],
 			["en/index.html", "https://vkma.dev/en/"],
+			["create-vk-mini-app/index.html", "https://vkma.dev/create-vk-mini-app/"],
+			["en/create-vk-mini-app/index.html", "https://vkma.dev/en/create-vk-mini-app/"],
+			["publish-vk-html5-game/index.html", "https://vkma.dev/publish-vk-html5-game/"],
+			["en/publish-vk-html5-game/index.html", "https://vkma.dev/en/publish-vk-html5-game/"],
 		] as const) {
 			const h = head(page(rel));
 			expect(h, rel).toContain(`<link rel="canonical" href="${canonical}">`);
@@ -53,6 +57,14 @@ describe("head", () => {
 			expect(h, rel).toContain(
 				'<meta property="og:image" content="https://vkma.dev/og.png">',
 			);
+		}
+	});
+
+	it("keeps the custom 404 pages out of search", () => {
+		for (const rel of ["404.html", "en/404.html"]) {
+			const h = head(page(rel));
+			expect(h, rel).toContain('<meta name="robots" content="noindex">');
+			expect(h, rel).not.toContain('rel="canonical"');
 		}
 	});
 
@@ -102,7 +114,9 @@ describe("first paint", () => {
 		const navEnd = html.indexOf("</nav>");
 		const afterNav = html.slice(navEnd, html.indexOf("</script>", navEnd));
 		expect(afterNav.startsWith("</nav><script>try{")).toBe(true);
-		expect(afterNav).toContain('localStorage.getItem("vkma-nav-open")');
+		expect(afterNav).toContain('sessionStorage.getItem("vkma-nav-open")');
+		expect(afterNav).toContain('sessionStorage.getItem("vkma-nav-folded")');
+		expect(afterNav).toContain("vkma-nav-scroll:");
 		const groups = html.match(/role="tablist"/g)?.length ?? 0;
 		expect(groups).toBeGreaterThan(0);
 		expect(html.match(/localStorage\.getItem\("vkma-pm"\)/g)?.length).toBe(groups);
@@ -196,5 +210,22 @@ describe("code chrome", () => {
 		const html = page("devtools/index.html");
 		expect(html).toContain('<span class="code-name">vite.config.ts</span>');
 		expect(html).not.toContain("// vite.config.ts");
+
+		const tunnel = page("tunnel/node-api/index.html");
+		expect(tunnel).toContain('<span class="code-name">tunnel.mts</span>');
+	});
+
+	it("shows the HTML file name above the highlighted code in both locales", () => {
+		for (const rel of [
+			"publish-vk-html5-game/index.html",
+			"en/publish-vk-html5-game/index.html",
+		]) {
+			const figure = page(rel).match(/<figure[^>]+data-lang="html"[\s\S]*?<\/figure>/)?.[0];
+			expect(figure, rel).toContain('<span class="code-name">index.html</span>');
+			const code = figure?.match(/<code>[\s\S]*?<\/code>/)?.[0];
+			expect(code, rel).toContain("--shiki-dark:");
+			expect(code, rel).toMatch(/<span style="[^"]+">button<\/span>/);
+			expect(code, rel).not.toContain("index.html");
+		}
 	});
 });

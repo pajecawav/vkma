@@ -11,21 +11,24 @@
  */
 
 import { SHOW_CURSOR } from "./cli/logger.ts";
-import { main } from "./cli/main.ts";
+import { CLI_EXIT_DRAIN_MS, cliSignalTimeoutMs, main } from "./cli/main.ts";
 
 const controller = new AbortController();
 let interrupted = 0;
+let signalDeadline: ReturnType<typeof setTimeout> | undefined;
+
+function forceInterruptedExit(): never {
+	process.stdout.write(SHOW_CURSOR);
+	process.exit(130);
+}
 
 function onSignal(): void {
-	interrupted += 1;
-	if (interrupted > 1) {
-		// Second Ctrl+C: exit immediately, but never leave the terminal
-		// cursor-less (the spinner hides it and normal disposal never
-		// runs). The bridge dies with the process; the identity stays
-		// stored for the next run.
-		process.stdout.write(SHOW_CURSOR);
-		process.exit(130);
+	if (++interrupted > 1) {
+		forceInterruptedExit();
 	}
+	// Covers a stuck config or provider startup before main can return.
+	signalDeadline = setTimeout(forceInterruptedExit, cliSignalTimeoutMs());
+	signalDeadline.unref?.();
 	controller.abort();
 }
 
@@ -48,10 +51,11 @@ for (const stream of [process.stdout, process.stderr]) {
 
 try {
 	const code = await main(process.argv.slice(2), { signal: controller.signal });
+	clearTimeout(signalDeadline);
 	process.exitCode = code;
 	// Fires only if SDK handles still keep the loop alive ~2s after a
 	// decided exit; unref'd so it never holds the process open itself.
-	const forceExit = setTimeout(() => process.exit(code), 2000);
+	const forceExit = setTimeout(() => process.exit(code), CLI_EXIT_DRAIN_MS);
 	forceExit.unref?.();
 } catch (error) {
 	// main() is expected to handle its own errors; this is a last-resort

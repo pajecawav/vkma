@@ -2,8 +2,8 @@ import type { Element, Root as HastRoot, RootContent } from "hast";
 // Code blocks in the style of nitro.build, derived from the content's own
 // conventions — the Markdown source stays plain and byte-exact:
 //
-//   - a first comment line naming a file (`// vite.config.ts`, optionally
-//     `— note`) becomes the block header and leaves the code;
+//   - a first comment line naming a file (`// vite.config.ts` or
+//     `<!-- index.html -->`, optionally with `— note`) becomes the block header;
 //   - an npm command followed by `# или: pnpm add / yarn add / bun add`
 //     becomes a package-manager tab group;
 //   - anything else stays a plain block.
@@ -134,6 +134,8 @@ const LANG: Record<string, string> = {
 	yaml: "yaml",
 	css: "css",
 	js: "javascript",
+	html: "html",
+	htm: "html",
 };
 
 let highlighterPromise: Promise<Highlighter> | undefined;
@@ -242,20 +244,27 @@ const convert = (line: string, pm: PmId): string => {
 };
 
 const ALT_LINE = /^# (?:или|or):/;
-const FILE_COMMENT =
-	/^\s*(?:\/\/|#)\s*([^\s—]+?\.(?:ts|tsx|js|jsx|mjs|json|jsonc|yaml|yml|css|html))\s*(?:—\s*(.+?))?\s*$/;
+const FILE_COMMENT = /^\s*(\/\/|#)\s*(.*?)\s*$/;
+const HTML_FILE_COMMENT = /^\s*(<!--)\s*(.*?)\s*(-->)\s*$/;
+const CSS_FILE_COMMENT = /^\s*(\/\*)\s*(.*?)\s*(\*\/)\s*$/;
+const FILE_NAME = /^([^\s—]+?\.([a-z]+))\s*(?:—\s*(.+?))?$/i;
 
 const FT: Record<string, string> = {
 	ts: "TS",
 	tsx: "TSX",
+	mts: "TS",
+	cts: "TS",
 	js: "JS",
+	jsx: "JSX",
 	mjs: "JS",
+	cjs: "JS",
 	json: "{}",
 	jsonc: "{}",
 	yaml: "YML",
 	yml: "YML",
 	css: "CSS",
 	html: "HTML",
+	htm: "HTML",
 };
 
 export function parseBlock(lang: string, source: string): ParsedBlock {
@@ -281,12 +290,16 @@ export function parseBlock(lang: string, source: string): ParsedBlock {
 		};
 	}
 	if (lang !== "sh") {
-		const m = lines[0].match(FILE_COMMENT);
-		if (m) {
-			const file = m[1];
+		const comment =
+			lines[0].match(FILE_COMMENT) ??
+			lines[0].match(HTML_FILE_COMMENT) ??
+			lines[0].match(CSS_FILE_COMMENT);
+		const name = comment?.[2].match(FILE_NAME);
+		if (comment && name && Object.hasOwn(FT, name[2].toLowerCase())) {
+			const [, file, ext, note] = name;
 			const rest = lines.slice(1);
-			if (m[2]) {
-				rest.unshift(`// ${m[2]}`);
+			if (note) {
+				rest.unshift(`${comment[1]} ${note}${comment[3] ? ` ${comment[3]}` : ""}`);
 			}
 			const base = file.split("/").pop() ?? file;
 			return {
@@ -295,7 +308,7 @@ export function parseBlock(lang: string, source: string): ParsedBlock {
 				file: {
 					dir: file.slice(0, -base.length),
 					base,
-					ft: FT[base.split(".").pop()?.toLowerCase() ?? ""] ?? "FILE",
+					ft: FT[ext.toLowerCase()],
 				},
 			};
 		}

@@ -55,12 +55,16 @@ function showModal(dialog: HTMLDialogElement): void {
 	});
 }
 
-function store(key: string, value?: string): string | null {
+function store(
+	key: string,
+	value?: string,
+	storage: "localStorage" | "sessionStorage" = "localStorage",
+): string | null {
 	try {
 		if (value === undefined) {
-			return localStorage.getItem(key);
+			return window[storage].getItem(key);
 		}
-		localStorage.setItem(key, value);
+		window[storage].setItem(key, value);
 	} catch {
 		// storage is unavailable (private mode, blocked) — the site works without memory
 	}
@@ -233,12 +237,12 @@ const groups = $$<HTMLDetailsElement>("details.grp");
 if (groups.length > 0) {
 	const nameOf = (group: HTMLDetailsElement): string => $(".grp-name", group)?.textContent ?? "";
 	const read = (key: string): Set<string> =>
-		new Set((store(key) ?? "").split("\n").filter(Boolean));
+		new Set((store(key, undefined, "sessionStorage") ?? "").split("\n").filter(Boolean));
 	const opened = read("vkma-nav-open");
 	const folded = read("vkma-nav-folded");
 	const save = (): void => {
-		store("vkma-nav-open", [...opened].join("\n"));
-		store("vkma-nav-folded", [...folded].join("\n"));
+		store("vkma-nav-open", [...opened].join("\n"), "sessionStorage");
+		store("vkma-nav-folded", [...folded].join("\n"), "sessionStorage");
 	};
 	// the island was already put in this state by the inline script behind its
 	// markup; this is for the drawer, which is not rendered until opened

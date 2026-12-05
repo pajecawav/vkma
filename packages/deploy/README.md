@@ -37,6 +37,13 @@ the new file), and prompts only for what is still missing. In CI, pass
 the values as flags, e.g.
 `npx vkma-deploy init --app-id 42 --endpoints mobile,web`.
 
+When running without a local installation, generate JSON instead. The
+result includes `$schema` for editor completion and has no runtime imports:
+
+```sh
+npx @vkma.dev/deploy init --format json --app-id 42
+```
+
 ## Configuration
 
 Discovery walks up from the current directory; at each level the first file
@@ -57,6 +64,7 @@ import { defineDeployConfig } from "@vkma.dev/deploy";
 export default defineDeployConfig({
     appId: 42,
     staticPath: "./build",
+    endpoints: { web: "index.html" },
     environment: "both", // "dev" | "production" | "both"
 });
 ```
@@ -69,26 +77,29 @@ JSON configs get editor autocomplete via `$schema`:
     "$schema": "https://unpkg.com/@vkma.dev/deploy/schema/vkma-deploy.config.schema.json",
     "appId": 42,
     "staticPath": "./build",
+    "endpoints": { "web": "index.html" },
 }
 ```
 
 ### Fields
 
-| Field             | Type                                 | Default                     | Notes                                                                                                                    |
-| ----------------- | ------------------------------------ | --------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
-| `appId`           | integer                              | none (required)             | Or `VKMA_APP_ID` / `MINI_APPS_APP_ID`                                                                                    |
-| `staticPath`      | string                               | none (required w/o bundle)  | Directory to zip, e.g. `"./build"` (legacy: `static_path`)                                                               |
-| `bundle`          | string                               | none                        | Prebuilt `.zip`; skips zipping (legacy: `bundleFile`)                                                                    |
-| `endpoints`       | `{mobile?, mvk?, web?}`, ≥1 required | none (required)             | Entry files per platform; only configured ones are checked & sent. VK never processes a task with no `endpoint_*` params |
-| `environment`     | `"dev"\|"production"\|"both"`        | `"both"`                    | What to deploy (legacy env var values work too)                                                                          |
-| `updateProd`      | boolean                              | unset (prompted/required)   | Switch production URLs (independent of `updateDev`)                                                                      |
-| `updateDev`       | boolean                              | unset (prompted/required)   | Switch dev URLs                                                                                                          |
-| `testGroupName`   | string                               | none                        | Deploy into a named test group (dev only)                                                                                |
-| `accessToken`     | string                               | none                        | Prefer env var or `vkma-deploy login` over committing                                                                    |
-| `apiHost`         | string                               | `https://api.vk.ru/method/` |                                                                                                                          |
-| `oauthHost`       | string                               | `https://oauth.vk.ru/`      |                                                                                                                          |
-| `apiVersion`      | string                               | `"5.199"`                   |                                                                                                                          |
-| `queueTimeoutSec` | integer                              | `600`                       | Hosting queue deadline                                                                                                   |
+| Field               | Type                                 | Default                     | Notes                                                                                                                    |
+| ------------------- | ------------------------------------ | --------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
+| `appId`             | integer                              | none (required)             | Or `VKMA_APP_ID` / `MINI_APPS_APP_ID`                                                                                    |
+| `staticPath`        | string                               | none (required w/o bundle)  | Directory to zip, e.g. `"./build"` (legacy: `static_path`)                                                               |
+| `bundle`            | string                               | none                        | Prebuilt `.zip`; skips zipping (legacy: `bundleFile`)                                                                    |
+| `endpoints`         | `{mobile?, mvk?, web?}`, ≥1 required | none (required)             | Entry files per platform; only configured ones are checked & sent. VK never processes a task with no `endpoint_*` params |
+| `environment`       | `"dev"\|"production"\|"both"`        | `"both"`                    | What to deploy (legacy env var values work too)                                                                          |
+| `updateProd`        | boolean                              | unset (prompted/required)   | Switch production URLs (independent of `updateDev`)                                                                      |
+| `updateDev`         | boolean                              | unset (prompted/required)   | Switch dev URLs                                                                                                          |
+| `testGroupName`     | string                               | none                        | Deploy into a named test group (dev only)                                                                                |
+| `accessToken`       | string                               | none                        | Prefer env var or `vkma-deploy login` over committing                                                                    |
+| `apiHost`           | string                               | `https://api.vk.ru/method/` |                                                                                                                          |
+| `oauthHost`         | string                               | `https://oauth.vk.ru/`      |                                                                                                                          |
+| `apiVersion`        | string                               | `"5.199"`                   |                                                                                                                          |
+| `queueTimeoutSec`   | integer (1–2,147,483)                | `600`                       | Hosting queue deadline in seconds                                                                                        |
+| `requestTimeoutSec` | integer (1–2,147,483)                | `60`                        | Deadline in seconds for each VK API phase before entering the queue                                                      |
+| `uploadTimeoutSec`  | integer (1–2,147,483)                | `600`                       | Bundle upload deadline in seconds, including retries                                                                     |
 
 Unknown legacy fields and unsupported ones (`proxy_url`, `debug`, `noprompt`)
 produce warnings, never silent drops. New-format configs are strict: an
@@ -99,15 +110,17 @@ get their types from `defineDeployConfig` and never carry `$schema`.
 
 ### Environment variables
 
-| Variable                                          | Purpose                            |
-| ------------------------------------------------- | ---------------------------------- |
-| `VKMA_ACCESS_TOKEN` (or `MINI_APPS_ACCESS_TOKEN`) | Access token                       |
-| `VKMA_APP_ID` (or `MINI_APPS_APP_ID`)             | App ID override                    |
-| `VKMA_ENVIRONMENT` (or `MINI_APPS_ENVIRONMENT`)   | Target environment                 |
-| `VKMA_TEST_GROUP`                                 | Test group override                |
-| `VKMA_TIMEOUT`                                    | Queue timeout (seconds)            |
-| `CI_URLS`                                         | Print raw URL keys (legacy compat) |
-| `NO_COLOR`                                        | Disable colors                     |
+| Variable                                          | Purpose                                  |
+| ------------------------------------------------- | ---------------------------------------- |
+| `VKMA_ACCESS_TOKEN` (or `MINI_APPS_ACCESS_TOKEN`) | Access token                             |
+| `VKMA_APP_ID` (or `MINI_APPS_APP_ID`)             | App ID override                          |
+| `VKMA_ENVIRONMENT` (or `MINI_APPS_ENVIRONMENT`)   | Target environment                       |
+| `VKMA_TEST_GROUP`                                 | Test group override                      |
+| `VKMA_TIMEOUT`                                    | Queue timeout (seconds)                  |
+| `VKMA_REQUEST_TIMEOUT`                            | Pre-queue VK API phase timeout (seconds) |
+| `VKMA_UPLOAD_TIMEOUT`                             | Bundle upload timeout (seconds)          |
+| `CI_URLS`                                         | Print raw URL keys (legacy compat)       |
+| `NO_COLOR`                                        | Disable colors                           |
 
 Precedence: CLI flags > env vars > config file > defaults.
 
@@ -115,6 +128,7 @@ Precedence: CLI flags > env vars > config file > defaults.
 
 ```
 vkma-deploy [deploy] [flags]     Deploy the app (default command)
+vkma-deploy wait <version>       Watch the queue for an existing deployment
 vkma-deploy init                 Create vkma-deploy.config.ts (imports
                                  vk-hosting-config.json, prompts on a TTY)
 vkma-deploy login                Authorize via browser, store the token
@@ -124,30 +138,62 @@ vkma-deploy completions <shell>  Print shell completion (bash|zsh|fish)
 ```
 
 Flags: `--env <dev|production|both>`, `--config <path>`, `--timeout <sec>`,
-`--test-group <name>`, `--update-prod/--no-update-prod`,
+`--request-timeout <sec>`, `--upload-timeout <sec>`,
+`--test-group <name>`, `--allow-custom-hosts`, `--update-prod/--no-update-prod`,
 `--update-dev/--no-update-dev`, `--dry-run`, `--interactive`, `--yes/-y`,
 `--json`, `--verbose/-v`, `--quiet/-q`, `--no-color`, `--help/-h`,
-`--version/-V`. Init-only: `--app-id <id>`, `--static-path <dir>`
+`--version/-V`. Init-only: `--format <ts|json>` (default `ts`),
+`--app-id <id>`, `--static-path <dir>`
 (default `./dist`), `--endpoints <mobile,mvk,web>` (default: all three,
 each pointing at `index.html`).
+
+Run `vkma-deploy <command> --help` for the flags that command accepts.
+Unsupported flags fail before the command runs.
+
+`vkma-deploy config` explains the selected file, absolute build paths,
+credential and proxy sources, and the URL-switch policy without contacting
+VK. Pass deploy overrides such as `--env` or `--no-update-prod` to inspect
+their effect. `config --json` includes the summary in `data.effective`
+alongside `data.config` and `data.meta`.
+
+### Recovering after a queue timeout
+
+`--timeout` limits the hosting queue only. `--request-timeout` covers each
+pre-queue VK API phase (requesting an upload server and creating the task),
+and `--upload-timeout` covers the upload. Each budget includes retries.
+
+If the queue times out after VK accepted the task, the CLI prints the app
+ID, version, and a command to watch the existing task, for example:
+
+```sh
+vkma-deploy wait 17 --app-id 42 --env dev --timeout 120
+```
+
+Run it with the original project and connection settings. `wait` watches
+the hosting queue without uploading, creating a task, or submitting a
+confirmation code. It can only see events VK still provides; if they are
+no longer available, check the version in the VK dashboard before
+deploying again. If task creation itself times out, the version is
+unknown: VK may already have accepted the request, so check the dashboard
+before retrying.
 
 Exit codes: `0` success · `1` config/user error · `2` network/timeout ·
 `3` VK API error · `130` aborted (Ctrl+C).
 
 ### Interactivity
 
-By default the CLI never prompts, so by default it is CI-safe. With `--interactive` (and a
-TTY) it prompts **only** for values that are not already set (flag > env >
-config > prompt), and prompted values are used for the current run only; nothing is written
-back into your config. Declining the optional test-group
+In a terminal, `--interactive` enables additional questions for values that
+are still unset (flag > env > config > prompt). Answers apply to the current
+run only. CI, non-TTY runs, and `--json`/`--quiet` never prompt.
+Declining the optional test-group
 prompt simply deploys without a group; canceling the confirmation-code
 prompt (empty answer or Ctrl+C) aborts with exit code `130`, never a fake
 success. Note that `--interactive` cannot rescue a config missing
 `appId`/`staticPath`, which resolution fails before any prompt with a
 configuration error.
 
-The one unconditional prompt is the confirmation code VK sends for some
-deploys (queue event 205): in a terminal you will be asked to enter it; in CI
+VK can send a confirmation code for some deploys (queue event 205).
+An interactive run asks for it; in CI
 provide it programmatically via the library API. `init` is the other
 unconditional case: the wizard asks for missing values and shows the exact
 file before writing (non-TTY runs take flags instead and fail fast with a
@@ -163,6 +209,10 @@ uploaded. The prompt is skipped (the plan is still logged) for `--yes`/`-y`,
 `--dry-run`, the `CI` environment variable, non-TTY stdin, and
 `--json`/`--quiet` modes. `--dry-run` makes no network calls at all, so its
 plan carries no name.
+
+Prebuilt bundles must be readable ZIP archives with all configured
+endpoints present. File symlinks inside `staticPath` may point to other
+files within that directory; links outside it are rejected.
 
 ### URL-switch policy (`--update-prod` / `--update-dev`)
 
@@ -243,7 +293,11 @@ import { deploy, defineDeployConfig, DeployError } from "@vkma.dev/deploy";
 const result = await deploy();
 
 // Or pass a config directly (env vars still apply on top):
-const result2 = await deploy({ appId: 42, staticPath: "./build" });
+const result2 = await deploy({
+    appId: 42,
+    staticPath: "./build",
+    endpoints: { web: "index.html" },
+});
 
 for (const [key, url] of Object.entries(result.urls.production ?? {})) {
     console.log(key, url);
@@ -253,8 +307,12 @@ for (const [key, url] of Object.entries(result.urls.production ?? {})) {
 `deploy()` accepts `undefined` (discover from cwd), a directory path, or a
 config object. Options include `cwd`, `configPath`, `env`, `overrides`,
 `dryRun`, `signal` (AbortSignal), `confirmCode` (event-205 provider),
-`onEvent` (structured `DeployEvent` stream), and transport knobs
+`onEvent` (structured diagnostics with credentials and response bodies omitted), and transport knobs
 (`fetchImpl`, `sleep`, `maxAttempts`, `backoffBaseMs`).
+
+Custom HTTPS API and OAuth origins require `--allow-custom-hosts` in the CLI.
+For library deploys using a custom API origin, pass `allowCustomHosts: true`.
+Only enable this for an origin you trust with deploy credentials.
 
 The library never calls `process.exit` and never touches global state; all
 failures are `DeployError`s with a `kind` (`config` | `user` | `network` |
@@ -275,6 +333,9 @@ until you approve) and stores the token at
 is never printed. On first run the store also reads the token saved by the
 official tool (`~/.config/configstore/@vkontakte/vk-miniapps-deploy.json`),
 so migrating requires no re-login.
+
+With `--json` or `--quiet`, the one-time browser approval link is printed
+to stderr so stdout remains usable by automation.
 
 ## Proxies
 

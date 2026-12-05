@@ -4,7 +4,7 @@
  * devtools-extension); this module keeps the devframe-specific surface,
  * wire names and the `devframe` RPC augmentation, next to them.
  */
-import type { ClientStatus, DevtoolsState } from "@vkma.dev/protocol";
+import type { ClientStatus, DevtoolsState, WireEvent } from "@vkma.dev/protocol";
 
 export type {
 	BridgeDirection,
@@ -20,13 +20,11 @@ export type {
 } from "@vkma.dev/protocol";
 
 export { CLIENT_PALETTE, clientColorIndex, isLaunchParamKey } from "@vkma.dev/protocol";
+export { EXEC_TIMEOUT_MS, EXEC_RPC_TIMEOUT_MS } from "@vkma.dev/protocol";
 
 /**
  * What `vkma:state` answers: the ring and the registry, plus the store's
- * high-water mark. The timeline stream's replay window outlives the ring
- * (a session reset purges the ring, never the window), so the panel uses
- * `lastSeq` as the floor of this run: a replayed event at or below it
- * that this snapshot does not hold has left the ring and stays dead.
+ * high-water mark, used to merge live batches with the subscription snapshot.
  */
 export interface DevtoolsSnapshot extends DevtoolsState {
 	lastSeq: number;
@@ -53,6 +51,7 @@ export const VKMA_RPC = {
 	/** client-side (browser-registered) functions */
 	clientExecute: "vkma:client-execute",
 	onClients: "vkma:on-clients",
+	onEvents: "vkma:on-events",
 	onSessionReset: "vkma:on-session-reset",
 	/** Flat agent tools; panel RPC names and payloads stay unchanged. */
 	mcpListClients: "vkma:mcp-list-clients",
@@ -66,6 +65,7 @@ declare module "devframe" {
 	interface DevframeRpcClientFunctions {
 		/** Node → every panel: the current client registry. */
 		"vkma:on-clients": (clients: ClientStatus[]) => void;
+		"vkma:on-events": (events: WireEvent[]) => void;
 		/** Node → every panel: a client's page reloaded, so drop its history. */
 		"vkma:on-session-reset": (payload: { clientId: string }) => void;
 		/** Node → every page script: an execute routed to its target. */

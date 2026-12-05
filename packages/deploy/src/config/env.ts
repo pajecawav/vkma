@@ -7,6 +7,7 @@
  * print machine-readable URL keys instead of platform labels.
  */
 
+import { MAX_QUEUE_TIMEOUT_SEC } from "../constants.ts";
 import { ConfigValidationError, type ConfigIssue } from "../errors.ts";
 import type { DeployConfigInput } from "./schema.ts";
 
@@ -16,6 +17,8 @@ export const ENV_NAMES = {
 	environment: ["VKMA_ENVIRONMENT", "MINI_APPS_ENVIRONMENT"],
 	testGroup: ["VKMA_TEST_GROUP"],
 	queueTimeout: ["VKMA_TIMEOUT"],
+	requestTimeout: ["VKMA_REQUEST_TIMEOUT"],
+	uploadTimeout: ["VKMA_UPLOAD_TIMEOUT"],
 	ciUrls: ["CI_URLS"],
 } as const;
 
@@ -97,22 +100,30 @@ export function readEnv(env: Record<string, string | undefined>): EnvParseResult
 		overrides["testGroupName"] = testGroup.value;
 	}
 
-	const timeoutRaw = firstDefined(env, ENV_NAMES.queueTimeout);
-	if (timeoutRaw !== undefined) {
+	for (const [field, names] of [
+		["queueTimeoutSec", ENV_NAMES.queueTimeout],
+		["requestTimeoutSec", ENV_NAMES.requestTimeout],
+		["uploadTimeoutSec", ENV_NAMES.uploadTimeout],
+	] as const) {
+		const timeoutRaw = firstDefined(env, names);
+		if (timeoutRaw === undefined) {
+			continue;
+		}
 		const timeout = Number.parseInt(timeoutRaw.value, 10);
 		// Round-trip like appId: "1e3"/"600s" must not silently truncate to
 		// 1/600. A user asking for 1000 seconds got a 1-second deadline.
 		if (
 			!Number.isInteger(timeout) ||
 			timeout < 1 ||
+			timeout > MAX_QUEUE_TIMEOUT_SEC ||
 			String(timeout) !== timeoutRaw.value.trim()
 		) {
 			issues.push({
 				path: `env ${timeoutRaw.name}`,
-				message: `expected a positive integer (seconds), got ${JSON.stringify(timeoutRaw.value)}`,
+				message: `expected an integer from 1 to ${MAX_QUEUE_TIMEOUT_SEC} seconds, got ${JSON.stringify(timeoutRaw.value)}`,
 			});
 		} else {
-			overrides["queueTimeoutSec"] = timeout;
+			overrides[field] = timeout;
 		}
 	}
 

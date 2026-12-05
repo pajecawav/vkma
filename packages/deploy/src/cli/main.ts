@@ -9,11 +9,19 @@
 import http from "node:http";
 import { createRequire } from "node:module";
 import { getAppTitle } from "../api/apps.ts";
-import type { FetchLike } from "../api/client.ts";
+import { deadlineSignal, type FetchLike } from "../api/client.ts";
+import { assertTrustedHost } from "../api/destination.ts";
 import { loginDeviceFlow } from "../api/oauth.ts";
-import { normalizeEnvironment } from "../config/env.ts";
+import { awaitWithAbort } from "../api/retry.ts";
+import { ENV_NAMES, normalizeEnvironment } from "../config/env.ts";
 import { resolveConfig } from "../config/resolve.ts";
-import type { ConfigSource, ResolvedConfig, ResolvedConfigMeta } from "../config/schema.ts";
+import {
+	CONFIG_DEFAULTS,
+	type ConfigSource,
+	type DeployConfigInput,
+	type ResolvedConfig,
+	type ResolvedConfigMeta,
+} from "../config/schema.ts";
 import {
 	credentialsPath,
 	clearCredentials,
@@ -22,23 +30,31 @@ import {
 } from "../credentials/store.ts";
 import {
 	deployResolved,
+	findDeployToken,
 	type DeployEvent,
 	type DeployOptions,
 	type DeployResult,
 	resolveToken,
 } from "../deploy/flow.ts";
-import type { QueueEvent } from "../deploy/queue.ts";
+import {
+	HostingQueueTimeoutError,
+	queueEnvironments,
+	waitForQueue,
+	type QueueEvent,
+} from "../deploy/queue.ts";
 import { DeployError, isDeployError } from "../errors.ts";
 import { paint } from "../logger/color.ts";
 import { CliLogger, formatBytes, type LoggerMode } from "../logger/index.ts";
-import { createRedactor } from "../redact.ts";
+import { resolveBuildPaths } from "../preflight.ts";
+import { createRedactor, diagnosticOrigin, redactConfig } from "../redact.ts";
 import type { StatusKind } from "../status/index.ts";
 import { parseArgv, type ParsedArgs } from "./args.ts";
 import { completionScript, COMPLETION_SHELLS } from "./completions.ts";
+import { COMMANDS, FLAGS, flagsFor, type Command } from "./flags.ts";
 import { runInit } from "./init.ts";
 import { openUrl } from "./opener.ts";
 import { confirm, text } from "./prompt.ts";
-import { nativeSetGlobalProxyFromEnv, setupProxy } from "./proxy.ts";
+import { nativeSetGlobalProxyFromEnv, resolveProxy, setupProxy } from "./proxy.ts";
 import { StatusReporter } from "./status.ts";
 
 /**
@@ -69,59 +85,47 @@ export interface MainOptions {
 	readonly setGlobalProxyFromEnv?: (envLike?: Record<string, string>) => unknown;
 }
 
-const HELP = `vkma-deploy — deploy VK Mini Apps hosting (${VERSION})
+function renderHelp(command?: Command): string {
+	const scope = command === "help" || command === "version" ? undefined : command;
+	const rows = (scope === undefined ? FLAGS : flagsFor(scope)).map(flag => {
+		const label = `${flag.name}${flag.alias === undefined ? "" : `, ${flag.alias}`}${flag.value === undefined ? "" : ` ${flag.value}`}`;
+		const commands =
+			scope === undefined && flag.commands !== COMMANDS
+				? ` [${flag.commands.join(", ")}]`
+				: "";
+		return `  ${label.padEnd(27)} ${flag.description}${commands}`;
+	});
+	const policyHelp =
+		scope === undefined || scope === "deploy"
+			? "\nFor deploy, unset URL switches are prompted on a TTY (server defaults with\n--yes or --dry-run). Non-interactive deploys require explicit switches.\n"
+			: "";
+
+	return `vkma-deploy — deploy VK Mini Apps hosting (${VERSION})
 
 Usage:
   vkma-deploy [deploy] [flags]     Deploy the app (default command)
-  vkma-deploy init                 Create vkma-deploy.config.ts (imports
-                                   vk-hosting-config.json, prompts on a TTY)
+  vkma-deploy wait <version>       Watch an existing deployment's hosting queue
+  vkma-deploy init                 Create a TypeScript or JSON config
   vkma-deploy login                Authorize via browser, store the token
   vkma-deploy logout               Remove stored credentials
   vkma-deploy config               Print the resolved configuration
   vkma-deploy completions <shell>  Print shell completion (bash|zsh|fish)
 
-Flags:
-  --env <dev|production|both>      Target environment (default: both)
-  --config <path>                  Explicit config file (skips discovery;
-                                   not supported by init)
-  --timeout <sec>                  Hosting queue deadline (default: 600)
-  --test-group <name>              Deploy into a test group
-  --proxy <url>                    Route traffic through an HTTP(S) proxy
-                                   (precedence: --proxy > HTTP(S)_PROXY env > config;
-                                   NO_PROXY honored; needs Node 22.21+/24+)
-  --app-id <id>                    init only: app id (required without a TTY)
-  --static-path <dir>              init only: directory to zip (default: ./dist)
-  --endpoints <mobile,mvk,web>     init only: endpoint platforms (default: all
-                                   three, each pointing at index.html)
-  --update-prod / --no-update-prod Switch production URLs; when unset: asked
-                                    on a TTY, required in non-interactive runs,
-                                    VK server default with --yes/--dry-run
-  --update-dev / --no-update-dev   Switch dev URLs (same unset rules as above)
-  --dry-run                        Validate, zip, and stop before any network
-  --interactive                    Fill missing values with prompts (TTY only)
-  --yes, -y                        Skip the pre-deploy confirmation and the
-                                   update-flag prompts (unset flags keep the
-                                   VK server default; non-interactive runs
-                                   still require explicit update flags).
-                                   Prompts are also skipped for CI, non-TTY,
-                                   --json/--quiet, --dry-run
-  --json                           Machine-readable newline-delimited events
-  --verbose, -v                    Debug output incl. HTTP requests (redacted)
-  --quiet, -q                      Errors only
-  --no-color                       Disable colors (also honors NO_COLOR)
-  --status                         Enable OSC 7501 terminal status reports
-                                     (opt-in, off by default)
-  --help, -h / --version, -V
+${scope === undefined ? "Flags:" : `Flags for ${scope}:`}
+${rows.join("\n")}
+${policyHelp}
 
 Config discovery (first found wins, walking up from cwd):
   vkma-deploy.config.{ts,mts,js,mjs,json}   preferred
   vk-hosting-config.json                    legacy upstream format
 
 Env: VKMA_ACCESS_TOKEN, VKMA_APP_ID, VKMA_ENVIRONMENT, VKMA_TEST_GROUP,
-     VKMA_TIMEOUT (+ legacy MINI_APPS_*, CI_URLS aliases)
+     VKMA_TIMEOUT, VKMA_REQUEST_TIMEOUT, VKMA_UPLOAD_TIMEOUT
+     (+ legacy MINI_APPS_*, CI_URLS aliases)
 
 Exit codes: 0 ok · 1 config/user · 2 network/timeout · 3 VK API · 130 aborted
 Docs: https://github.com/vkma-dev/vkma (packages/deploy)`;
+}
 
 export async function main(argv: readonly string[], options: MainOptions = {}): Promise<number> {
 	const env = options.env ?? process.env;
@@ -135,24 +139,13 @@ export async function main(argv: readonly string[], options: MainOptions = {}): 
 		for (const error of parsed.errors) {
 			stderr.write(`error: ${error}\n`);
 		}
-		stderr.write("Run vkma-deploy --help for usage.\n");
-		return 1;
-	}
-	// init-only value flags must not be silently swallowed by other
-	// commands: a `deploy --app-id 5` that ignores the flag would deploy
-	// a different app than the user believes they configured.
-	if (
-		parsed.command !== "init" &&
-		(parsed.values.appId !== undefined ||
-			parsed.values.staticPath !== undefined ||
-			parsed.values.endpoints !== undefined)
-	) {
-		stderr.write("error: --app-id, --static-path and --endpoints are only supported by init\n");
-		stderr.write("Run vkma-deploy --help for usage.\n");
+		stderr.write(
+			`Run vkma-deploy${parsed.explicitCommand === undefined ? "" : ` ${parsed.command}`} --help for usage.\n`,
+		);
 		return 1;
 	}
 	if (parsed.booleans.help || parsed.command === "help") {
-		stdout.write(`${HELP}\n`);
+		stdout.write(`${renderHelp(parsed.explicitCommand)}\n`);
 		return 0;
 	}
 	if (parsed.booleans.version || parsed.command === "version") {
@@ -199,79 +192,62 @@ export async function main(argv: readonly string[], options: MainOptions = {}): 
 		redact: text => logger.redactString(text),
 	});
 
+	const context = {
+		...options,
+		env,
+		cwd,
+		stdin,
+		logger,
+		mode,
+		color,
+		status,
+	} satisfies RunContext;
 	try {
 		switch (parsed.command) {
 			case "login":
-				return await runLogin(parsed, {
-					...options,
-					env,
-					cwd,
-					stdin,
-					logger,
-					mode,
-					color,
-					status,
-				});
+				return await runLogin(parsed, context);
 			case "logout":
 				return await runLogout({ env, logger });
 			case "config":
-				return await runConfig(parsed, {
-					...options,
-					env,
-					cwd,
-					logger,
-					mode,
-					color,
-					status,
-				});
+				return await runConfig(parsed, context);
 			case "init":
-				return await runInit(
-					parsed,
-					{
-						...options,
-						env,
-						cwd,
-						stdin,
-						logger,
-						mode,
-						color,
-						status,
-					},
-					// Chained login reuses the plain command end to end: same
-					// config resolution, same device flow, same exit codes.
-					() =>
-						runLogin(parsed, {
-							...options,
-							env,
-							cwd,
-							stdin,
-							logger,
-							mode,
-							color,
-							status,
-						}),
-				);
+				return await runInit(parsed, context, () => runLogin(parsed, context));
+			case "wait":
+				return await runWait(parsed, context);
 			default:
-				return await runDeploy(parsed, {
-					...options,
-					env,
-					cwd,
-					stdin,
-					logger,
-					mode,
-					color,
-					status,
-				});
+				return await runDeploy(parsed, context);
 		}
 	} catch (error) {
-		logger.fail(error, parsed.booleans.verbose);
+		const reported =
+			error instanceof HostingQueueTimeoutError ? withQueueRecovery(error, parsed) : error;
+		logger.fail(reported, parsed.booleans.verbose);
 		// A cancel (exit 130, incl. SIGINT) reads as an interrupt; any other
 		// failure leaves an error record behind before the exit.
-		status.failed(error);
+		status.failed(reported);
 		return isDeployError(error) ? error.exitCode : 1;
 	} finally {
 		logger.dispose();
 	}
+}
+
+function withQueueRecovery(error: HostingQueueTimeoutError, parsed: ParsedArgs): DeployError {
+	const { appId, version, environment } = error.deployment;
+	const trust = parsed.booleans.allowCustomHosts ? " --allow-custom-hosts" : "";
+	const command = `vkma-deploy wait ${version} --app-id ${appId} --env ${environment}${trust}`;
+	return new DeployError(
+		"network",
+		`${error.message}\nWatch the existing task with ${command} (same project and connection settings). If VK no longer sends its events, check the version in the VK dashboard before redeploying.`,
+		{
+			code: error.code,
+			details: {
+				...error.deployment,
+				timeoutMs: error.timeoutMs,
+				outcome: "unknown",
+				command,
+			},
+			cause: error,
+		},
+	);
 }
 
 export interface RunContext extends MainOptions {
@@ -285,36 +261,62 @@ export interface RunContext extends MainOptions {
 	readonly status: StatusReporter;
 }
 
+export function canPrompt(context: RunContext): boolean {
+	return (
+		context.stdin?.isTTY === true &&
+		context.mode === "pretty" &&
+		context.env["CI"] === undefined
+	);
+}
+
+function deployOverrides(parsed: ParsedArgs): DeployConfigInput {
+	return {
+		environment:
+			parsed.values.env === undefined ? undefined : normalizeEnvironment(parsed.values.env),
+		testGroupName: parsed.values.testGroup,
+		queueTimeoutSec: parsed.values.timeout,
+		requestTimeoutSec: parsed.values.requestTimeout,
+		uploadTimeoutSec: parsed.values.uploadTimeout,
+		updateProd: parsed.booleans.updateProd,
+		updateDev: parsed.booleans.updateDev,
+	};
+}
+
+function unsetSwitchPolicy(
+	parsed: ParsedArgs,
+	context: RunContext,
+): "prompt" | "required" | "server-default" {
+	if (parsed.booleans.dryRun) {
+		return "server-default";
+	}
+	if (!canPrompt(context)) {
+		return "required";
+	}
+	return parsed.booleans.yes ? "server-default" : "prompt";
+}
+
 async function runDeploy(parsed: ParsedArgs, context: RunContext): Promise<number> {
 	const { logger, env, cwd, color, status } = context;
 	const stdin = context.stdin ?? { isTTY: false };
 	// The terminal record exists before any prompt can appear: resolution
 	// failures then end on an error record from main()'s catch.
 	status.working("Reading config…");
-	const overrides: Record<string, unknown> = {};
-	if (parsed.values.env !== undefined) {
-		overrides["environment"] = normalizeEnvironment(parsed.values.env);
-	}
-	if (parsed.values.testGroup !== undefined) {
-		overrides["testGroupName"] = parsed.values.testGroup;
-	}
-	if (parsed.values.timeout !== undefined) {
-		overrides["queueTimeoutSec"] = parsed.values.timeout;
-	}
-	if (parsed.booleans.updateProd !== undefined) {
-		overrides["updateProd"] = parsed.booleans.updateProd;
-	}
-	if (parsed.booleans.updateDev !== undefined) {
-		overrides["updateDev"] = parsed.booleans.updateDev;
-	}
-
 	const { config, meta } = await resolveConfig({
 		cwd,
 		configPath: parsed.values.config,
 		env,
-		overrides,
+		overrides: deployOverrides(parsed),
 	});
 	logger.setCiUrls(meta.ciUrls);
+	const interactiveRun = canPrompt(context);
+	if (!parsed.booleans.dryRun) {
+		assertTrustedHost(
+			config.apiHost,
+			CONFIG_DEFAULTS.apiHost,
+			"API host",
+			parsed.booleans.allowCustomHosts,
+		);
+	}
 
 	// Route all CLI traffic through the configured proxy (flag > env >
 	// config) before any network call happens.
@@ -337,7 +339,12 @@ async function runDeploy(parsed: ParsedArgs, context: RunContext): Promise<numbe
 	// --interactive fills only what is still missing; it never overrides an
 	// explicit flag, env var, or config value.
 	let effectiveConfig = config;
-	if (parsed.booleans.interactive && stdin.isTTY === true && config.testGroupName === undefined) {
+	if (
+		parsed.booleans.interactive &&
+		interactiveRun &&
+		config.environment !== "production" &&
+		config.testGroupName === undefined
+	) {
 		const wantsGroup = await promptWithStatus(
 			status,
 			"question",
@@ -375,11 +382,10 @@ async function runDeploy(parsed: ParsedArgs, context: RunContext): Promise<numbe
 	const prodUndecided = config.environment !== "dev" && meta.sources["updateProd"] === undefined;
 	const devUndecided =
 		config.environment !== "production" && meta.sources["updateDev"] === undefined;
+	const switchPolicy = unsetSwitchPolicy(parsed, context);
 	let effectiveMeta = meta;
 	if (prodUndecided || devUndecided) {
-		const interactiveRun =
-			stdin.isTTY === true && context.mode === "pretty" && env["CI"] === undefined;
-		if (!interactiveRun && !parsed.booleans.dryRun) {
+		if (switchPolicy === "required") {
 			const hints = [
 				prodUndecided ? "--update-prod or --no-update-prod" : undefined,
 				devUndecided ? "--update-dev or --no-update-dev" : undefined,
@@ -392,7 +398,7 @@ async function runDeploy(parsed: ParsedArgs, context: RunContext): Promise<numbe
 		}
 		// --yes/--dry-run keep the flags unset: prompts stay silent and the
 		// plan reports the VK server default (upstream `noprompt` parity).
-		if (interactiveRun && !parsed.booleans.yes && !parsed.booleans.dryRun) {
+		if (switchPolicy === "prompt") {
 			const sources = { ...meta.sources };
 			if (prodUndecided) {
 				// Declining means "do not switch URLs" (update_prod=0), not
@@ -444,10 +450,7 @@ async function runDeploy(parsed: ParsedArgs, context: RunContext): Promise<numbe
 	// --yes, and CI runs, including pseudo-TTY CI (docker run -t and
 	// friends), which used to block forever.
 	const confirmCode =
-		stdin.isTTY === true &&
-		context.mode === "pretty" &&
-		env["CI"] === undefined &&
-		!parsed.booleans.yes
+		interactiveRun && !parsed.booleans.yes
 			? async () => {
 					logger.spinnerStop();
 					logger.info(
@@ -496,13 +499,7 @@ async function runDeploy(parsed: ParsedArgs, context: RunContext): Promise<numbe
 	// the deploy goes before anything leaves the machine. Auto-skipped for
 	// --yes/--dry-run, CI (CI env var), non-TTY stdin, and json/quiet modes
 	// (pipelines stay parseable).
-	if (
-		!parsed.booleans.yes &&
-		context.mode === "pretty" &&
-		stdin.isTTY === true &&
-		env["CI"] === undefined &&
-		!parsed.booleans.dryRun
-	) {
+	if (!parsed.booleans.yes && interactiveRun && !parsed.booleans.dryRun) {
 		const proceed = await promptWithStatus(status, "question", "Deploy?", () =>
 			confirm("Deploy?", true, {
 				signal: context.signal,
@@ -526,6 +523,7 @@ async function runDeploy(parsed: ParsedArgs, context: RunContext): Promise<numbe
 		sleep: context.sleep,
 		confirmCode,
 		dryRun: parsed.booleans.dryRun,
+		allowCustomHosts: parsed.booleans.allowCustomHosts,
 		onEvent: event => {
 			renderDeployEvent(logger, event);
 			reportDeployStatus(status, event);
@@ -552,6 +550,85 @@ async function runDeploy(parsed: ParsedArgs, context: RunContext): Promise<numbe
 	return 0;
 }
 
+async function runWait(parsed: ParsedArgs, context: RunContext): Promise<number> {
+	const { logger, env, cwd, status } = context;
+	const version = parsed.taskVersion;
+	if (version === undefined) {
+		throw new DeployError("user", "wait requires a hosting task version", {
+			code: "E_NO_VERSION",
+		});
+	}
+	const { config, meta } = await resolveConfig({
+		cwd,
+		env,
+		configPath: parsed.values.config,
+		overrides: { appId: parsed.values.appId, queueTimeoutSec: parsed.values.timeout },
+	});
+	if (!Number.isSafeInteger(config.appId) || config.appId < 1) {
+		throw new DeployError("user", "Set an app ID using --app-id, VKMA_APP_ID, or the config.", {
+			code: "E_NO_APP_ID",
+		});
+	}
+	const environment =
+		parsed.values.env === undefined
+			? config.environment
+			: normalizeEnvironment(parsed.values.env);
+	assertTrustedHost(
+		config.apiHost,
+		CONFIG_DEFAULTS.apiHost,
+		"API host",
+		parsed.booleans.allowCustomHosts,
+	);
+	setupProxy(
+		{ flagProxy: parsed.values.proxy, configProxy: config.proxy, env },
+		logger,
+		context.setGlobalProxyFromEnv ?? nativeSetGlobalProxyFromEnv()?.bind(http),
+	);
+	const accessToken = await resolveToken(config, meta, env);
+	logger.addSecret(accessToken);
+	logger.setCiUrls(meta.ciUrls);
+	const description = `app ${config.appId}, version ${version} (${environment})`;
+	status.working(`Watching ${description}`);
+	logger.spinnerStart(`Watching ${description}…`);
+	try {
+		const result = await waitForQueue({
+			appId: config.appId,
+			version,
+			environments: queueEnvironments(environment),
+			timeoutMs: config.queueTimeoutSec * 1000,
+			signal: context.signal,
+			accessToken,
+			apiHost: config.apiHost,
+			apiVersion: config.apiVersion,
+			fetchImpl: context.fetchImpl,
+			sleep: context.sleep,
+			onEvent: event => renderDeployEvent(logger, { type: "http", event }),
+			onQueueEvent: event => {
+				renderQueueEvent(logger, event);
+				reportQueueStatus(status, event);
+			},
+		});
+		logger.spinnerStop();
+		logger.emit({
+			level: "info",
+			event: "wait:complete",
+			message: `Hosting queue finished for ${description}`,
+			data: { appId: config.appId, version, environment, ...result },
+		});
+		status.done(`Hosting queue finished for ${description}`);
+		return 0;
+	} catch (error) {
+		if (isDeployError(error) && error.code === 205) {
+			throw new DeployError(
+				"user",
+				`VK requires a confirmation code for ${description}. Check the pending approval in VK; wait did not submit a code or create a new task.`,
+				{ code: 205, details: { appId: config.appId, version, environment } },
+			);
+		}
+		throw error;
+	}
+}
+
 async function runLogin(parsed: ParsedArgs, context: RunContext): Promise<number> {
 	const { logger, env, cwd, status } = context;
 	const stdin = context.stdin ?? { isTTY: false };
@@ -563,6 +640,12 @@ async function runLogin(parsed: ParsedArgs, context: RunContext): Promise<number
 		configPath: parsed.values.config,
 		env,
 	});
+	assertTrustedHost(
+		config.oauthHost,
+		CONFIG_DEFAULTS.oauthHost,
+		"OAuth host",
+		parsed.booleans.allowCustomHosts,
+	);
 	// Login talks to the OAuth endpoints. Proxy routing applies here too.
 	setupProxy(
 		{ flagProxy: parsed.values.proxy, configProxy: config.proxy, env },
@@ -572,7 +655,7 @@ async function runLogin(parsed: ParsedArgs, context: RunContext): Promise<number
 
 	let appId = config.appId;
 	if (!Number.isInteger(appId) || appId < 1) {
-		if (parsed.booleans.interactive && stdin.isTTY === true) {
+		if (parsed.booleans.interactive && canPrompt(context)) {
 			const answer = await promptWithStatus(
 				status,
 				"question",
@@ -606,19 +689,16 @@ async function runLogin(parsed: ParsedArgs, context: RunContext): Promise<number
 		signal: context.signal,
 		fetchImpl: context.fetchImpl,
 		sleep: context.sleep,
+		onEvent: event => renderDeployEvent(logger, { type: "http", event }),
 		onAuthUrl: url => {
-			// rawOut: the confirm URL's single-use code= parameter must stay
-			// readable; emit() would mask it via the redactor.
-			logger.rawOut(
-				`Open this URL to authorize vkma-deploy (browser should open automatically):\n  ${url}`,
-			);
+			logger.authLink(url, canPrompt(context));
 			// From here until the flow resolves, the user (not the CLI) is
 			// the limiting step; the spec kind is exactly `auth`.
 			status.blocked("auth", "Waiting for the authorization to be approved");
 		},
 		// The browser opens only in interactive runs; CI/tests/pipe stdin
 		// just get the printed URL.
-		openBrowser: stdin.isTTY === true ? (context.openUrl ?? openUrl) : undefined,
+		openBrowser: canPrompt(context) ? (context.openUrl ?? openUrl) : undefined,
 	});
 
 	const savedTo = await saveCredentials(
@@ -660,57 +740,140 @@ async function runConfig(parsed: ParsedArgs, context: RunContext): Promise<numbe
 		cwd,
 		configPath: parsed.values.config,
 		env,
+		overrides: deployOverrides(parsed),
 	});
 
-	const safeConfig = {
-		...config,
-		accessToken: config.accessToken !== undefined ? "***" : undefined,
+	const safeConfig = redactConfig(config);
+	const token = await findDeployToken(config, meta, env);
+	const proxy = resolveProxy({ flagProxy: parsed.values.proxy, configProxy: config.proxy, env });
+	const proxyAvailable =
+		context.setGlobalProxyFromEnv !== undefined || nativeSetGlobalProxyFromEnv() !== undefined;
+	const switchPolicy = unsetSwitchPolicy(parsed, context);
+	const effective = {
+		cwd,
+		configPath: meta.configPath ?? null,
+		paths: resolveBuildPaths(config, cwd),
+		token: {
+			source: token?.source ?? "missing",
+			envVar:
+				token?.source === "env"
+					? ENV_NAMES.accessToken.find(name => Boolean(env[name]))
+					: undefined,
+		},
+		proxy:
+			proxy === undefined
+				? null
+				: {
+						source: proxy.source,
+						origin: diagnosticOrigin(proxy.url),
+						status: proxyAvailable ? "configured" : "unsupported",
+					},
+		urlSwitch: {
+			production: explainUrlSwitch(
+				config.environment !== "dev",
+				config.updateProd,
+				meta.sources.updateProd,
+				switchPolicy,
+			),
+			dev: explainUrlSwitch(
+				config.environment !== "production",
+				config.updateDev,
+				meta.sources.updateDev,
+				switchPolicy,
+			),
+		},
 	};
 	if (parsed.booleans.json) {
-		logger.info("config", { config: safeConfig, meta });
+		logger.info("config", { config: safeConfig, meta, effective });
 		return 0;
 	}
 
 	const origin = meta.configPath ?? "no config file (defaults + env)";
 	logger.info(`Config: ${origin}${meta.legacy ? " [legacy vk-hosting-config.json]" : ""}`);
+	logger.info(`Project: ${cwd}`);
 	if (meta.ciUrls) {
 		logger.info("CI_URLS is set: URL output uses raw keys");
 	}
-	const stored = await loadCredentials(env);
 	logger.info(
-		stored === undefined
-			? "Token: none stored (run vkma-deploy login)"
-			: `Token: stored (${stored.source === "vkma" ? "vkma credentials" : "upstream configstore fallback"})`,
+		effective.token.source === "missing"
+			? "Token: missing (run vkma-deploy login or set VKMA_ACCESS_TOKEN)"
+			: `Token: *** (${effective.token.envVar ?? effective.token.source})`,
+	);
+	logger.info(
+		effective.proxy === null
+			? "Proxy: none configured"
+			: `Proxy: ${effective.proxy.origin} (${effective.proxy.source}${proxyAvailable ? "; NO_PROXY honored" : "; unavailable on this runtime"})`,
+	);
+	logger.info(
+		`URL switch: prod ${formatUrlSwitch(effective.urlSwitch.production)} · dev ${formatUrlSwitch(effective.urlSwitch.dev)}`,
 	);
 	for (const warning of meta.warnings) {
 		logger.warn(warning);
 	}
 	for (const [key, value] of Object.entries(safeConfig)) {
+		if (
+			key === "accessToken" ||
+			key === "proxy" ||
+			key === "updateProd" ||
+			key === "updateDev"
+		) {
+			continue;
+		}
 		const source = meta.sources[key as keyof ResolvedConfig];
 		const suffix = source === undefined ? "" : `  (${source})`;
+		const shown =
+			key === "staticPath"
+				? effective.paths.staticPath
+				: key === "bundle"
+					? effective.paths.bundlePath
+					: value;
 		logger.info(
-			`  ${key} = ${value === undefined ? "(unset)" : JSON.stringify(value)}${suffix}`,
+			`  ${key} = ${shown === undefined ? "(unset)" : JSON.stringify(shown)}${suffix}`,
 		);
 	}
 	return 0;
 }
 
-/**
- * One URL-switch cell of the deploy plan: the value plus where it came
- * from, or the server default when no layer provided it. Color mirrors
- * the logger's semantics: a switching production target is a caution
- * (yellow), an undecided one is secondary info (dim).
- */
-function urlSwitchLabel(
+function explainUrlSwitch(
+	targeted: boolean,
 	value: boolean | undefined,
 	source: ConfigSource | undefined,
-	options: { color: boolean; caution: boolean },
-): string {
-	if (value === undefined) {
-		return paint("server default", "dim", options.color);
+	policy: ReturnType<typeof unsetSwitchPolicy>,
+) {
+	return {
+		behavior: !targeted
+			? ("not-targeted" as const)
+			: value === undefined
+				? policy
+				: ("explicit" as const),
+		value: value ?? null,
+		source: source ?? null,
+	};
+}
+
+function formatUrlSwitch(switchState: ReturnType<typeof explainUrlSwitch>): string {
+	switch (switchState.behavior) {
+		case "not-targeted":
+			return "not targeted";
+		case "prompt":
+			return "will prompt";
+		case "required":
+			return "explicit choice required";
+		case "server-default":
+			return "server default";
+		case "explicit":
+			return urlSwitchLabel(switchState.value ?? undefined, switchState.source ?? undefined);
 	}
-	const label = `${value ? "yes" : "no"}${source === undefined ? "" : ` (${source})`}`;
-	return options.caution && value ? paint(label, "yellow", options.color) : label;
+}
+
+/**
+ * One URL-switch cell: the value and where it came from, or the server default.
+ */
+function urlSwitchLabel(value: boolean | undefined, source: ConfigSource | undefined): string {
+	if (value === undefined) {
+		return "server default";
+	}
+	return `${value ? "yes" : "no"}${source === undefined ? "" : ` (${source})`}`;
 }
 
 /**
@@ -750,17 +913,27 @@ function renderDeployPlan(
 		logger.info("deploy plan", { plan });
 		return;
 	}
-	logger.info(
-		[
-			"Deploy plan:",
-			`  app:        ${String(config.appId)}${meta.configPath === undefined ? "" : `  (${meta.configPath})`}`,
-			// No fetched title, no line: the id alone is a complete plan.
-			...(appName === undefined ? [] : [`  name:       ${appName}`]),
-			`  target:     ${target}  (environment: ${config.environment})`,
-			`  URL switch: prod ${urlSwitchLabel(config.updateProd, meta.sources["updateProd"], { color, caution: true })} · dev ${urlSwitchLabel(config.updateDev, meta.sources["updateDev"], { color, caution: false })}`,
-			`  test group: ${config.testGroupName ?? "—"}`,
-			`  bundle:     ${config.bundle ?? config.staticPath ?? "—"} · endpoints: ${endpoints}`,
-		].join("\n"),
+	const prod = urlSwitchLabel(config.updateProd, meta.sources["updateProd"]);
+	const dev = urlSwitchLabel(config.updateDev, meta.sources["updateDev"]);
+	const policy = `  URL switch: prod ${prod} · dev ${dev}`;
+	const message = [
+		"Deploy plan:",
+		`  app:        ${String(config.appId)}${meta.configPath === undefined ? "" : `  (${meta.configPath})`}`,
+		// No fetched title, no line: the id alone is a complete plan.
+		...(appName === undefined ? [] : [`  name:       ${appName}`]),
+		`  target:     ${target}  (environment: ${config.environment})`,
+		policy,
+		`  test group: ${config.testGroupName ?? "—"}`,
+		`  bundle:     ${config.bundle ?? config.staticPath ?? "—"} · endpoints: ${endpoints}`,
+	].join("\n");
+	logger.emit({ level: "info", event: "info", message }, text =>
+		color
+			? text.replace(
+					policy,
+					() =>
+						`  URL switch: prod ${config.updateProd === true ? paint(prod, "yellow", true) : prod} · dev ${dev}`,
+				)
+			: text,
 	);
 	if (
 		config.updateProd === true &&
@@ -792,18 +965,22 @@ async function lookupAppName(
 	context: RunContext,
 ): Promise<string | undefined> {
 	try {
-		const title = await getAppTitle(config.appId, {
-			accessToken: await resolveToken(config, meta, context.env),
-			apiHost: config.apiHost,
-			apiVersion: config.apiVersion,
-			signal: context.signal,
-			fetchImpl: context.fetchImpl,
-			sleep: context.sleep,
-			// One attempt: a decoration must not put the deploy through a
-			// backoff sequence over a missing title.
-			maxAttempts: 1,
-			onEvent: event => renderDeployEvent(context.logger, { type: "http", event }),
-		});
+		const signal = deadlineSignal(context.signal, Date.now() + 1500);
+		const title = await awaitWithAbort(
+			getAppTitle(config.appId, {
+				accessToken: await resolveToken(config, meta, context.env),
+				apiHost: config.apiHost,
+				apiVersion: config.apiVersion,
+				signal,
+				fetchImpl: context.fetchImpl,
+				sleep: context.sleep,
+				// One attempt: a decoration must not put the deploy through a
+				// backoff sequence over a missing title.
+				maxAttempts: 1,
+				onEvent: event => renderDeployEvent(context.logger, { type: "http", event }),
+			}),
+			signal,
+		);
 		return title === undefined ? undefined : singleLine(title);
 	} catch (error) {
 		if (context.signal?.aborted === true) {
@@ -900,8 +1077,7 @@ function renderDeployEvent(logger: CliLogger, event: DeployEvent): void {
 					request: part,
 				});
 			} else if (part.kind === "response") {
-				const body = part.body === undefined ? "" : ` ${logger.redactString(part.body)}`;
-				logger.debug(`← ${String(part.status ?? "?")}${body}`.trim(), {
+				logger.debug(`← ${String(part.status ?? "?")}`, {
 					request: part,
 				});
 			} else {
@@ -962,7 +1138,9 @@ function renderQueueEvent(logger: CliLogger, event: QueueEvent): void {
 		case 206:
 			if (event.testGroupUrl !== undefined) {
 				const url = event.testGroupUrl;
-				pauseQueueSpinner(logger, () => logger.info(`Test group URL: ${url}`));
+				pauseQueueSpinner(logger, () =>
+					logger.info(`Test group URL: ${singleLine(url) ?? "—"}`),
+				);
 			}
 			break;
 		default:
@@ -987,7 +1165,7 @@ function renderSuccess(logger: CliLogger, result: DeployResult): void {
 		`Deploy complete: version ${String(result.version)} in ${(result.durationMs / 1000).toFixed(1)}s`,
 	);
 	if (result.testGroupUrl !== undefined) {
-		logger.info(`Test group URL: ${result.testGroupUrl}`);
+		logger.info(`Test group URL: ${singleLine(result.testGroupUrl) ?? "—"}`);
 	}
 }
 

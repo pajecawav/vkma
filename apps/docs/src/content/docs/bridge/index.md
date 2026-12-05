@@ -1,12 +1,12 @@
 ---
-title: "@vkma.dev/bridge"
-description: "Отправка запросов VK Bridge, подписка на события хоста, таймауты и отмена."
+title: "VK Bridge для мини-приложений ВКонтакте"
+description: "Подключите независимый VK Bridge: примеры VKWebAppInit, получения данных пользователя и подписки на события, таймауты и отладка запросов."
 sidebar:
     order: 0
     label: "Обзор"
 ---
 
-`@vkma.dev/bridge` позволяет вызывать методы VK Bridge и получать события от хоста. Пакет не зависит от `@vkontakte/vk-bridge` и поддерживает знакомые методы `send`, `subscribe` и `supportsAsync`.
+`@vkma.dev/bridge` — независимая альтернатива [официальному `@vkontakte/vk-bridge`](https://github.com/VKCOM/vk-bridge). Пакет позволяет вызывать методы VK Bridge и получать события от хоста. Поддерживает знакомые методы `send`, `subscribe` и `supportsAsync`.
 
 Установите его в проект мини-приложения:
 
@@ -78,6 +78,7 @@ const offEvent = bridge.onEvent(event => console.log(event.kind, event.payload))
 - [Создание отдельных экземпляров](/bridge/instances/)
 - [Журнал событий](/bridge/tap/)
 - [Проверка методов и окружения](/bridge/transports/)
+- [Первый запуск мини-приложения внутри ВКонтакте](/create-vk-mini-app/)
 
 ## Ссылки
 

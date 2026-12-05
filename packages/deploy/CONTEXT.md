@@ -23,20 +23,17 @@ Two distinct contracts over the same config:
 ## Retry budget
 
 One operation = one attempt budget (`maxAttempts`, default 3). The
-budget is owned by `runWithRetry` in `src/api/retry.ts` and covers
-transport failures, retriable HTTP statuses, and VK error 6 together.
-Retry loops never nest: `httpOnce` is single-shot, and every caller
-composes through the same module with one backoff formula
-(`base * 2^(attempt-1) + jitter(0..250)`).
+budget covers eligible failures across all layers of one operation. An
+explicit recoverable VK error can consume another attempt. A lost or
+unreadable reply to a hosting mutation leaves its outcome unknown; the
+client cannot assume the mutation failed and replay it.
 
 ## Redaction boundary
 
-Everything printed or thrown crosses the redactor — `details`/`data`
-structurally, and **messages through `redactString`** at the logger seam
-(`emit()`/`fail()`). Raw server payloads (VK `error` objects, OAuth
-responses) live in `details`, never inside message templates. The single
-deliberate exemption is `rawOut`: the OAuth confirm URL, whose one-time
-`code=` parameter the user must see unmasked.
+Diagnostics are safe to forward to telemetry: they contain request
+origins and statuses, no credentials or raw response payloads. The
+**OAuth approval link** is a user handoff, separate from diagnostics. It
+includes the one-time authorization code so the user can approve access.
 
 ## Status reports (OSC 7501)
 

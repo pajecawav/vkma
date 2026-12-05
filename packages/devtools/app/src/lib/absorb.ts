@@ -23,15 +23,9 @@ const key = (event: WireEvent): string => `${event.runId}:${event.seq}`;
  * the old plugin in memory) forms its own legacy epoch: bare-seq absorb,
  * not a drop.
  *
- * `replayFloor` is for STREAMED batches only (the reader replays the
- * stream's window on subscribe). The ring is the single source of truth
- * and it SHRINKS (a reload's session reset purges a client, the byte
- * budget evicts the oldest), while the stream's window only remembers. A
- * replayed event of the snapshot's run at or below the floor that the
- * state does not hold has therefore left the ring: history the node
- * dropped, never live traffic, and it must not come back. Other runs take
- * no floor: their seqs are their own. The snapshot itself is the truth:
- * it replaces the state on connect, and the floor is read off it.
+ * The subscription snapshot sets the floor. A batch that overlaps it
+ * cannot restore history the server already purged or evicted. Other
+ * runs have their own sequence numbers and do not use that floor.
  */
 export function absorbEvents(
 	prev: WireEvent[],

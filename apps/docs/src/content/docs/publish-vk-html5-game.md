@@ -1,0 +1,80 @@
+---
+title: "Как запустить и опубликовать HTML5-игру во ВКонтакте"
+description: "Минимальный пример HTML5-игры с VK Bridge: соберите игру, настройте HTTPS-размещение, проверьте запуск в VK Games и подайте заявку в каталог."
+sidebar:
+    label: "Публикация HTML5-игры"
+---
+
+Этот гайд про **VK Games** — HTML5-игры, которые запускаются внутри ВКонтакте. Инструкции для отдельной площадки VK Play здесь не нужны. Если у вас уже есть игра, добавьте `VKWebAppInit` в её точку входа и переходите к размещению.
+
+## 1. Соберите минимальную игру
+
+Кнопка со счётчиком проверяет, что HTML и JavaScript загрузились. Строка под кнопкой показывает отдельно, ответил ли [официальный VK Bridge](https://dev.vk.ru/ru/games/bridge) на `VKWebAppInit`. Так можно отличить ошибку загрузки игры от ошибки связи с VK.
+
+```sh
+mkdir vk-clicker
+cd vk-clicker
+npm init -y
+npm install @vkontakte/vk-bridge
+npm install -D vite
+```
+
+```html
+<!-- index.html -->
+<!doctype html>
+<html lang="ru">
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>VK Clicker</title>
+    <button id="score" type="button">Очки: 0</button>
+    <p id="bridge-status" role="status">Открыто вне ВКонтакте</p>
+    <script type="module" src="./main.js"></script>
+</html>
+```
+
+```js
+// main.js
+import bridge from "@vkontakte/vk-bridge";
+
+if (!bridge.isStandalone()) {
+    const status = document.querySelector("#bridge-status");
+    status.textContent = "Ждём ответ от VK Bridge…";
+    void bridge
+        .send("VKWebAppInit")
+        .then(() => {
+            status.textContent = "VK Bridge ответил на VKWebAppInit";
+        })
+        .catch(error => {
+            status.textContent = "Ошибка VKWebAppInit";
+            console.error("VKWebAppInit:", error);
+        });
+}
+
+const button = document.querySelector("#score");
+let score = 0;
+button.addEventListener("click", () => {
+    score += 1;
+    button.textContent = `Очки: ${score}`;
+});
+```
+
+```sh
+npx vite build --base=./
+npx vite preview
+```
+
+Откройте локальный адрес из терминала. Кнопка должна увеличивать счётчик, а строка под ней — показывать «Открыто вне ВКонтакте». После запуска игры внутри VK строка должна подтвердить ответ на `VKWebAppInit`. Для публикации нужны файлы из `dist/`. Относительные пути позволяют загрузить ресурсы и при размещении игры в подкаталоге.
+
+## 2. Зарегистрируйте игру и настройте размещение
+
+1. В [кабинете разработчика VK](https://dev.vk.ru/ru/admin/apps-list) выберите **Создать приложение → Игра**. Укажите название и жанр и сохраните ID игры.
+2. Разместите содержимое `dist/` на публичном HTTPS-хостинге. Подойдёт [хостинг статики VK Games](https://dev.vk.ru/ru/games/development/hosting/overview) или свой сервер с HTTPS. Откройте URL напрямую и проверьте, что HTML и ресурсы загружаются.
+3. В [разделе «Настройки → Размещение»](https://dev.vk.ru/ru/games/settings/general/placement) укажите URL для нужных платформ. Для закрытой проверки используйте **Режим разработки** и отдельный URL для разработки. Скопируйте ссылку на игру из кабинета и откройте её как администратор.
+
+## 3. Проверьте запуск и отправьте игру на модерацию
+
+- **Игра работает по прямому URL, но не открывается в браузерном VK.** Посмотрите консоль: для запуска в iframe сервер не должен запрещать встраивание через `X-Frame-Options` или `Content-Security-Policy: frame-ancestors`.
+- **В браузере работает, на телефоне нет.** Проверьте URL для мобильного приложения в кабинете, доверенный HTTPS-сертификат и загрузку ресурсов по HTTPS. Откройте именно ссылку игры в мобильном ВКонтакте.
+- **Не видно ответа на `VKWebAppInit`.** Убедитесь, что игра запущена внутри VK. Посмотреть реальные сообщения на десктопе можно через [расширение VKMA Devtools](/devtools/extension/).
+
+Размещение файлов и появление в каталоге — разные шаги. После проверки игры подготовьте описание, иконку и скриншоты и отправьте заявку по [правилам публикации в каталоге VK Games](https://dev.vk.ru/ru/games/catalog/moderation). За требованиями к запуску и различиями между платформами сверяйтесь с [инструкцией VK Games](https://dev.vk.ru/ru/games/getting-started).

@@ -4,6 +4,7 @@ import { unzipSync } from "fflate";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { DeployError } from "../errors.ts";
 import { createFetchSpy, instantSleep, makeTempDir, route, type FetchSpy } from "../test-utils.ts";
+import { zipDirectory } from "../zip.ts";
 import { deploy, type DeployEvent, type DeployOptions } from "./flow.ts";
 
 function encodeAscii(text: string): Uint8Array {
@@ -222,6 +223,34 @@ describe("deploy()", () => {
 		expect(serverUrl).not.toContain("endpoint_mvk");
 	});
 
+	it("finds rooted and escaped endpoint paths while preserving the VK parameters", async () => {
+		await fs.writeFile(path.join(root, "build", "my file.html"), "page");
+		const endpoints = { mobile: "/index.html", web: "/my%20file.html?v=9#top" };
+		await deploy(undefined, { ...baseOptions(), overrides: { endpoints } });
+
+		for (const call of [spy.calls[0], spy.calls[2]]) {
+			const query = new URL(call?.url ?? "").searchParams;
+			expect(query.get("endpoint_mobile")).toBe(endpoints.mobile);
+			expect(query.get("endpoint_web")).toBe(endpoints.web);
+		}
+	});
+
+	it("finds an endpoint containing spaces in a prebuilt ZIP", async () => {
+		await fs.writeFile(path.join(root, "build", "my file.html"), "page");
+		const { archive } = await zipDirectory(path.join(root, "build"));
+		await fs.writeFile(path.join(root, "prebuilt.zip"), archive);
+		await expect(
+			deploy(
+				{
+					appId: 42,
+					bundle: "prebuilt.zip",
+					endpoints: { web: "/my file.html" },
+				},
+				{ ...baseOptions(), dryRun: true },
+			),
+		).resolves.toMatchObject({ dryRun: true });
+	});
+
 	it("honors apiVersion 5.131 pinned for upstream parity", async () => {
 		await fs.writeFile(
 			path.join(root, "vkma-deploy.config.json"),
@@ -314,13 +343,64 @@ describe("deploy()", () => {
 
 	it("supports a prebuilt bundle file", async () => {
 		await fs.rm(path.join(root, "vkma-deploy.config.json"));
-		await fs.writeFile(path.join(root, "prebuilt.zip"), "PK-zip-content");
-		await deploy(undefined, {
+		const { archive } = await zipDirectory(path.join(root, "build"));
+		await fs.writeFile(path.join(root, "prebuilt.zip"), archive);
+		const result = await deploy(undefined, {
 			...baseOptions(),
 			overrides: { appId: 42, bundle: "./prebuilt.zip", endpoints: { web: "index.html" } },
 		});
-		const uploadBody = new TextDecoder().decode(spy.calls[1]?.bodyBytes ?? new Uint8Array());
-		expect(uploadBody).toContain("PK-zip-content");
+		expect(indexOfBytes(spy.calls[1]?.bodyBytes ?? new Uint8Array(), archive)).toBeGreaterThan(
+			0,
+		);
+		expect(result.bundleFiles).toBe(2);
+	});
+
+	it("validates a prebuilt ZIP and its endpoints before uploading", async () => {
+		const config = { appId: 42, bundle: "prebuilt.zip", endpoints: { web: "missing.html" } };
+		const options = { ...baseOptions(), dryRun: true };
+		const file = path.join(root, config.bundle);
+		await fs.writeFile(file, "plain text");
+		await expect(deploy(config, options)).rejects.toMatchObject({ code: "E_BAD_ZIP" });
+		await fs.writeFile(file, (await zipDirectory(path.join(root, "build"))).archive);
+		await expect(deploy(config, options)).rejects.toMatchObject({ code: "E_NO_ENDPOINT" });
+		expect(spy.calls).toHaveLength(0);
+	});
+
+	it("rejects an endpoint inside a directory that the archive skips", async () => {
+		await fs.symlink(path.join(root, "build", "assets"), path.join(root, "build", "linked"));
+		const config = { appId: 42, staticPath: "./build", endpoints: { web: "linked/app.js" } };
+		await expect(deploy(config, { ...baseOptions(), dryRun: true })).rejects.toMatchObject({
+			code: "E_NO_ENDPOINT",
+		});
+	});
+
+	it("uses inline input as the base, then env and explicit overrides", async () => {
+		await fs.writeFile(path.join(root, "vkma-deploy.config.json"), "invalid JSON");
+		const config = { appId: 42, staticPath: "./build", endpoints: { web: "index.html" } };
+		const options = { ...baseOptions(), dryRun: true, env: { VKMA_APP_ID: "43" } };
+		await expect(deploy(config, options)).resolves.toMatchObject({ appId: 43 });
+		await expect(
+			deploy(config, { ...options, overrides: { appId: 44 } }),
+		).resolves.toMatchObject({ appId: 44 });
+	});
+
+	it("does no work for an already-aborted dry run", async () => {
+		await expect(
+			deploy(undefined, { ...baseOptions(), dryRun: true, signal: AbortSignal.abort() }),
+		).rejects.toMatchObject({ kind: "aborted" });
+		expect(events).toHaveLength(0);
+	});
+
+	it("redacts credentials in config and HTTP events", async () => {
+		const options = baseOptions();
+		await deploy(undefined, {
+			...options,
+			overrides: { proxy: "https://demo:sample-password@proxy.example" },
+		});
+		const logged = JSON.stringify(events);
+		expect(logged).not.toContain("sample-password");
+		expect(logged).not.toContain("flow-token-1");
+		expect(logged).not.toContain("upload.vk/ticket");
 	});
 
 	it("propagates queue timeouts as network errors", async () => {
@@ -352,6 +432,41 @@ describe("deploy()", () => {
 		}).catch((e: unknown) => e);
 		expect(error).toBeInstanceOf(DeployError);
 		expect((error as DeployError).code).toBe("E_QUEUE_TIMEOUT");
+		expect((error as DeployError).details).toMatchObject({
+			appId: 42,
+			version: 556,
+			environment: "both",
+			outcome: "unknown",
+		});
+	});
+
+	it.each([
+		["getGoHostingUploadServer", "upload-server", "E_DEPLOY_PHASE_TIMEOUT"],
+		["upload.vk/ticket", "upload", "E_DEPLOY_PHASE_TIMEOUT"],
+		["createGoHostingTask", "create-task", "E_MUTATION_OUTCOME_UNKNOWN"],
+	])("stops a stalled %s and identifies the phase", async (match, phase, code) => {
+		let attempts = 0;
+		await expect(
+			deploy(undefined, {
+				...baseOptions(),
+				overrides: { requestTimeoutSec: 1, uploadTimeoutSec: 1 },
+				fetchImpl: (url, init) => {
+					if (!url.includes(match)) {
+						return spy.fetchImpl(url, init);
+					}
+					attempts += 1;
+					return new Promise(() => {}); // Deliberately ignore the abort signal.
+				},
+			}),
+		).rejects.toMatchObject({
+			code,
+			details: {
+				phase,
+				timeoutMs: 1000,
+				outcome: phase === "create-task" ? "unknown" : "task-not-submitted",
+			},
+		});
+		expect(attempts).toBe(1);
 	});
 
 	it("reads the legacy vk-hosting-config.json as a drop-in", async () => {

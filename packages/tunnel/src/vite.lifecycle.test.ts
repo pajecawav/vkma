@@ -5,7 +5,7 @@ import path from "node:path";
 import type { Plugin, UserConfig } from "vite";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { mergeRecordFile } from "./core/identity.ts";
-import { createTunnel } from "./core/tunnel.ts";
+import { createTunnel, getTunnelProvider } from "./core/tunnel.ts";
 import type { TunnelHandle } from "./core/types.ts";
 import { TunnelError } from "./errors.ts";
 import { EXIT_CLOSE_CAP_MS, installExitGuard } from "./vite-exit.ts";
@@ -144,15 +144,35 @@ beforeEach(() => {
 	});
 });
 
-afterEach(() => {
+afterEach(async () => {
 	// The httpServer "close" event is vite's own shutdown path for the plugin.
 	for (const httpServer of httpServers) {
 		httpServer.emit("close");
 	}
+	await new Promise<void>(resolve => setImmediate(resolve));
 	vi.restoreAllMocks();
 });
 
 describe("vkmaTunnel lifecycle", () => {
+	it.each([
+		{ address: "127.0.0.2", expected: "127.0.0.2" },
+		{ address: "0.0.0.0", expected: "127.0.0.1" },
+		{ address: "::", expected: "::1" },
+		{ address: "::1", expected: "::1" },
+		{ address: "127.0.0.2", host: "override.test", expected: "override.test" },
+	])("uses $expected as the tunnel target for $address", async ({ address, host, expected }) => {
+		tunnelComesUp();
+		const plugin = vkmaTunnel({ host })[0] as Plugin;
+		const server = fakeServer(dirs.root);
+		server.httpServer.address = () => ({ address, family: "IPv4", port: 4321 });
+		hookOf(plugin.configureServer)?.(server as never);
+		await vi.waitFor(() => {
+			expect(createTunnel).toHaveBeenCalledWith(
+				expect.objectContaining({ host: expected, port: 4321 }),
+			);
+		});
+	});
+
 	it("survives a route conflict delivered before createTunnel resolves", async () => {
 		vi.mocked(createTunnel).mockImplementation(async options => {
 			emitTakeoverSequence(options);
@@ -255,7 +275,7 @@ describe("vkmaTunnel keep-alive", () => {
 });
 
 describe("vkmaTunnel shutdown", () => {
-	it("owns Vite's unhandled exit signals only while a tunnel is live", async () => {
+	it("owns Vite's unhandled exit signals until the tunnel has stopped", async () => {
 		// Vite registers nothing; neither does this test worker.
 		expect(process.listenerCount("SIGINT")).toBe(0);
 		expect(process.listenerCount("SIGHUP")).toBe(0);
@@ -263,7 +283,6 @@ describe("vkmaTunnel shutdown", () => {
 
 		const { plugin } = await boot({ profile: "app" });
 
-		// The guard is installed once the tunnel is up.
 		await vi.waitFor(() => {
 			expect(process.listenerCount("SIGINT")).toBe(1);
 			expect(process.listenerCount("SIGHUP")).toBe(1);
@@ -274,8 +293,24 @@ describe("vkmaTunnel shutdown", () => {
 		expect(process.listenerCount("SIGHUP")).toBe(0);
 	});
 
+	it("releases the exit guard and keep-alive hold on a fatal tunnel error", async () => {
+		let fail: (error: Error) => void = () => undefined;
+		const closed = new Promise<void>((_, reject) => {
+			fail = reject;
+		});
+		vi.mocked(createTunnel).mockImplementation(async () => ({ ...fakeHandle(), closed }));
+		await boot({ profile: "app" });
+		await vi.waitFor(() => expect(output()).toContain(URL));
+
+		fail(new Error("bridge stopped"));
+		await vi.waitFor(() => expect(httpServers[0]?.keepAliveTimeout).toBe(5000));
+		expect(process.listenerCount("SIGINT")).toBe(0);
+	});
+
 	it("closeServer waits for the tunnel close — but never longer than the cap", async () => {
 		// A wedged SDK teardown: `close()` never settles.
+		const cap = getTunnelProvider("opentunnel").closeTimeoutMs?.() ?? 0;
+		expect(cap).toBeGreaterThanOrEqual(5000);
 		let closeCalls = 0;
 		vi.mocked(createTunnel).mockImplementation(async () => ({
 			...fakeHandle(),
@@ -295,7 +330,7 @@ describe("vkmaTunnel shutdown", () => {
 			).then(() => {
 				settled = true;
 			});
-			await vi.advanceTimersByTimeAsync(EXIT_CLOSE_CAP_MS - 1);
+			await vi.advanceTimersByTimeAsync(cap - 1);
 			// One millisecond short of the cap: still waiting for the SDK.
 			expect(settled).toBe(false);
 			await vi.advanceTimersByTimeAsync(1);
@@ -312,7 +347,7 @@ describe("vkmaTunnel shutdown", () => {
 		let closeCalls = 0;
 		vi.mocked(createTunnel).mockImplementation(async () => ({
 			...fakeHandle(),
-			closeTimeoutMs: 5000,
+			closeTimeoutMs: 6000,
 			close: () => {
 				closeCalls += 1;
 				return new Promise<void>(() => undefined);
@@ -332,7 +367,7 @@ describe("vkmaTunnel shutdown", () => {
 			await vi.advanceTimersByTimeAsync(EXIT_CLOSE_CAP_MS);
 			// The plugin's own cap passed; the child is still inside its grace.
 			expect(settled).toBe(false);
-			await vi.advanceTimersByTimeAsync(5000 - EXIT_CLOSE_CAP_MS - 1);
+			await vi.advanceTimersByTimeAsync(6000 - EXIT_CLOSE_CAP_MS - 1);
 			expect(settled).toBe(false);
 			await vi.advanceTimersByTimeAsync(1);
 			await closing;
@@ -364,6 +399,7 @@ describe("vkmaTunnel shutdown", () => {
 		});
 		const { plugin } = await boot({ profile: "app" });
 		await vi.waitFor(() => expect(createTunnel).toHaveBeenCalled());
+		expect(process.listenerCount("SIGINT")).toBe(1);
 
 		httpServers[0]?.emit("close");
 		let settled = false;
@@ -378,7 +414,7 @@ describe("vkmaTunnel shutdown", () => {
 		await new Promise(resolve => setTimeout(resolve, 10));
 		expect(settled).toBe(false);
 		await closing;
-		// Nothing was announced, nothing installed, and it is not a failure.
+		// Nothing was announced and the guard was released after the unwind.
 		expect(output()).not.toContain(URL);
 		expect(output()).not.toContain("failed to start");
 		expect(process.listenerCount("SIGINT")).toBe(0);
@@ -554,6 +590,29 @@ describe("vkmaTunnel config hook (Vite snapshots allowedHosts at startup)", () =
 
 		expect(userConfig.server?.allowedHosts).toBe(true);
 		expect(userConfig.preview?.allowedHosts).toEqual(["x.dev", HOSTNAME]);
+	});
+
+	it("allows the configured opentunnel route instead of the route from the last run", async () => {
+		const profile = "named-route";
+		const routedHostname = `mobile.${HOSTNAME}`;
+		const routedUrl = `https://${routedHostname}`;
+		await mergeRecordFile(dirs.dataDir, profile, { hostname: HOSTNAME, lastRoute: "old" });
+		vi.mocked(createTunnel).mockImplementation(async () => ({
+			...fakeHandle(),
+			profile,
+			primaryUrl: routedUrl,
+			urls: { mobile: routedUrl },
+		}));
+
+		const { userConfig } = await boot(
+			{ profile, hostRewrite: false, opentunnel: { route: "mobile" } },
+			{ preview: { allowedHosts: ["x.dev"] } },
+		);
+
+		expect(userConfig.server?.allowedHosts).toEqual([routedHostname]);
+		expect(userConfig.preview?.allowedHosts).toEqual(["x.dev", routedHostname]);
+		await vi.waitFor(() => expect(output()).toContain(routedUrl));
+		expect(output()).not.toContain("403 until the next restart");
 	});
 
 	it("adds nothing for a brand-new profile", async () => {

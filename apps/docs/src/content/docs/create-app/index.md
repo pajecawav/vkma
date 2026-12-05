@@ -8,6 +8,8 @@ sidebar:
 
 `@vkma.dev/create-app` создаёт проект на React, TypeScript и Vite с подключёнными мостом и devtools. Нужен Node.js 22.18 или новее.
 
+Если это ваше первое мини-приложение, начните с [гайда от регистрации до запуска внутри ВКонтакте](/create-vk-mini-app/).
+
 ```sh
 npm create @vkma.dev/app my-app
 # или: pnpm create @vkma.dev/app my-app · yarn create @vkma.dev/app my-app
@@ -31,7 +33,7 @@ npm run dev
 | `vkui`                  | `base` + VKUI 8, навигация Epic/Tabbar на локальном состоянии                                |
 | `router` (по умолчанию) | `base` + `@vkma.dev/router` + VKUI, `View`, панели, модальные окна и popout, управляемые URL |
 
-Подробнее о выборе в разделе [«Пресеты»](/create-app/presets/). Для запуска из скрипта укажите `--preset` и `--pm`, см. [CLI](/create-app/cli/).
+Подробнее о выборе в разделе [«Пресеты»](/create-app/presets/). Для запуска из скрипта укажите `--preset`, см. [CLI](/create-app/cli/).
 
 ## После создания проекта
 

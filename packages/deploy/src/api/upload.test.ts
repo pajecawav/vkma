@@ -53,6 +53,38 @@ describe("uploadBundle", () => {
 		expect(spy.calls.length).toBe(2);
 	});
 
+	it("sends a complete streaming multipart body with native fetch", async () => {
+		let received: { bytes: Buffer; length: number } | undefined;
+		const server = createServer((request, response) => {
+			const chunks: Buffer[] = [];
+			request.on("data", (chunk: Buffer) => chunks.push(chunk));
+			request.on("end", () => {
+				received = {
+					bytes: Buffer.concat(chunks),
+					length: Number(request.headers["content-length"]),
+				};
+				response.end(JSON.stringify({ ok: 1 }));
+			});
+		});
+		try {
+			server.listen(0, "127.0.0.1");
+			await once(server, "listening");
+			const address = server.address();
+			if (address === null || typeof address === "string") {
+				throw new Error("Missing test server address");
+			}
+			await expect(
+				uploadBundle("https://upload.example/", ARCHIVE, {
+					fetchImpl: (_url, init) => fetch(`http://127.0.0.1:${address.port}/`, init),
+				}),
+			).resolves.toEqual({ ok: 1 });
+			expect(received?.bytes.length).toBe(received?.length);
+			expect(received?.bytes.indexOf(ARCHIVE)).toBeGreaterThan(0);
+		} finally {
+			server.close();
+		}
+	});
+
 	it("fails immediately on non-retriable statuses", async () => {
 		const spy = createFetchSpy(() => ({ status: 403, body: "denied" }));
 		await expect(
@@ -121,3 +153,5 @@ describe("uploadBundle", () => {
 		).rejects.toSatisfy((error: unknown) => (error as DeployError).kind === "aborted");
 	});
 });
+import { once } from "node:events";
+import { createServer } from "node:http";

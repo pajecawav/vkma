@@ -1,5 +1,7 @@
+import { execFile } from "node:child_process";
 import fs from "node:fs/promises";
 import path from "node:path";
+import { promisify } from "node:util";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
 	listProfileRecords,
@@ -61,8 +63,93 @@ describe("record files", () => {
 		expect(stats.mode & 0o777).toBe(0o600);
 	});
 
+	it("preserves independently updated fields from concurrent writers", async () => {
+		await mergeRecordFile(dataDir, "concurrent", { hostname: "app.example.com" });
+		await Promise.all([
+			mergeRecordFile(dataDir, "concurrent", { pid: 123 }),
+			mergeRecordFile(dataDir, "concurrent", { lastRoute: "mobile" }),
+		]);
+		expect(await readProfileRecord(dataDir, "concurrent")).toMatchObject({
+			hostname: "app.example.com",
+			pid: 123,
+			lastRoute: "mobile",
+		});
+	});
+
+	it("recovers a profile locked by a terminated process", async () => {
+		const profile = "abandoned";
+		const file = profileFilePath(dataDir, profile);
+		const moduleUrl = new URL("./profile-lock.ts", import.meta.url);
+		await promisify(execFile)(process.execPath, [
+			"--input-type=module",
+			"-e",
+			`import { withProfileLock } from ${JSON.stringify(moduleUrl.href)};
+			await withProfileLock(process.argv[1], () => process.exit(0));`,
+			file,
+		]);
+		expect(await fs.readdir(`${file}.lock`)).toHaveLength(1);
+		await mergeRecordFile(dataDir, profile, { hostname: "app.example.com" });
+		expect(await readProfileRecord(dataDir, profile)).toMatchObject({
+			hostname: "app.example.com",
+		});
+	});
+
+	it("does not let a previous provider save resurrect or replace a reset profile", async () => {
+		const profile = "reset-reservation";
+		const stale = { hostname: "old.example.com" };
+		await mergeRecordFile(dataDir, profile, { ...stale, recordId: "old" });
+		await removeProfileRecord(dataDir, profile);
+		await expect(mergeRecordFile(dataDir, profile, stale, "old")).rejects.toMatchObject({
+			code: "E_PROFILE_RESET",
+		});
+		expect(await readProfileRecord(dataDir, profile)).toBeUndefined();
+		await mergeRecordFile(dataDir, profile, { recordId: "new", hostname: "new.example.com" });
+		await expect(mergeRecordFile(dataDir, profile, stale, "old")).rejects.toMatchObject({
+			code: "E_PROFILE_RESET",
+		});
+		expect(await readProfileRecord(dataDir, profile)).toMatchObject({
+			hostname: "new.example.com",
+		});
+	});
+
 	it("reads undefined for unknown profiles", async () => {
 		expect(await readProfileRecord(dataDir, "missing")).toBeUndefined();
+	});
+
+	it.each(["{", "null", "[]"])("preserves a profile that contains %s", async contents => {
+		const profile = "invalid-record";
+		const file = profileFilePath(dataDir, profile);
+		await fs.writeFile(file, contents);
+		try {
+			await expect(readProfileRecord(dataDir, profile)).rejects.toMatchObject({
+				code: "E_PROFILE_READ",
+				message: expect.stringContaining(file),
+			});
+			await expect(mergeRecordFile(dataDir, profile, { pid: 123 })).rejects.toMatchObject({
+				code: "E_PROFILE_READ",
+			});
+			expect(await fs.readFile(file, "utf8")).toBe(contents);
+			expect(await listProfileRecords(dataDir)).not.toContainEqual(
+				expect.objectContaining({ profile }),
+			);
+		} finally {
+			await removeProfileRecord(dataDir, profile);
+		}
+	});
+
+	it("reports a profile read failure instead of treating it as missing", async () => {
+		const profile = "not-a-file";
+		const file = profileFilePath(dataDir, profile);
+		await fs.mkdir(file);
+		try {
+			await expect(mergeRecordFile(dataDir, profile, { pid: 123 })).rejects.toMatchObject({
+				code: "E_PROFILE_READ",
+				message: expect.stringContaining(file),
+			});
+			expect((await fs.stat(file)).isDirectory()).toBe(true);
+		} finally {
+			await fs.rmdir(file);
+		}
 	});
 
 	it("skips records without a hostname", async () => {

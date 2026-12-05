@@ -1,5 +1,6 @@
 import { isLaunchParamKey, type ClientInfo } from "@vkma.dev/protocol";
 import { CLAIM_WINDOW_MS } from "../shared/config.ts";
+import { randomNonce } from "../shared/signing.ts";
 
 /**
  * Page-load identity, the devtools collector's contract: `clientId`
@@ -11,6 +12,7 @@ import { CLAIM_WINDOW_MS } from "../shared/config.ts";
  */
 
 const CLIENT_ID_KEY = "vkma:clientId";
+const RESUME_KEY = "vkma:inspect:resume-key";
 const CLIENT_ID_CHANNEL = "vkma:client-ids";
 
 function mintId(prefix: string): string {
@@ -85,6 +87,7 @@ interface IdMessage {
 export interface CollectorIdentity {
 	readonly clientId: string;
 	readonly sessionId: string;
+	readonly resumeKey: string;
 	readonly launchParams: Record<string, string>;
 	readonly platform: string;
 	/** The hello payload; `bridge` reflects the settled capture mode. */
@@ -97,11 +100,13 @@ export function createIdentity(onClientIdChange: () => void): CollectorIdentity 
 	const launchParams = collectLaunchParams();
 	const platform = detectPlatform(launchParams);
 	let clientId = getOrCreateClientId();
+	let resumeKey = getResumeKey();
 	const sessionId = mintId("s");
 	const connectedAt = Date.now();
 
 	const claim = watchClientIds(next => {
 		clientId = next;
+		resumeKey = getResumeKey(true);
 		onClientIdChange();
 	});
 
@@ -110,6 +115,9 @@ export function createIdentity(onClientIdChange: () => void): CollectorIdentity 
 			return clientId;
 		},
 		sessionId,
+		get resumeKey() {
+			return resumeKey;
+		},
 		launchParams,
 		platform,
 		clientInfo(bridge: boolean): ClientInfo {
@@ -145,6 +153,20 @@ export function createIdentity(onClientIdChange: () => void): CollectorIdentity 
 		},
 		reassertClaim: claim ?? (() => {}),
 	};
+}
+
+function getResumeKey(reset = false): string {
+	const generated = randomNonce();
+	try {
+		const saved = reset ? null : sessionStorage.getItem(RESUME_KEY);
+		if (saved && /^[A-Za-z0-9_-]{43}$/.test(saved)) {
+			return saved;
+		}
+		sessionStorage.setItem(RESUME_KEY, generated);
+	} catch {
+		// In-memory only when storage is disabled.
+	}
+	return generated;
 }
 
 /** The BroadcastChannel claim handshake; @returns the re-assert function. */

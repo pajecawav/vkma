@@ -56,10 +56,12 @@ The frame follows the same rule. Both sticky columns hang from the header's
 hairline (`top: 57px`, no margin): a sticky box can only move inside its row,
 and the row is short while the article streams in, so a column's natural place
 has to be where it sticks. `.island-nav` is a scroller (`max-height:
-calc(100vh - 57px)`, `overflow-y: auto`): groups a reader opened stay open
-across pages, and a tree taller than the window scrolls inside the column, with
-the wheel passing on to the page past either end; the script behind the markup
-scrolls the current page into view at the first paint. The list is `--nav-w`
+calc(100vh - 57px)`, `overflow-y: auto`): open and folded groups are remembered
+across pages in the same tab, and a tree taller than the window scrolls inside
+the column, with the wheel passing on to the page past either end. The script behind the markup
+restores the sidebar's scroll offset before first paint: from the history
+entry for Back/Forward, and from tab storage on a new page or reload. First
+visits without a saved offset reveal the current page. The list is `--nav-w`
 wide inside a box that reaches 16px into the gap before the article: a
 scrollbar takes the gap, never the rows, and it keeps 6px from the rows while
 the article keeps 20px from it (hence the 36px gap). The header's content is
@@ -79,8 +81,9 @@ time where the gutter is supported.
 The Markdown stays plain — the chrome is derived at build time from the content's
 own conventions, so the `.md` endpoints and `llms-full.txt` read as before:
 
-- a first comment line naming a file (`// vite.config.ts`, optionally `— note`)
-  becomes the block header and leaves the code;
+- a first comment line naming a file (`// vite.config.ts`, `# config.yaml`,
+  `<!-- index.html -->`, or `/* styles.css */`, optionally with `— note`)
+  becomes the block header and is removed from the code;
 - `npm …` followed by `# или: pnpm add / yarn add / bun add` (`# or: …` in English)
   becomes a package-manager tab group: the choice is remembered across pages and
   the copy button copies the active tab;

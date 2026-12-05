@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { challengeTranscript } from "./channel-binding.ts";
 import {
 	loadOrCreateSigningKey,
 	looksLikePublicKey,
@@ -31,6 +32,16 @@ describe("signing (dial-direction trust)", () => {
 		const key = await loadOrCreateSigningKey();
 		const sig = await signNonce(key.privateKey, randomNonce());
 		expect(await verifyNonce(key.publicKey, randomNonce(), sig)).toBe(false);
+	});
+
+	it("a proof authenticates only the negotiated channel named in its transcript", async () => {
+		const key = await loadOrCreateSigningKey();
+		const nonce = randomNonce();
+		const first = challengeTranscript("first-channel", nonce);
+		const second = challengeTranscript("second-channel", nonce);
+		const sig = await signNonce(key.privateKey, first);
+		expect(await verifyNonce(key.publicKey, first, sig)).toBe(true);
+		expect(await verifyNonce(key.publicKey, second, sig)).toBe(false);
 	});
 
 	it("garbage input drops to false instead of throwing", async () => {

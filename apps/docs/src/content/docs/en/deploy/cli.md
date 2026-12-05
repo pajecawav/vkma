@@ -13,7 +13,8 @@ After installing the package, run `npx vkma-deploy`. Without a local installatio
 | Command                           | What it does                                                                         |
 | --------------------------------- | ------------------------------------------------------------------------------------ |
 | `vkma-deploy [deploy] [flags]`    | Publish a finished build                                                             |
-| `vkma-deploy init`                | Create `vkma-deploy.config.ts`                                                       |
+| `vkma-deploy wait <version>`      | Watch the queue for an existing hosting task                                         |
+| `vkma-deploy init`                | Create a TypeScript or JSON config                                                   |
 | `vkma-deploy login`               | Authorize via the browser, store the token locally                                   |
 | `vkma-deploy logout`              | Remove stored credentials                                                            |
 | `vkma-deploy config`              | Print the resolved config: each value's source plus warnings; the token stays hidden |
@@ -29,13 +30,23 @@ npx vkma-deploy init --app-id 42 --static-path ./dist --endpoints mobile,web
 
 Without an interactive terminal, `--app-id` is required. `--static-path` defaults to `./dist`. `--endpoints` defaults to `mobile,mvk,web`, each using `index.html`.
 
+If you run without a local installation, use JSON. The generated `vkma-deploy.config.json` includes an editor schema and needs no imports:
+
+```sh
+npx @vkma.dev/deploy init --format json --app-id 42
+```
+
+Use `vkma-deploy <command> --help` to see which flags a command accepts. `config` shows the selected file, absolute build paths, credential and proxy sources, and URL-switch policy without contacting VK. Pass deploy overrides to preview them, for example `vkma-deploy config --env production --no-update-prod`.
+
 ## Deploy flags
 
 | Flag                                 | What it does                                                       |
 | ------------------------------------ | ------------------------------------------------------------------ |
 | `--env <dev\|production\|both>`      | Target environment (default `both`)                                |
 | `--config <path>`                    | Explicit config file, skipping discovery (not supported by `init`) |
-| `--timeout <sec>`                    | Hosting queue deadline (default 600)                               |
+| `--timeout <sec>`                    | Hosting queue deadline (default 600; range 1–2,147,483 seconds)    |
+| `--request-timeout <sec>`            | Deadline for each pre-queue VK API phase (default 60 seconds)      |
+| `--upload-timeout <sec>`             | Bundle upload deadline including retries (default 600 seconds)     |
 | `--test-group <name>`                | Deploy into a named test group (dev only)                          |
 | `--proxy <url>`                      | Route all traffic through an HTTP(S) proxy                         |
 | `--update-prod` / `--no-update-prod` | Whether to switch production URLs; see [URL policy](#url-policy)   |
@@ -69,6 +80,16 @@ Publishing a build and switching app URLs to it are separate settings. Use `--up
 | `--yes` or `--dry-run` in a terminal   | VK's default, shown as `server default` in the plan |
 
 Explicit flags and `updateProd`/`updateDev` config fields take precedence over prompts. Declining a URL update does not cancel publication. In CI, set both policies explicitly, even with `--yes`.
+
+## After a hosting queue timeout
+
+If VK already created the task, the CLI prints the app ID, version, and a command to watch that same task:
+
+```sh
+vkma-deploy wait 17 --app-id 42 --env dev --timeout 120
+```
+
+Use the original connection settings. `wait` does not upload an archive, create a task, or submit a confirmation code. It only sees events VK still provides. If those events are unavailable, or task creation timed out before returning a version, check the VK dashboard before deploying again.
 
 ## Terminal status
 

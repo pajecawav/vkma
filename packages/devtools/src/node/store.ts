@@ -1,23 +1,13 @@
-import type { ClientInfo, ClientStatus, WireEvent } from "../shared/protocol.ts";
+import {
+	EXEC_TIMEOUT_MS,
+	type ClientInfo,
+	type ClientStatus,
+	type WireEvent,
+} from "../shared/protocol.ts";
+import { eventBytes, TIMELINE_BYTES, TIMELINE_LIMIT } from "../shared/timeline-budget.ts";
 
-const RING_LIMIT = 500;
-/** Byte budget alongside the count cap: the ring keeps the LAST 500 events
- * *and* the newest ~8 MiB; a count-only cap retains multi-megabyte
- * payloads indefinitely (one message, 500 x 2 MB rows). */
-const RING_BYTES = 8 * 1024 * 1024;
 const CLIENT_ONLINE_TTL_MS = 15_000;
 const REGISTRY_CAP = 24;
-const EXEC_TIMEOUT_MS = 60_000;
-
-/** Cheap upper-bound size of a wire event for byte-budget accounting. */
-const approxBytes = (event: Omit<WireEvent, "seq" | "clientId" | "runId">): number => {
-	const payload = event.payload;
-	const payloadSize =
-		typeof payload === "string"
-			? payload.length
-			: (JSON.stringify(payload ?? null)?.length ?? 0);
-	return event.name.length + payloadSize;
-};
 
 interface PendingExec {
 	settle: (result: import("../shared/protocol.ts").ExecResult) => void;
@@ -27,6 +17,7 @@ interface PendingExec {
 	 * bound to the issuing peer). Undefined for callers that have not
 	 * adopted owner binding yet (backwards compatible). */
 	owner?: unknown;
+	clientId?: string;
 }
 
 /**
@@ -37,6 +28,7 @@ interface PendingExec {
 export class DevtoolsStore {
 	private events: WireEvent[] = [];
 	private eventsBytes = 0;
+	private readonly eventSizes = new WeakMap<WireEvent, number>();
 	private seq = 0;
 	/**
 	 * Instance epoch, stamped on every event: the extension's host store
@@ -139,7 +131,7 @@ export class DevtoolsStore {
 			if (event.clientId !== clientId) {
 				return true;
 			}
-			this.eventsBytes -= approxBytes(event);
+			this.eventsBytes -= this.eventSizes.get(event) ?? 0;
 			const retention = this.retention.get(clientId);
 			if (retention && event.seq > retention.startSeq) {
 				retention.droppedThrough = Math.max(retention.droppedThrough, event.seq);
@@ -230,25 +222,24 @@ export class DevtoolsStore {
 		if (!this.clients.has(clientId)) {
 			return [];
 		}
-		const stamped = events.map(event => ({
-			...event,
-			clientId,
-			seq: ++this.seq,
-			runId: this.runId,
-		}));
-		// Plain loop, never a spread: a spread push over an unbounded array
-		// throws RangeError (spread-argument limit) out of the transport
-		// handler into the host page.
-		for (const event of stamped) {
-			this.events.push(event);
-			this.eventsBytes += approxBytes(event);
+		const stamped: WireEvent[] = [];
+		for (const event of events) {
+			const size = eventBytes(event);
+			if (!Number.isFinite(size)) {
+				continue;
+			}
+			const row = { ...event, clientId, seq: ++this.seq, runId: this.runId };
+			stamped.push(row);
+			this.events.push(row);
+			this.eventSizes.set(row, size);
+			this.eventsBytes += size;
 		}
-		while (this.events.length > RING_LIMIT || this.eventsBytes > RING_BYTES) {
+		while (this.events.length > TIMELINE_LIMIT || this.eventsBytes > TIMELINE_BYTES) {
 			const dropped = this.events.shift();
 			if (dropped === undefined) {
 				break;
 			}
-			this.eventsBytes -= approxBytes(dropped);
+			this.eventsBytes -= this.eventSizes.get(dropped) ?? 0;
 			const retention = this.retention.get(dropped.clientId);
 			if (retention && dropped.seq > retention.startSeq) {
 				retention.droppedThrough = dropped.seq;
@@ -274,7 +265,10 @@ export class DevtoolsStore {
 		return this.seq;
 	}
 
-	public beginExec(owner?: unknown): {
+	public beginExec(
+		owner?: unknown,
+		clientId?: string,
+	): {
 		execId: number;
 		promise: Promise<import("../shared/protocol.ts").ExecResult>;
 	} {
@@ -295,6 +289,7 @@ export class DevtoolsStore {
 			},
 			timer,
 			owner,
+			clientId,
 		});
 		return { execId, promise };
 	}
@@ -312,13 +307,14 @@ export class DevtoolsStore {
 		fromOwner?: unknown,
 	): boolean {
 		const pending = this.pendingExecs.get(report.execId);
-		if (!pending || (pending.owner !== undefined && pending.owner !== fromOwner)) {
+		if (
+			!pending ||
+			(pending.owner !== undefined && pending.owner !== fromOwner) ||
+			(pending.clientId !== undefined && pending.clientId !== report.clientId)
+		) {
 			return false;
 		}
-		pending.settle({
-			status: report.ok ? "ok" : "error",
-			payload: report.payload,
-		});
+		pending.settle({ status: report.ok ? "ok" : "error", payload: report.payload });
 		return true;
 	}
 }

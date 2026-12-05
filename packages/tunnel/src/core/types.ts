@@ -60,8 +60,9 @@ export interface TunnelHandle {
 	/** The URL for the requested route (what the CLI prints). */
 	readonly primaryUrl: string;
 	/**
-	 * Lifecycle and traffic events. A bounded tail is buffered until the
-	 * first iteration starts, then events stream live. The iterable ENDS
+	 * Lifecycle and traffic events. A bounded tail is buffered; if the
+	 * reader falls behind, the oldest unread events are dropped. Use
+	 * `onEvent` for every event. The iterable ENDS
 	 * once the tunnel has stopped: after `stopped` on a clean stop; on a
 	 * fatal error it just ends and `closed` carries the error.
 	 */
@@ -114,9 +115,8 @@ export interface CreateTunnelOptions {
 	 * Rewrite the tunnel hostname to a same-length `*.localhost` alias in
 	 * requests forwarded to the local target (default `true`). Vite's
 	 * DNS-rebinding protection (dev AND preview) rejects foreign Host
-	 * headers; `*.localhost` is always allowed, and the alias matching the
-	 * tunnel hostname's byte length makes the rewrite a pure byte
-	 * substitution — WebSocket upgrades and pipelining pass through.
+	 * headers; `*.localhost` is always allowed. The proxy rewrites request
+	 * headers and preserves body and WebSocket traffic.
 	 * Turn off when the local target genuinely needs the public Host
 	 * (e.g. virtual-host routing) or serves its own TLS.
 	 */
@@ -134,8 +134,12 @@ export interface CreateTunnelOptions {
 /** What a provider needs to serve one tunnel. */
 export interface TunnelProviderConnectOptions {
 	readonly profile: string;
+	/** Reservation ID for provider writes; null for a legacy record, undefined for no reservation. */
+	readonly recordId?: string | null;
 	readonly host: string;
 	readonly port: number;
+	/** Forwarding destination when the core inserts a proxy ahead of the origin. */
+	readonly forwardTarget?: { readonly host: string; readonly port: number };
 	/** The `opentunnel` section as the caller gave it; the provider applies its defaults. */
 	readonly opentunnel?: OpentunnelOptionsInput;
 	readonly dataDir: string;

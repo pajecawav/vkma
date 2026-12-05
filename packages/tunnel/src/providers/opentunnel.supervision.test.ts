@@ -3,7 +3,7 @@ import path from "node:path";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { TunnelEvent } from "../core/types.ts";
 import { OpenTunnelClientError, fakeSdk } from "../test-utils.ts";
-import { PRE_STREAM_EVENT_TAIL } from "./event-stream.ts";
+import { EVENT_TAIL } from "./event-stream.ts";
 import { opentunnelProvider } from "./opentunnel.ts";
 
 // The provider talks to the SDK; the fake mirrors the promise wrapper's contract.
@@ -158,9 +158,59 @@ describe("opentunnel provider — the health watchdog", () => {
 			await connection?.close().catch(() => undefined);
 		}
 	});
+
+	it("does not reattach after close while a watchdog restart is in flight", async () => {
+		vi.stubGlobal(
+			"fetch",
+			vi.fn(async (input: unknown) => {
+				if (String(input).startsWith("https://")) {
+					throw new Error("connection reset");
+				}
+				return new Response(null, { status: 200 });
+			}),
+		);
+		vi.useFakeTimers();
+		fakeSdk.closeDelayMs = 20;
+		const connection = await opentunnelProvider.connect({
+			profile: "watched",
+			host: "127.0.0.1",
+			port: 5173,
+			dataDir,
+			keepAlive: true,
+		});
+		try {
+			await vi.advanceTimersByTimeAsync(40_001);
+			expect(fakeSdk.stats.closes).toBe(1);
+			const closing = connection.close();
+			await vi.advanceTimersByTimeAsync(50);
+			await closing;
+			expect(fakeSdk.stats.attaches).toBe(1);
+		} finally {
+			await connection.close();
+		}
+	});
 });
 
 describe("opentunnel provider — `events`", () => {
+	it("cancels a pending read without stopping the tunnel or its callbacks", async () => {
+		const onEvent = vi.fn<(event: TunnelEvent) => void>();
+		const connection = await connect(undefined, onEvent);
+		const iterator = connection.events[Symbol.asyncIterator]();
+		try {
+			await iterator.next(); // connecting
+			await iterator.next(); // connected
+			const read = iterator.next();
+			await within(Promise.all([read, iterator.return?.()]), 500, "iterator cancellation");
+			expect(await read).toMatchObject({ done: true });
+			expect(connection.status().state).toBe("connected");
+			const event = { type: "certificate-renewed", expiry: "2027-01-01T00:00:00.000Z" };
+			fakeSdk.emit(event);
+			expect(onEvent).toHaveBeenLastCalledWith(event);
+		} finally {
+			await connection.close();
+		}
+	});
+
 	/** Drains the stream to its end; fails instead of hanging if it never ends. */
 	const drain = (events: AsyncIterable<TunnelEvent>): Promise<TunnelEvent[]> =>
 		within(
@@ -266,7 +316,29 @@ describe("opentunnel provider — `events`", () => {
 			await iterator.return?.();
 		}
 
-		expect(seen).toHaveLength(PRE_STREAM_EVENT_TAIL);
+		expect(seen).toHaveLength(EVENT_TAIL);
 		expect(seen.every(event => event.type === "connection-opened")).toBe(true);
+	});
+
+	it("bounds unread events for a slow iterator without dropping callbacks", async () => {
+		const onEvent = vi.fn<(event: TunnelEvent) => void>();
+		const connection = await connect(undefined, onEvent);
+		const iterator = connection.events[Symbol.asyncIterator]();
+		await iterator.next();
+		for (let conn = 0; conn < 1000; conn++) {
+			fakeSdk.emit({ type: "connection-opened", conn, route: "@", peer: "203.0.113.7" });
+		}
+		await connection.close();
+
+		const seen: TunnelEvent[] = [];
+		for await (const event of connection.events) {
+			seen.push(event);
+		}
+		expect(seen).toHaveLength(EVENT_TAIL);
+		expect(seen[0]).toMatchObject({ type: "connection-opened", conn: 1001 - EVENT_TAIL });
+		expect(seen.at(-1)).toMatchObject({ type: "stopped" });
+		expect(
+			onEvent.mock.calls.filter(([event]) => event.type === "connection-opened"),
+		).toHaveLength(1000);
 	});
 });

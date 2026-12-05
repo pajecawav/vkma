@@ -3,83 +3,42 @@
  * --no-* negations, and short options. Unknown flags are errors, not noise.
  */
 
-export type Command =
-	| "deploy"
-	| "login"
-	| "logout"
-	| "config"
-	| "init"
-	| "completions"
-	| "help"
-	| "version";
-
-const COMMANDS: readonly Command[] = [
-	"deploy",
-	"login",
-	"logout",
-	"config",
-	"init",
-	"completions",
-	"help",
-	"version",
-];
+import { MAX_QUEUE_TIMEOUT_SEC } from "../constants.ts";
+import {
+	COMMANDS,
+	FLAGS_BY_TOKEN,
+	INIT_FORMATS,
+	type Command,
+	type Flag,
+	type InitFormat,
+} from "./flags.ts";
 
 /** Endpoint platforms accepted by `--endpoints` (init). */
 export const ENDPOINT_PLATFORMS = ["mobile", "mvk", "web"] as const;
 export type EndpointPlatform = (typeof ENDPOINT_PLATFORMS)[number];
 
-const VALUE_FLAGS = new Set([
-	"--env",
-	"--config",
-	"--timeout",
-	"--test-group",
-	"--proxy",
-	// init-only; main() rejects them for every other command
-	"--app-id",
-	"--static-path",
-	"--endpoints",
-]);
-const BOOLEAN_FLAGS = new Set([
-	"--dry-run",
-	"--interactive",
-	"--yes",
-	"--verbose",
-	"--quiet",
-	"--json",
-	"--no-color",
-	"--status",
-	"--help",
-	"--version",
-	"--update-prod",
-	"--no-update-prod",
-	"--update-dev",
-	"--no-update-dev",
-]);
-const SHORT_FLAGS = new Map([
-	["-v", "--verbose"],
-	["-q", "--quiet"],
-	["-y", "--yes"],
-	["-h", "--help"],
-	["-V", "--version"],
-]);
-
 export interface ParsedArgs {
 	readonly command: Command;
+	readonly explicitCommand?: Command;
 	readonly shell?: string;
+	readonly taskVersion?: number;
 	readonly values: {
 		readonly env?: string;
 		readonly config?: string;
 		readonly timeout?: number;
+		readonly requestTimeout?: number;
+		readonly uploadTimeout?: number;
 		readonly testGroup?: string;
 		readonly proxy?: string;
-		/** init only */
 		readonly appId?: number;
 		/** init only */
 		readonly staticPath?: string;
 		/** init only */
 		readonly endpoints?: readonly EndpointPlatform[];
+		readonly format?: InitFormat;
 	};
 	readonly booleans: {
+		readonly allowCustomHosts: boolean;
 		readonly dryRun: boolean;
 		readonly interactive: boolean;
 		readonly yes: boolean;
@@ -99,14 +58,19 @@ export interface ParsedArgs {
 
 export function parseArgv(argv: readonly string[]): ParsedArgs {
 	const errors: string[] = [];
+	const seen = new Set<Flag>();
 	let command: Command | undefined;
 	let shell: string | undefined;
+	let taskVersion: number | undefined;
 	let env: string | undefined;
 	let config: string | undefined;
 	let timeout: number | undefined;
+	let requestTimeout: number | undefined;
+	let uploadTimeout: number | undefined;
 	let testGroup: string | undefined;
 	let proxy: string | undefined;
 	let dryRun = false;
+	let allowCustomHosts = false;
 	let interactive = false;
 	let yes = false;
 	let verbose = false;
@@ -121,6 +85,7 @@ export function parseArgv(argv: readonly string[]): ParsedArgs {
 	let appId: number | undefined;
 	let staticPath: string | undefined;
 	let endpoints: EndpointPlatform[] | undefined;
+	let format: InitFormat | undefined;
 
 	for (let i = 0; i < argv.length; i++) {
 		const arg = argv[i] ?? "";
@@ -140,6 +105,13 @@ export function parseArgv(argv: readonly string[]): ParsedArgs {
 						}
 					}
 				}
+			} else if (command === "wait" && taskVersion === undefined) {
+				const value = Number(arg);
+				if (!Number.isSafeInteger(value) || value < 1 || String(value) !== arg) {
+					errors.push("wait expects a positive hosting task version");
+				} else {
+					taskVersion = value;
+				}
 			} else {
 				errors.push(`Unexpected positional argument "${arg}"`);
 			}
@@ -153,9 +125,15 @@ export function parseArgv(argv: readonly string[]): ParsedArgs {
 			flag = arg.slice(0, eq);
 			inlineValue = arg.slice(eq + 1);
 		}
-		const resolved = SHORT_FLAGS.get(flag) ?? flag;
+		const definition = FLAGS_BY_TOKEN.get(flag);
+		if (definition === undefined) {
+			errors.push(`Unknown flag "${flag}" — run with --help to see available options`);
+			continue;
+		}
+		seen.add(definition);
+		const resolved = definition.name;
 
-		if (VALUE_FLAGS.has(resolved)) {
+		if (definition.value !== undefined) {
 			const value = inlineValue ?? argv[i + 1];
 			// Empty counts as missing: `--config=` silently falling back to
 			// discovery would deploy from a config the user never pointed at.
@@ -182,12 +160,23 @@ export function parseArgv(argv: readonly string[]): ParsedArgs {
 				case "--static-path":
 					staticPath = value;
 					break;
+				case "--format": {
+					const selected = INIT_FORMATS.find(format => format === value);
+					if (selected === undefined) {
+						errors.push(
+							`--format expects ${INIT_FORMATS.join(" or ")}, got ${JSON.stringify(value)}`,
+						);
+					} else {
+						format = selected;
+					}
+					break;
+				}
 				case "--app-id": {
 					const parsed = Number.parseInt(value, 10);
 					// Round-trip like --timeout: "--app-id 1e3" must fail
 					// instead of quietly becoming app 1.
 					if (
-						!Number.isInteger(parsed) ||
+						!Number.isSafeInteger(parsed) ||
 						parsed < 1 ||
 						String(parsed) !== value.trim()
 					) {
@@ -216,18 +205,25 @@ export function parseArgv(argv: readonly string[]): ParsedArgs {
 					}
 					break;
 				}
-				case "--timeout": {
+				case "--timeout":
+				case "--request-timeout":
+				case "--upload-timeout": {
 					const parsed = Number.parseInt(value, 10);
 					// Round-trip: "--timeout 1e3" must fail instead of
 					// truncating to a 1-second deadline.
 					if (
 						!Number.isInteger(parsed) ||
 						parsed < 1 ||
+						parsed > MAX_QUEUE_TIMEOUT_SEC ||
 						String(parsed) !== value.trim()
 					) {
 						errors.push(
-							`--timeout expects a positive integer (seconds), got ${JSON.stringify(value)}`,
+							`${resolved} expects an integer from 1 to ${MAX_QUEUE_TIMEOUT_SEC} seconds, got ${JSON.stringify(value)}`,
 						);
+					} else if (resolved === "--request-timeout") {
+						requestTimeout = parsed;
+					} else if (resolved === "--upload-timeout") {
+						uploadTimeout = parsed;
 					} else {
 						timeout = parsed;
 					}
@@ -239,11 +235,19 @@ export function parseArgv(argv: readonly string[]): ParsedArgs {
 			continue;
 		}
 
-		if (!BOOLEAN_FLAGS.has(resolved)) {
-			errors.push(`Unknown flag "${arg}" — run with --help to see available options`);
+		if (inlineValue !== undefined) {
+			const update = resolved.replace(/^--no-/, "--");
+			const hint =
+				update === "--update-prod" || update === "--update-dev"
+					? `; use ${update} or --no-${update.slice(2)}`
+					: "";
+			errors.push(`Flag ${resolved} does not take a value${hint}`);
 			continue;
 		}
 		switch (resolved) {
+			case "--allow-custom-hosts":
+				allowCustomHosts = true;
+				break;
 			case "--dry-run":
 				dryRun = true;
 				break;
@@ -291,11 +295,44 @@ export function parseArgv(argv: readonly string[]): ParsedArgs {
 		}
 	}
 
+	const selected = command ?? "deploy";
+	if (
+		selected === "wait" &&
+		taskVersion === undefined &&
+		!help &&
+		!version &&
+		errors.length === 0
+	) {
+		errors.push("wait requires a hosting task version: vkma-deploy wait <version>");
+	}
+	for (const flag of seen) {
+		if (!flag.commands.includes(selected)) {
+			const hint =
+				flag.commands.length === 1 ? ` (only supported by ${flag.commands[0]})` : "";
+			errors.push(`${flag.name} is not supported by ${selected}${hint}`);
+		}
+	}
+
 	return {
-		command: command ?? "deploy",
+		command: selected,
+		explicitCommand: command,
 		shell,
-		values: { env, config, timeout, testGroup, proxy, appId, staticPath, endpoints },
+		taskVersion,
+		values: {
+			env,
+			config,
+			timeout,
+			requestTimeout,
+			uploadTimeout,
+			testGroup,
+			proxy,
+			appId,
+			staticPath,
+			endpoints,
+			format,
+		},
 		booleans: {
+			allowCustomHosts,
 			dryRun,
 			interactive,
 			yes,

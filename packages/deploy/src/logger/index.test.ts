@@ -171,10 +171,10 @@ describe("CliLogger", () => {
 		expect(err.join("")).not.toContain("tok-message-secret");
 	});
 
-	it("rawOut bypasses redaction for values the user must see in full", () => {
+	it("shows the full single-use authorization link", () => {
 		const { logger, out } = makeLogger();
 		logger.addSecret("AC123");
-		logger.rawOut("Open this URL:\n  https://oauth.vk.ru/code_auth?code=AC123&revoke=1");
+		logger.authLink("https://oauth.vk.ru/code_auth?code=AC123&revoke=1", false);
 		expect(out.join("")).toContain("code=AC123");
 	});
 

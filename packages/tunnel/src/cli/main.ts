@@ -12,7 +12,9 @@ import net from "node:net";
 import { loadConfigFile } from "../config/load.ts";
 import { findConfigFile } from "../config/resolve.ts";
 import { CLOUDFLARED_PROVIDER, PROFILE_PATTERN } from "../constants.ts";
-import { createTunnel } from "../core/tunnel.ts";
+import { isProfileReadError } from "../core/identity.ts";
+import { routeHostname } from "../core/route.ts";
+import { createTunnel, getTunnelProvider, tunnelProviderIds } from "../core/tunnel.ts";
 import type { TunnelEvent, TunnelHandle } from "../core/types.ts";
 import { TunnelError, isTunnelError } from "../errors.ts";
 import {
@@ -50,6 +52,13 @@ const ABORT_GRACE_MS = 3000;
  * that declares a longer `closeTimeoutMs` gets that long.
  */
 const CLOSE_TIMEOUT_MS = 3000;
+export const CLI_EXIT_DRAIN_MS = 2000;
+
+/** Leave time for the grace period, provider cleanup and output to drain. */
+export function cliSignalTimeoutMs(): number {
+	const caps = tunnelProviderIds().map(id => getTunnelProvider(id).closeTimeoutMs?.() ?? 0);
+	return ABORT_GRACE_MS + Math.max(CLOSE_TIMEOUT_MS, ...caps) + CLI_EXIT_DRAIN_MS;
+}
 
 export interface MainOptions {
 	readonly env?: Record<string, string | undefined>;
@@ -120,7 +129,7 @@ Docs: https://github.com/pajecawav/vkma (packages/tunnel)`;
 
 /** Public URL of a route on a hostname (opentunnel rule, built neutrally). */
 export function routeUrl(route: string, hostname: string): string {
-	return route === "@" || route === "" ? `https://${hostname}` : `https://${route}.${hostname}`;
+	return `https://${routeHostname(route, hostname)}`;
 }
 
 export async function main(argv: readonly string[], options: MainOptions = {}): Promise<number> {
@@ -269,6 +278,7 @@ async function runTunnel(
 		cwd: context.cwd,
 		configPath: parsed.values.config,
 		overrides: flagOverrides(parsed),
+		signal: context.signal,
 	});
 
 	if (logger.json) {
@@ -627,10 +637,10 @@ function resetMessage(
 	profile: string,
 ): { step: string; note: string } {
 	if (record === undefined) {
-		// The file existed but held no hostname (a first run that never minted).
+		// A pending or unreadable record may have no known hostname.
 		return {
 			step: `Removed the stored record for profile "${profile}"`,
-			note: "It held no public URL yet.",
+			note: "No public URL could be read from it.",
 		};
 	}
 	const url = recordUrl(record);
@@ -668,7 +678,12 @@ async function runReset(parsed: ParsedArgs, context: RunContext): Promise<number
 		return 0;
 	}
 	const profile = await resolveProfile(parsed, context);
-	const record = await readProfileRecord(context.dataDir, profile);
+	const record = await readProfileRecord(context.dataDir, profile).catch((error: unknown) => {
+		if (!isProfileReadError(error)) {
+			throw error;
+		}
+		return undefined;
+	});
 	const removed = await removeProfileRecord(context.dataDir, profile);
 	if (!removed) {
 		logger.info(`No stored identity for profile "${profile}".`);

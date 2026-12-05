@@ -53,6 +53,10 @@ export type ClientStatus = ClientInfo & {
 	online: boolean;
 };
 
+/** Collector and store deadlines; panel RPC must outlive the store. */
+export const EXEC_TIMEOUT_MS = 60_000;
+export const EXEC_RPC_TIMEOUT_MS = 70_000;
+
 export type ExecResult =
 	| { status: "ok"; payload: unknown }
 	| { status: "error"; payload: unknown }

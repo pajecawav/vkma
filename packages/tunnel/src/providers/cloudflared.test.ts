@@ -139,7 +139,12 @@ describe("parseCloudflaredLine", () => {
 			parseCloudflaredLine(
 				`${at}INF Registered tunnel connection connIndex=0 connection=3407a768 event=0 ip=198.41.200.73 location=hel01 protocol=http2`,
 			),
-		).toEqual({ kind: "registered", location: "hel01", protocol: "http2" });
+		).toEqual({
+			kind: "registered",
+			connectionIndex: "0",
+			location: "hel01",
+			protocol: "http2",
+		});
 		expect(
 			parseCloudflaredLine(
 				`${at}ERR Serve tunnel error error="failed to accept QUIC stream: timeout: no recent network activity" connIndex=0 event=0`,
@@ -152,15 +157,16 @@ describe("parseCloudflaredLine", () => {
 			parseCloudflaredLine(`${at}INF Retrying connection in up to 2s connIndex=0 event=0`),
 		).toEqual({
 			kind: "retrying",
+			connectionIndex: "0",
 			retryInMs: 2_000,
 		});
 		expect(
-			parseCloudflaredLine(`${at}INF Unregistered tunnel connection connIndex=0 event=0`)
-				.kind,
-		).toBe("unregistered");
-		expect(parseCloudflaredLine(`${at}ERR Connection terminated connIndex=0`).kind).toBe(
-			"terminated",
-		);
+			parseCloudflaredLine(`${at}INF Unregistered tunnel connection connIndex=1 event=0`),
+		).toEqual({ kind: "unregistered", connectionIndex: "1" });
+		expect(parseCloudflaredLine(`${at}ERR Connection terminated connIndex=0`)).toEqual({
+			kind: "terminated",
+			connectionIndex: "0",
+		});
 		expect(
 			parseCloudflaredLine(
 				`${at}INF Initiating graceful shutdown due to signal terminated ...`,
@@ -453,6 +459,55 @@ describe("cloudflared provider — quick mode", () => {
 		}
 	});
 
+	it("does not announce a Quick Tunnel that loses its last edge during warm-up", async () => {
+		fast();
+		Object.assign(cloudflaredTimings, { warmupCapMs: 120 });
+		const env = await fake({ FAKE_CF_DROP_EDGE: "1" });
+		vi.mocked(fetch).mockResolvedValue(new Response(null, { status: 530 }));
+		await expect(connect({ env })).rejects.toMatchObject({ code: "E_CLOUDFLARED_NOT_READY" });
+		expect(await launches()).toBe(1);
+	});
+
+	it("formats an IPv6 origin as a valid URL", async () => {
+		fast();
+		const env = await fake();
+		const connection = await connect({ env, host: "::1" });
+		try {
+			expect((await argvOf(1)).argv).toContain("http://[::1]:4173");
+		} finally {
+			await connection.close();
+		}
+	});
+
+	it.each(["request", "retry delay"])("caps a warm-up %s by the remaining time", async stage => {
+		fast();
+		Object.assign(cloudflaredTimings, {
+			warmupCapMs: 120,
+			warmupStepMs: 1_500,
+			probeTimeoutMs: 1_500,
+		});
+		const env = await fake();
+		let probedAt = 0;
+		vi.mocked(fetch).mockImplementation(async (_input, init) => {
+			probedAt = performance.now();
+			if (stage === "request") {
+				await new Promise<void>(resolve => {
+					init?.signal?.addEventListener("abort", () => resolve(), { once: true });
+				});
+			}
+			return new Response(null, { status: 530 });
+		});
+
+		const connection = await connect({ env });
+		try {
+			expect(probedAt).toBeGreaterThan(0);
+			expect(performance.now() - probedAt).toBeLessThan(800);
+			expect(connection.hostname).toBe("fake-tunnel-1.trycloudflare.com");
+		} finally {
+			await connection.close();
+		}
+	});
+
 	it("never probes a name that was not printed", async () => {
 		fast();
 		Object.assign(cloudflaredTimings, { urlTimeoutMs: 300 });
@@ -587,6 +642,58 @@ describe("cloudflared provider — token mode", () => {
 });
 
 describe("cloudflared provider — staying up and stopping", () => {
+	it("continues recovering after a replacement times out during startup", async () => {
+		fast();
+		Object.assign(cloudflaredTimings, { urlTimeoutMs: 350 });
+		const env = await fake({
+			FAKE_CF_EXIT_AFTER: "200",
+			FAKE_CF_EXIT_AFTER_LAUNCH: "1",
+			FAKE_CF_NO_URL_ON_LAUNCH: "2",
+		});
+		const connection = await connect({ env });
+		try {
+			await vi.waitFor(() =>
+				expect(connection.hostname).toBe("fake-tunnel-3.trycloudflare.com"),
+			);
+			expect(connection.status().state).toBe("connected");
+			expect(await launches()).toBe(3);
+		} finally {
+			await connection.close();
+		}
+	});
+
+	it("stays connected through a partial edge outage and reports recovery from a full outage", async () => {
+		fast();
+		const env = await fake({ FAKE_CF_EDGE_CHURN: "1" });
+		const onEvent = vi.fn<NonNullable<ConnectOptions["onEvent"]>>();
+		const connection = await connect({
+			env,
+			cloudflared: { mode: "token", hostname: "app.example.com", token: "test-token" },
+			onEvent,
+		});
+		try {
+			await vi.waitFor(() => {
+				expect(
+					onEvent.mock.calls.filter(([event]) => event.type === "connected"),
+				).toHaveLength(2);
+			});
+			expect(onEvent.mock.calls.map(([event]) => event.type)).toEqual([
+				"connected",
+				"disconnected",
+				"reconnecting",
+				"connected",
+			]);
+			expect(onEvent).toHaveBeenNthCalledWith(2, {
+				type: "disconnected",
+				reason: "last edge unavailable",
+			});
+			expect(connection.status().state).toBe("connected");
+			expect(await launches()).toBe(1);
+		} finally {
+			await connection.close();
+		}
+	});
+
 	it("a restarted Quick Tunnel has a NEW URL: url-changed", async () => {
 		fast();
 		const env = await fake({ FAKE_CF_EXIT_AFTER: "250", FAKE_CF_EXIT_AFTER_LAUNCH: "1" });
@@ -717,6 +824,20 @@ describe("cloudflared provider — staying up and stopping", () => {
 		expect(await launches()).toBe(0);
 	});
 
+	it("does not launch if the signal was aborted during binary validation", async () => {
+		fast();
+		const env = await fake({ FAKE_CF_VERSION: "2020.1.1" });
+		const controller = new AbortController();
+		await expect(
+			connect({
+				env,
+				signal: controller.signal,
+				onWarning: () => controller.abort(),
+			}),
+		).rejects.toMatchObject({ kind: "aborted", code: "E_ABORTED" });
+		expect(await launches()).toBe(0);
+	});
+
 	it("an abort during the warm-up gate fails the start as an abort, not as a crash", async () => {
 		fast();
 		// The URL stays unanswered, so the gate is still open when the
@@ -766,6 +887,63 @@ describe("cloudflared provider — staying up and stopping", () => {
 			]);
 			expect(await launches()).toBe(2);
 		} finally {
+			await connection.close();
+		}
+	});
+
+	it("does not restart for transport failures seen only by the public probe", async () => {
+		fast();
+		Object.assign(cloudflaredTimings, { watchdogIntervalMs: 25, watchdogFailureLimit: 2 });
+		const env = await fake();
+		const connection = await connect({ env, keepAlive: true });
+		let failures = 0;
+		vi.mocked(fetch).mockImplementation(async input => {
+			const url =
+				typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+			if (url.includes("trycloudflare.com")) {
+				failures += 1;
+				throw new Error("local DNS unavailable");
+			}
+			return new Response(null, { status: 200 });
+		});
+		try {
+			await vi.waitFor(() => expect(failures).toBeGreaterThan(2));
+			expect(await launches()).toBe(1);
+			expect(connection.status().state).toBe("connected");
+		} finally {
+			await connection.close();
+		}
+	});
+
+	it("ignores an old probe that returns after a replacement settles", async () => {
+		fast();
+		Object.assign(cloudflaredTimings, { watchdogIntervalMs: 25, watchdogFailureLimit: 1 });
+		const env = await fake({ FAKE_CF_EXIT_AFTER: "350", FAKE_CF_EXIT_AFTER_LAUNCH: "1" });
+		const connection = await connect({ env, keepAlive: true });
+		let answerOldProbe: ((response: Response) => void) | undefined;
+		let freshProbes = 0;
+		vi.mocked(fetch).mockImplementation(async input => {
+			const url =
+				typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+			if (url.includes("fake-tunnel-1")) {
+				return new Promise<Response>(resolve => {
+					answerOldProbe = resolve;
+				});
+			}
+			if (url.includes("fake-tunnel-2")) {
+				freshProbes += 1;
+			}
+			return new Response(null, { status: 200 });
+		});
+		try {
+			await vi.waitFor(() => expect(answerOldProbe).toBeDefined());
+			await vi.waitFor(() => expect(connection.hostname).toContain("fake-tunnel-2"));
+			answerOldProbe?.(new Response(null, { status: 530 }));
+			await vi.waitFor(() => expect(freshProbes).toBeGreaterThan(1));
+			expect(await launches()).toBe(2);
+			expect(connection.status().state).toBe("connected");
+		} finally {
+			answerOldProbe?.(new Response(null, { status: 200 }));
 			await connection.close();
 		}
 	});

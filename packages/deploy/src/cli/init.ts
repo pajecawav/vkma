@@ -1,5 +1,5 @@
 /**
- * `vkma-deploy init`: scaffold `vkma-deploy.config.ts` in the cwd.
+ * `vkma-deploy init`: scaffold a TypeScript or JSON config in the cwd.
  *
  * The wizard is the fourth TTY-only prompt exception (invariant #5): init
  * exists to ask, so on a real terminal it prompts for whatever the flags
@@ -20,15 +20,17 @@ import path from "node:path";
 import { Value } from "@sinclair/typebox/value";
 import { normalizeEnvironment } from "../config/env.ts";
 import { LEGACY_CONFIG_FILENAME, mapLegacyConfig } from "../config/legacy.ts";
-import { CONFIG_BASENAME, CONFIG_EXTENSIONS, loadConfigFile } from "../config/load.ts";
-import { DeployConfigSchema, type DeployConfigInput } from "../config/schema.ts";
+import { CONFIG_BASENAME, CONFIG_EXTENSIONS } from "../config/load.ts";
+import {
+	DEPLOY_CONFIG_SCHEMA_URL,
+	DeployConfigSchema,
+	type DeployConfigInput,
+} from "../config/schema.ts";
 import { ConfigValidationError, DeployError } from "../errors.ts";
 import type { ParsedArgs } from "./args.ts";
-import { promptWithStatus, type RunContext } from "./main.ts";
+import type { InitFormat } from "./flags.ts";
+import { canPrompt, promptWithStatus, type RunContext } from "./main.ts";
 import { confirm, text, type PromptOptions } from "./prompt.ts";
-
-/** Where init writes; the only filename it ever produces. */
-const OUTPUT_FILENAME = `${CONFIG_BASENAME}.ts`;
 
 const INIT_DEFAULTS = {
 	staticPath: "./dist",
@@ -44,6 +46,8 @@ interface InitValues {
 	bundle?: string;
 	endpoints: Partial<Record<"mobile" | "mvk" | "web", string>>;
 	environment: "dev" | "production" | "both";
+	updateProd?: boolean;
+	updateDev?: boolean;
 	testGroupName?: string;
 	apiHost?: string;
 	oauthHost?: string;
@@ -54,20 +58,13 @@ export async function runInit(
 	context: RunContext,
 	login: () => Promise<number>,
 ): Promise<number> {
-	const { logger, env, cwd, status } = context;
+	const { logger, cwd, status } = context;
 	const stdin = context.stdin ?? { isTTY: false };
+	const format = parsed.values.format ?? "ts";
+	const filename = `${CONFIG_BASENAME}.${format}`;
 	status.working("Preparing the config scaffold");
 	// Same interactivity gate as the deploy prompts: TTY + pretty + no CI.
-	const interactiveRun =
-		stdin.isTTY === true && context.mode === "pretty" && env["CI"] === undefined;
-
-	if (parsed.values.config !== undefined) {
-		throw new DeployError(
-			"user",
-			`init writes ${OUTPUT_FILENAME} in the current directory; --config is not supported`,
-			{ code: "E_CONFIG_FLAG" },
-		);
-	}
+	const interactiveRun = canPrompt(context);
 
 	await assertNoExistingConfig(cwd);
 
@@ -93,7 +90,7 @@ export async function runInit(
 				output: context.stdout,
 			});
 
-	const content = renderConfigFile(values);
+	const content = renderConfigFile(values, format);
 
 	// A last look at the exact bytes before they land on disk.
 	if (interactiveRun && !parsed.booleans.yes) {
@@ -101,9 +98,9 @@ export async function runInit(
 		const proceed = await promptWithStatus(
 			status,
 			"question",
-			`Review the proposed ${OUTPUT_FILENAME} bytes`,
+			`Review the proposed ${filename} bytes`,
 			() =>
-				confirm(`Write ${OUTPUT_FILENAME}?`, true, {
+				confirm(`Write ${filename}?`, true, {
 					signal: context.signal,
 					stdin,
 					input: context.input,
@@ -118,11 +115,23 @@ export async function runInit(
 		}
 	}
 
-	await fs.writeFile(path.join(cwd, OUTPUT_FILENAME), content, "utf8");
-	status.done(`Created ${OUTPUT_FILENAME}`);
-	logger.step(`Created ${OUTPUT_FILENAME}`);
+	try {
+		await fs.writeFile(path.join(cwd, filename), content, {
+			encoding: "utf8",
+			flag: "wx",
+		});
+	} catch (error) {
+		if ((error as NodeJS.ErrnoException).code === "EEXIST") {
+			throw existingConfigError(cwd, filename);
+		}
+		throw error;
+	}
+	status.done(`Created ${filename}`);
+	logger.step(`Created ${filename}`);
 
-	await warnWhenPackageMissing(cwd, logger);
+	if (format === "ts") {
+		await warnWhenPackageMissing(cwd, logger);
+	}
 
 	// The login offer is a TTY-only convenience; CI gets the manual command.
 	if (interactiveRun && !parsed.booleans.yes) {
@@ -144,7 +153,8 @@ export async function runInit(
 			return await login();
 		}
 	}
-	logger.info("Next: npx vkma-deploy login, then npx vkma-deploy to deploy.");
+	const command = format === "json" ? "npx @vkma.dev/deploy" : "npx vkma-deploy";
+	logger.info(`Next: ${command} login, then ${command} to deploy.`);
 	return 0;
 }
 
@@ -152,27 +162,26 @@ export async function runInit(
 async function assertNoExistingConfig(cwd: string): Promise<void> {
 	for (const ext of CONFIG_EXTENSIONS) {
 		const candidate = path.join(cwd, `${CONFIG_BASENAME}.${ext}`);
-		if (!existsSync(candidate)) {
-			continue;
-		}
-		// Best-effort placeholder detection: an unloadable existing config
-		// still blocks init, it just does not qualify for the create-app hint.
-		let placeholder = false;
 		try {
-			const loaded = await loadConfigFile(candidate);
-			placeholder = loaded.config.appId === 0;
-		} catch {
-			placeholder = false;
+			await fs.lstat(candidate);
+		} catch (error) {
+			if ((error as NodeJS.ErrnoException).code === "ENOENT") {
+				continue;
+			}
+			throw error;
 		}
-		const hint = placeholder
-			? " — it looks like a create-app scaffold with appId: 0: put your real app id into that file instead of generating a new one"
-			: "";
-		throw new DeployError(
-			"config",
-			`${path.basename(candidate)} already exists in ${cwd}${hint}`,
-			{ code: "E_CONFIG_EXISTS" },
-		);
+		throw existingConfigError(cwd, path.basename(candidate));
 	}
+}
+
+function existingConfigError(cwd: string, filename: string): DeployError {
+	return new DeployError(
+		"config",
+		`${filename} already exists in ${cwd} — edit that file instead`,
+		{
+			code: "E_CONFIG_EXISTS",
+		},
+	);
 }
 
 /**
@@ -213,7 +222,7 @@ async function readLegacyConfig(
 	}
 	if (mapped.config.accessToken !== undefined) {
 		logger.warn(
-			`access_token from ${LEGACY_CONFIG_FILENAME} was not copied into ${OUTPUT_FILENAME}: run vkma-deploy login instead of committing a token`,
+			`access_token from ${LEGACY_CONFIG_FILENAME} was not copied into the new config: run vkma-deploy login instead of committing a token`,
 		);
 	}
 	return mapped.config;
@@ -291,6 +300,8 @@ async function composeValues(
 		appId,
 		endpoints,
 		environment,
+		updateProd: parsed.booleans.updateProd ?? legacy.updateProd,
+		updateDev: parsed.booleans.updateDev ?? legacy.updateDev,
 	};
 	// A --static-path flag beats a legacy bundle; otherwise a legacy bundle
 	// replaces staticPath entirely (they are mutually exclusive on the wire).
@@ -326,17 +337,24 @@ async function composeValues(
 
 /** The non-TTY appId failure: both escape hatches, ready to paste. */
 function noTtyAppIdError(parsed: ParsedArgs): DeployError {
-	const example = renderConfigFile({
-		appId: 123,
-		staticPath: INIT_DEFAULTS.staticPath,
-		endpoints: {
-			mobile: INIT_DEFAULTS.entryFile,
-			mvk: INIT_DEFAULTS.entryFile,
-			web: INIT_DEFAULTS.entryFile,
+	const format = parsed.values.format ?? "ts";
+	const example = renderConfigFile(
+		{
+			appId: 123,
+			staticPath: INIT_DEFAULTS.staticPath,
+			endpoints: {
+				mobile: INIT_DEFAULTS.entryFile,
+				mvk: INIT_DEFAULTS.entryFile,
+				web: INIT_DEFAULTS.entryFile,
+			},
+			environment: INIT_DEFAULTS.environment,
 		},
-		environment: INIT_DEFAULTS.environment,
-	});
+		format,
+	);
 	const flagParts = ["--app-id 123"];
+	if (format === "json") {
+		flagParts.push("--format json");
+	}
 	if (parsed.values.staticPath === undefined) {
 		flagParts.push(`--static-path ${INIT_DEFAULTS.staticPath}`);
 	}
@@ -348,15 +366,17 @@ function noTtyAppIdError(parsed: ParsedArgs): DeployError {
 			"Pass the values as flags:",
 			`  vkma-deploy init ${flagParts.join(" ")}`,
 			"",
-			"Or create the config yourself:",
+			`Or create ${CONFIG_BASENAME}.${format} yourself:`,
 			example.trimEnd(),
 		].join("\n"),
 		{ code: "E_NO_TTY" },
 	);
 }
 
-/** Tabs + defineDeployConfig, same shape as the create-app template. */
-function renderConfigFile(values: InitValues): string {
+function renderConfigFile(values: InitValues, format: InitFormat): string {
+	if (format === "json") {
+		return `${JSON.stringify({ $schema: DEPLOY_CONFIG_SCHEMA_URL, ...values }, null, "\t")}\n`;
+	}
 	const lines: string[] = [`appId: ${values.appId},`];
 	if (values.bundle !== undefined) {
 		lines.push(`bundle: ${JSON.stringify(values.bundle)},`);
@@ -369,6 +389,12 @@ function renderConfigFile(values: InitValues): string {
 		.join(", ");
 	lines.push(`endpoints: { ${endpoints} },`);
 	lines.push(`environment: ${JSON.stringify(values.environment)},`);
+	if (values.updateProd !== undefined) {
+		lines.push(`updateProd: ${values.updateProd},`);
+	}
+	if (values.updateDev !== undefined) {
+		lines.push(`updateDev: ${values.updateDev},`);
+	}
 	if (values.testGroupName !== undefined) {
 		lines.push(`testGroupName: ${JSON.stringify(values.testGroupName)},`);
 	}

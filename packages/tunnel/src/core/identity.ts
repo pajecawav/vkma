@@ -18,6 +18,8 @@ import { randomBytes } from "node:crypto";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
+import { TunnelError } from "../errors.ts";
+import { withProfileLock } from "./profile-lock.ts";
 
 /** Fields every provider record must keep for the shared CLI surface. */
 export interface ProfileRecord {
@@ -70,6 +72,15 @@ export function profileFilePath(dataDir: string, profile: string): string {
 	return path.join(dataDir, `${profile}.json`);
 }
 
+/** Provisioning and reset cannot run together, even across processes. */
+export function withProfileStart<T>(
+	dataDir: string,
+	profile: string,
+	action: () => Promise<T>,
+): Promise<T> {
+	return withProfileLock(`${profileFilePath(dataDir, profile)}.start`, action);
+}
+
 /** Reads one profile record, or undefined when the profile has no identity. */
 export async function readProfileRecord(
 	dataDir: string,
@@ -92,6 +103,8 @@ export interface ProfileRecordFile {
 	 * there is no record file at all.
 	 */
 	readonly owner?: string;
+	/** Identifies the current reservation; null for records created before reservations had IDs. */
+	readonly recordId?: string | null;
 }
 
 /**
@@ -119,7 +132,7 @@ export async function readProfileRecordFile(
 	}
 	const record = projectRecord(raw, profile);
 	const owner = typeof raw["provider"] === "string" ? raw["provider"] : legacyProvider;
-	return { ...(record === undefined ? {} : { record }), owner };
+	return { ...(record === undefined ? {} : { record }), owner, recordId: recordIdOf(raw) };
 }
 
 /**
@@ -134,12 +147,17 @@ export async function removeRecordIfUntouched(
 	profile: string,
 	stamp: Record<string, unknown>,
 ): Promise<boolean> {
-	const raw = await readRawRecord(profileFilePath(dataDir, profile));
-	if (raw === undefined) {
-		return false;
-	}
-	const untouched = Object.keys(raw).every(key => key in stamp && raw[key] === stamp[key]);
-	return untouched ? removeProfileRecord(dataDir, profile) : false;
+	const file = profileFilePath(dataDir, profile);
+	return withProfileLock(file, async () => {
+		const raw = await readRawRecord(file);
+		if (raw === undefined) {
+			return false;
+		}
+		const untouched =
+			Object.keys(raw).length === Object.keys(stamp).length &&
+			Object.keys(stamp).every(key => Object.hasOwn(raw, key) && raw[key] === stamp[key]);
+		return untouched ? unlinkRecord(file) : false;
+	});
 }
 
 /**
@@ -152,8 +170,11 @@ export async function listRecordProfiles(dataDir: string): Promise<string[]> {
 	let entries: readonly string[];
 	try {
 		entries = await fs.readdir(dataDir);
-	} catch {
-		return [];
+	} catch (error) {
+		if ((error as NodeJS.ErrnoException).code === "ENOENT") {
+			return [];
+		}
+		throw error;
 	}
 	return entries
 		.filter(entry => entry.endsWith(".json"))
@@ -163,18 +184,20 @@ export async function listRecordProfiles(dataDir: string): Promise<string[]> {
 
 /**
  * Lists the stored profile records that have a hostname, sorted by profile
- * (files that are unparseable or hold no hostname yet are skipped — see
+ * (files that cannot be read or hold no hostname yet are skipped — see
  * `listRecordProfiles` for those).
  */
 export async function listProfileRecords(dataDir: string): Promise<ProfileRecord[]> {
 	const records: ProfileRecord[] = [];
 	for (const profile of await listRecordProfiles(dataDir)) {
-		const raw = await readRawRecord(profileFilePath(dataDir, profile));
-		if (raw !== undefined) {
-			const record = projectRecord(raw, profile);
-			if (record !== undefined) {
-				records.push(record);
+		const record = await readProfileRecord(dataDir, profile).catch((error: unknown) => {
+			if (!isProfileReadError(error)) {
+				throw error;
 			}
+			return undefined;
+		});
+		if (record !== undefined) {
+			records.push(record);
 		}
 	}
 	return records;
@@ -182,11 +205,32 @@ export async function listProfileRecords(dataDir: string): Promise<ProfileRecord
 
 /** Deletes one profile record. Returns true when something was deleted. */
 export async function removeProfileRecord(dataDir: string, profile: string): Promise<boolean> {
+	return withProfileStart(dataDir, profile, () => removeProviderRecord(dataDir, profile));
+}
+
+export function removeProviderRecord(
+	dataDir: string,
+	profile: string,
+	expectedId?: string | null,
+): Promise<boolean> {
+	const file = profileFilePath(dataDir, profile);
+	return withProfileLock(file, async () => {
+		if (expectedId !== undefined) {
+			checkRecordId(await readRawRecord(file), expectedId);
+		}
+		return unlinkRecord(file);
+	});
+}
+
+async function unlinkRecord(file: string): Promise<boolean> {
 	try {
-		await fs.unlink(profileFilePath(dataDir, profile));
+		await fs.unlink(file);
 		return true;
-	} catch {
-		return false;
+	} catch (error) {
+		if ((error as NodeJS.ErrnoException).code === "ENOENT") {
+			return false;
+		}
+		throw error;
 	}
 }
 
@@ -207,25 +251,46 @@ export async function removeAllProfileRecords(dataDir: string): Promise<string[]
 /**
  * A record file as written, every field included — the provider identity
  * (`token`, `privateKey`, `pending` provisioning state) beside the shared
- * ones. Undefined when the file is missing, torn or not an object.
+ * ones. Only a missing file is treated as an empty profile.
  */
-async function readRawRecord(filePath: string): Promise<Record<string, unknown> | undefined> {
+export async function readRawRecord(
+	filePath: string,
+): Promise<Record<string, unknown> | undefined> {
 	let text: string;
 	try {
 		text = await fs.readFile(filePath, "utf8");
-	} catch {
-		return undefined;
+	} catch (cause) {
+		if ((cause as NodeJS.ErrnoException).code === "ENOENT") {
+			return undefined;
+		}
+		throw new TunnelError("config", `Cannot read tunnel profile record ${filePath}`, {
+			code: "E_PROFILE_READ",
+			cause,
+		});
 	}
 	let parsed: unknown;
 	try {
 		parsed = JSON.parse(text);
-	} catch {
-		return undefined;
+	} catch (cause) {
+		throw new TunnelError("config", `Invalid JSON in tunnel profile record ${filePath}`, {
+			code: "E_PROFILE_READ",
+			cause,
+		});
 	}
 	if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) {
-		return undefined;
+		throw new TunnelError(
+			"config",
+			`Tunnel profile record ${filePath} must contain a JSON object`,
+			{
+				code: "E_PROFILE_READ",
+			},
+		);
 	}
 	return parsed as Record<string, unknown>;
+}
+
+export function isProfileReadError(error: unknown): boolean {
+	return error instanceof TunnelError && error.code === "E_PROFILE_READ";
 }
 
 /**
@@ -263,24 +328,38 @@ export async function mergeRecordFile(
 	dataDir: string,
 	profile: string,
 	patch: Record<string, unknown>,
+	expectedId?: string | null,
 ): Promise<void> {
 	const filePath = profileFilePath(dataDir, profile);
-	let current: Record<string, unknown> = {};
-	try {
-		const text = await fs.readFile(filePath, "utf8");
-		const parsed: unknown = JSON.parse(text);
-		if (parsed !== null && typeof parsed === "object" && !Array.isArray(parsed)) {
-			current = parsed as Record<string, unknown>;
+	await withProfileLock(filePath, async () => {
+		const current = await readRawRecord(filePath);
+		if (expectedId !== undefined) {
+			checkRecordId(current, expectedId);
 		}
-	} catch {
-		// Missing or torn file: start fresh.
+		await writeRecord(filePath, { ...current, ...patch });
+	});
+}
+
+function recordIdOf(record: Record<string, unknown>): string | null {
+	return typeof record["recordId"] === "string" ? record["recordId"] : null;
+}
+
+function checkRecordId(record: Record<string, unknown> | undefined, expected: string | null): void {
+	if (record === undefined || recordIdOf(record) !== expected) {
+		throw new TunnelError("user", "This tunnel profile was reset while in use", {
+			code: "E_PROFILE_RESET",
+		});
 	}
-	const next = { ...current, ...patch };
-	await fs.mkdir(dataDir, { recursive: true });
+}
+
+async function writeRecord(filePath: string, next: Record<string, unknown>): Promise<void> {
 	// Atomic write: a crash mid-save must never leave a torn identity file.
 	const tempPath = `${filePath}.tmp-${randomBytes(6).toString("hex")}`;
-	await fs.writeFile(tempPath, `${JSON.stringify(next, null, "\t")}\n`, { mode: 0o600 });
 	try {
+		await fs.writeFile(tempPath, `${JSON.stringify(next, null, "\t")}\n`, {
+			mode: 0o600,
+			flag: "wx",
+		});
 		await fs.rename(tempPath, filePath);
 	} catch (error) {
 		await fs.rm(tempPath, { force: true }).catch(() => undefined);

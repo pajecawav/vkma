@@ -1,5 +1,6 @@
 import Peer from "peerjs";
 import type { DataConnection } from "peerjs";
+import { channelBinding } from "../shared/channel-binding.ts";
 import { ICE_SERVERS, RECONNECT_MAX_MS, RECONNECT_MIN_MS, SIGNALING } from "../shared/config.ts";
 import type { HostMessage, InspectorMessage } from "../shared/protocol.ts";
 
@@ -14,13 +15,10 @@ import type { HostMessage, InspectorMessage } from "../shared/protocol.ts";
 
 /** Cap on the ICE dance before we hang up and redial. */
 const CONNECT_TIMEOUT_MS = 15_000;
-/** Bound the outbound queue (heartbeats make it self-draining anyway). */
-const MAX_QUEUE = 500;
 
 export class InspectorTransport {
 	private peer?: Peer;
 	private conn?: DataConnection;
-	private queue: InspectorMessage[] = [];
 	private delay = RECONNECT_MIN_MS;
 	private timer: ReturnType<typeof setTimeout> | undefined;
 	private watchdog: ReturnType<typeof setTimeout> | undefined;
@@ -30,7 +28,7 @@ export class InspectorTransport {
 		private readonly targetId: string,
 		private readonly handlers: {
 			onMessage(message: HostMessage): void;
-			onOpen(): void;
+			onOpen(binding: string): void;
 			/** The channel went down (also fires for our own drop()). */
 			onDown(): void;
 		},
@@ -44,34 +42,44 @@ export class InspectorTransport {
 		this.stopped = true;
 		clearTimeout(this.timer);
 		clearTimeout(this.watchdog);
-		this.conn?.close();
+		const conn = this.conn;
 		this.conn = undefined;
-		this.peer?.destroy();
+		conn?.close();
+		const peer = this.peer;
 		this.peer = undefined;
+		peer?.destroy();
 	}
 
 	public isOpen(): boolean {
 		return this.conn?.open ?? false;
 	}
 
-	/** Drop the live connection (failed verification): the close event
-	 * triggers the ordinary redial-with-backoff. */
+	/** Closing a channel before ICE completes does not emit `close`. */
 	public drop(): void {
-		this.conn?.close();
+		const conn = this.conn;
+		if (conn === undefined) {
+			return;
+		}
+		this.conn = undefined;
+		clearTimeout(this.watchdog);
+		conn.close();
+		this.handlers.onDown();
+		this.scheduleRedial();
 	}
 
 	public send(message: InspectorMessage): void {
-		if (this.queue.length >= MAX_QUEUE) {
-			this.queue.shift();
+		if (this.conn?.open) {
+			void this.conn.send(message);
 		}
-		this.queue.push(message);
-		this.flush();
 	}
 
 	private dial(): void {
 		if (this.stopped) {
 			return;
 		}
+		const previous = this.peer;
+		this.peer = undefined;
+		previous?.destroy();
 		const peer = new Peer({
 			debug: 0,
 			...SIGNALING,
@@ -90,7 +98,7 @@ export class InspectorTransport {
 			// Hang up and redial instead of hanging silently.
 			this.watchdog = setTimeout(() => {
 				if (this.conn === conn && !conn.open) {
-					conn.close();
+					this.drop();
 				}
 			}, CONNECT_TIMEOUT_MS);
 
@@ -99,19 +107,22 @@ export class InspectorTransport {
 					return;
 				}
 				clearTimeout(this.watchdog);
-				this.delay = RECONNECT_MIN_MS;
-				this.handlers.onOpen();
-				this.flush();
+				const binding = channelBinding(conn.peerConnection, "inspector");
+				if (binding === undefined) {
+					this.drop();
+					return;
+				}
+				this.handlers.onOpen(binding);
 			});
 			conn.on("data", data => {
-				this.handlers.onMessage(data as HostMessage);
+				if (this.conn === conn && conn.open) {
+					this.handlers.onMessage(data as HostMessage);
+				}
 			});
 			const down = () => {
 				if (this.conn === conn) {
-					this.conn = undefined;
+					this.drop();
 				}
-				this.handlers.onDown();
-				this.scheduleRedial();
 			};
 			conn.on("close", down);
 			conn.on("error", down);
@@ -124,15 +135,23 @@ export class InspectorTransport {
 			if (error.type === "peer-unavailable") {
 				// the panel is closed. Its id lives on the broker only while
 				// the page is open; keep dialing until it returns
+				this.drop();
 				this.scheduleRedial();
 				return;
 			}
 			// broker/network trouble, recycle the whole peer
+			this.drop();
 			peer.destroy();
 			if (this.peer === peer) {
 				this.peer = undefined;
 			}
 			this.scheduleRedial();
+		});
+		peer.on("disconnected", () => {
+			if (this.peer === peer && !this.isOpen()) {
+				this.drop();
+				this.scheduleRedial();
+			}
 		});
 	}
 
@@ -148,15 +167,7 @@ export class InspectorTransport {
 		this.delay = Math.min(this.delay * 2, RECONNECT_MAX_MS);
 	}
 
-	private flush(): void {
-		if (!this.isOpen() || this.queue.length === 0) {
-			return;
-		}
-		const messages = this.queue.splice(0);
-		for (const message of messages) {
-			// peerjs send() may return a promise for chunked payloads. The
-			// queue is the retry mechanism, the channel errors redial.
-			void this.conn?.send(message);
-		}
+	public markVerified(): void {
+		this.delay = RECONNECT_MIN_MS;
 	}
 }

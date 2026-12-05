@@ -8,6 +8,8 @@ sidebar:
 
 `@vkma.dev/create-app` creates a React, TypeScript and Vite project with the bridge and devtools connected. You need Node.js 22.18 or later.
 
+If this is your first mini app, follow the [guide from registration to opening your app inside VK](/en/create-vk-mini-app/).
+
 ```sh
 npm create @vkma.dev/app my-app
 # or: pnpm create @vkma.dev/app my-app · yarn create @vkma.dev/app my-app
@@ -31,7 +33,7 @@ If you chose another package manager, use its run command, such as `pnpm dev`.
 | `vkui`             | `base` + VKUI 8, Epic/Tabbar navigation on local state                        |
 | `router` (default) | `base` + `@vkma.dev/router` + VKUI, URL-driven views, panels, modals, popouts |
 
-See [Presets](/en/create-app/presets/) for help choosing one. For a scripted run, specify `--preset` and `--pm`, as shown in the [CLI reference](/en/create-app/cli/).
+See [Presets](/en/create-app/presets/) for help choosing one. For a scripted run, specify `--preset`, as shown in the [CLI reference](/en/create-app/cli/).
 
 ## After creating the project
 
