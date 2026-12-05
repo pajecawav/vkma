@@ -19,6 +19,7 @@ interface ChecklistItem {
 	href: string;
 	title: string;
 	description: string;
+	freshTab?: boolean;
 }
 
 const PANEL_SCENARIOS: ChecklistItem[] = [
@@ -29,35 +30,27 @@ const PANEL_SCENARIOS: ChecklistItem[] = [
 	},
 	{
 		href: "#/meeting/navigation?tab=people",
-		title: "Typed search",
-		description: "Открыть встречу сразу на вкладке участников.",
-	},
-	{
-		href: "#/meeting/navigation/attendees",
-		title: "Участники встречи",
-		description: "Вложенная панель и навигация назад по истории.",
-	},
-	{
-		href: "#/meeting/navigation/edit",
-		title: "Редактирование",
-		description: "Форма встречи и сохранение изменений в store.",
+		title: "Встреча на вкладке участников",
+		description: "Параметр tab=people выбирает вкладку при открытии ссылки.",
 	},
 ];
 
 const OVERLAY_SCENARIOS: ChecklistItem[] = [
 	{
 		href: "#/meeting/navigation/attendees/share",
-		title: "Модалка шеринга",
-		description: "Локальный route modal с естественным возвратом назад.",
+		title: "Вложенная модалка по прямой ссылке",
+		description:
+			"В новой вкладке нажимайте «Назад»: ссылка → участники → встреча → расписание.",
+		freshTab: true,
 	},
 	{
-		href: "?modal=settings",
-		title: "Глобальные настройки",
-		description: "Модалка доступна поверх любой панели и сохраняет реальные настройки.",
+		href: "#/meeting/navigation/edit",
+		title: "Редактирование встречи",
+		description: "Прямая ссылка открывает форму поверх встречи.",
 	},
 	{
 		href: "#/invitation/expired",
-		title: "Redirect из beforeLoad",
+		title: "Перенаправление из beforeLoad",
 		description: "Истёкшее приглашение заменяется списком с уведомлением.",
 	},
 	{
@@ -75,6 +68,8 @@ function ScenarioLinks({ items }: { items: ChecklistItem[] }): ReactElement {
 					key={item.href}
 					Component="a"
 					href={item.href}
+					target={item.freshTab ? "_blank" : undefined}
+					rel={item.freshTab ? "noopener" : undefined}
 					chevron="always"
 					multiline
 					subtitle={`${item.href} — ${item.description}`}
@@ -122,21 +117,23 @@ export default function AboutPanel(): ReactElement {
 				<ScenarioLinks items={PANEL_SCENARIOS} />
 			</Group>
 			<Group header={<Header size="s">Оверлеи, guard и ошибки</Header>}>
-				<ScenarioLinks items={OVERLAY_SCENARIOS.slice(0, 1)} />
+				<ScenarioLinks items={OVERLAY_SCENARIOS} />
 				<Cell
 					Component="a"
-					href="?modal=settings"
+					href="#/about?modal=settings"
 					chevron="always"
 					multiline
 					subtitle="Открывается поверх любого экрана и сохраняет реальные настройки."
 					onClick={event => {
+						if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
+							return;
+						}
 						event.preventDefault();
 						void navigator.showGlobalModal(settingsModal);
 					}}
 				>
 					Глобальные настройки
 				</Cell>
-				<ScenarioLinks items={OVERLAY_SCENARIOS.slice(2)} />
 			</Group>
 			<Group>
 				<Footer>

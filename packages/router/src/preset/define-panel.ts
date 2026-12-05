@@ -15,6 +15,8 @@ import {
 
 /** Brand distinguishing a {@link PanelDefinition} from raw inline options. */
 export const PANEL_DEFINITION = "__vkmaPanel" as const;
+/** Pathless index-panel wrapper; its "/" leaf is only a matching detail. */
+export const INDEX_PANEL_SEGMENT = "index";
 
 /**
  * A self-contained panel declaration: the definition IS the typed handle.
@@ -129,5 +131,7 @@ export function definePanel<
  * assembly: one formula, two consumers, no drift.
  */
 export function panelRouteId(view: string, path: string): string {
-	return path === "index" ? `/view:${view}/` : `/view:${view}/${path}`;
+	return path === "index" || path === "/"
+		? `/view:${view}/${INDEX_PANEL_SEGMENT}`
+		: `/view:${view}/${path}`;
 }

@@ -23,11 +23,27 @@ Monorepo toolchain for VK Mini Apps.
 | [`@vkma.dev/devtools-extension`](./apps/devtools-extension) | Browser extension: the panel on arbitrary pages |
 | [`@vkma.dev/inspect`](./apps/inspect)                       | Remote inspector over WebRTC (phone, prod)      |
 | [`@vkma.dev/docs`](./apps/docs)                             | The vkma.dev docs site (Starlight on Astro)     |
+| [`@vkma.dev/playground`](./playground)                      | Shared workspace app for trying the packages    |
 
 ## Development
 
+To try the workspace packages together, use the Node version in `.node-version`:
+
 ```sh
+git clone --recurse-submodules https://github.com/pajecawav/vkma.git
+cd vkma
 pnpm install
+pnpm playground
+```
+
+Open the local URL printed by the server. No VK account or manual package linking
+is needed for the local demo. `pnpm playground:tunnel` also starts a public HTTPS
+tunnel for trying the app on another device. See [the playground guide](./playground)
+for what to try and how to rebuild or test a single package.
+
+For repository-wide checks:
+
+```sh
 pnpm build
 pnpm lint
 pnpm test

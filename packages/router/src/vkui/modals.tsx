@@ -1,4 +1,4 @@
-import { useRouterState } from "@tanstack/react-router";
+import { useRouter, useRouterState } from "@tanstack/react-router";
 import {
 	ModalCard,
 	ModalPage,
@@ -15,8 +15,13 @@ import {
 	useContext,
 	useEffect,
 	useMemo,
+	type ReactNode,
 	useState,
 } from "react";
+import { dismissModal } from "../core/modal-navigation.ts";
+import { readModalState, readPopoutState } from "../core/state-keys.ts";
+import { useLastWhileUndefined } from "../react/hooks.ts";
+import { ModalPropsContext } from "../react/modal-context.ts";
 import { idleChoreography, reconcile, type ChoreographyState } from "./choreography.ts";
 
 /**
@@ -67,6 +72,21 @@ interface ModalSurfaceApi {
 }
 
 const ModalSurfaceContext = createContext<ModalSurfaceApi | null>(null);
+const EMPTY_PROPS = { props: undefined };
+
+function EntryProps({
+	active,
+	props,
+	children,
+}: {
+	active: boolean;
+	props: unknown;
+	children: ReactNode;
+}) {
+	const snapshot = useMemo(() => ({ props }), [props]);
+	const value = useLastWhileUndefined(active ? snapshot : undefined) ?? EMPTY_PROPS;
+	return <ModalPropsContext.Provider value={value}>{children}</ModalPropsContext.Provider>;
+}
 
 function useModalSurface(): ModalSurfaceApi {
 	const api = useContext(ModalSurfaceContext);
@@ -120,6 +140,19 @@ export function ModalCardSurface({
 }
 
 export function Modals({ entries, exitDuration = 420 }: ModalsProps) {
+	const router = useRouter();
+	const modalProps = useRouterState({
+		select: state => readModalState(state.location.state)?.props,
+	});
+	const settled = useRouterState({
+		select: state =>
+			state.status === "idle" &&
+			state.matches.at(-1)?.pathname.replace(/\/$/, "") ===
+				state.location.pathname.replace(/\/$/, ""),
+	});
+	const hasPopout = useRouterState({
+		select: state => readPopoutState(state.location.state) !== undefined,
+	});
 	const routeIds = new Set(entries.map(entry => entry.routeId));
 	const matchedModalEntry = useRouterState({
 		select: state => {
@@ -207,16 +240,22 @@ export function Modals({ entries, exitDuration = 420 }: ModalsProps) {
 					value={{
 						nav: entry.id,
 						open,
-						onClose: () => window.history.back(),
+						onClose: () => {
+							if (!hasPopout && target?.id === entry.id) {
+								dismissModal(router);
+							}
+						},
 						onClosed: () => handleClosed(entry.id),
 					}}
 				>
-					<Suspense fallback={null}>
-						<entry.Component />
-					</Suspense>
+					<EntryProps active={settled && target?.id === entry.id} props={modalProps}>
+						<Suspense fallback={null}>
+							<entry.Component />
+						</Suspense>
+					</EntryProps>
 				</ModalSurfaceContext.Provider>
 			)),
-		[rendered, handleClosed],
+		[rendered, handleClosed, modalProps, target, hasPopout, router, settled],
 	);
 
 	if (rendered.length === 0) {

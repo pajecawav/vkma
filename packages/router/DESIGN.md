@@ -50,10 +50,15 @@ notes" for the hard-won invariants; `AGENTS.md` distills them for agents.
 - **Inflate** (synthetic history after a deep link): v1, parent chain
   auto-derived from the route tree (no manual `hierarchy` config like the
   old router), replayed as a navigation transaction.
-- **Swipe-back**: managed automatically — the native gesture
-  (`VKWebAppEnableSwipeBack` / `VKWebAppSetSwipeSettings { history }`) is
-  toggled by the router based on the history position (`isFirstPage` ⇒
-  system back closes the app). Opt-out plus an imperative hook remain.
+- **Two separate gestures**: the native host gesture EXITS the mini app:
+  enabled at history index 0, disabled deeper. `createSwipeBackManager`
+  defaults to `appType: "standard"` (SetSwipeSettings only);
+  `"internal"` uses Enable/DisableSwipeBack only. `enabled: false` is a hard
+  opt-out and `manager.setOverride(boolean | null)` overrides native exit.
+  VKUI owns in-app panel swipes: `useEnableSwipeBack(enabled, panelRef)`
+  gates `VkView.onSwipeBackStart`, independently of any native manager.
+  An active `false` wins over other hook requests; `true` never invents a
+  missing previous panel.
 - Bridge facts: `VKWebAppGoBack` does not exist — back is always the local
   iframe/webview history; there is no `flushScopeBack` either.
 
@@ -76,6 +81,39 @@ notes" for the hard-won invariants; `AGENTS.md` distills them for agents.
 - **`panelsHistory`** (for VKUI's iOS swipe-back): entries back from the
   current position until the view changes, overlay entries excluded — same
   formula as the old router's `ViewHistory.panelsHistory`.
+- **Physical history indexes** come from `router.history.location.state`,
+  including masked entries: the logical `router.state.location.state` may
+  have a missing or stale `__TSR_index`. The mirror keeps physical slots,
+  collapses repeated panel coordinates for VKUI, and swipes with `go(delta)`
+  to the panel being previewed (skipping overlays and same-panel params).
+  Entry keys distinguish forward traversals (retain intervening coordinates)
+  from fresh pushes (truncate the forward branch). Overlay-only slots never
+  become a panel swipe destination.
+  Replay/overlay operations also use the stored canonical masked href:
+  the pinned TanStack reparses masked hash fields without their leading `#`.
+  This protects our operations; it does not patch upstream's logical state.
+  Persistent custom shells observe foreign coordinates too. Per-hook
+  router-scoped `onResolved` subscriptions record every idle commit even
+  when React batches multiple navigations; no global active-router singleton.
+- **Index panels** always use a pathless `id: "index"` wrapper with a real
+  `path: "/"` leaf. The panel handle is `/view:<key>/index`; the leaf id
+  `/view:<key>/index/` is only a matching detail. Modals are siblings of
+  the leaf under the wrapper, keeping the panel's loader/search/context
+  matched. Index leaves cannot own modal path children, while a bare
+  pathless wrapper can fail to match `/` in multi-view apps even without
+  modals (`_notFound: true` despite `"success"` statuses). Root matching
+  tests check that flag and mounted default/Epic shells, including a return
+  to `/` after cold modal-chain replay. URLs stay unchanged; the old index
+  handle `/view:<key>/` is intentionally replaced by the wrapper id.
+- **Errors in static panels** resolve a boundary from the FAILED route
+  upwards (panel → view → root → router-default for a panel failure;
+  view failures cannot be caught by a child panel). Match errors suppress ordinary content; a CatchBoundary also
+  catches render errors and resets on navigation or loader invalidation.
+  Render-time `notFound()` is rethrown before ordinary error fallbacks or
+  `onCatch`, leaving it to TanStack's enclosing not-found boundary.
+  The preset's explicit root notFoundComponent forwards to the configured
+  router default (or VKUI NotFound), ensuring that boundary exists for
+  render-time throws as well as loader not-found results.
 - **Bare names from the subpath**: `import { App, View, Panel, ModalPage }
   from '@vkma.dev/router/vkui'` — the subpath isolates the namespace; alias
   in files that also import VKUI directly.
@@ -103,9 +141,9 @@ notes" for the hard-won invariants; `AGENTS.md` distills them for agents.
       while any level is open, the raw modal path still deep-links
       (parsing is never masked) and the mask survives reload
       (`history.state.__tempLocation`).
-    - Global modals: rendered by the host from `?modal=<id>` on any panel
-      (deep-linkable; the imperative open carries its own `mask` so the
-      URL stays at the panel).
+- Global modals: rendered by the host from `?modal=<id>` on any panel
+  (deep-linkable; the imperative open carries its own `mask` so the
+  URL stays at the panel).
     - Resolution local → global; the same `id` declared in both places is a
       dev-time error.
     - **Sequential choreography**: when the matched modal changes, the host
@@ -144,10 +182,13 @@ notes" for the hard-won invariants; `AGENTS.md` distills them for agents.
     2. `location.state` — transient serializable props; survives back/forward
        within the session, never shared. Modals: `showModal({ props })` /
        `showGlobalModal(id, { props })` stash them under the `vkma:modal`
-       state key; `useModalProps()` reads them (panel-hook freeze
-       semantics).
+       state key; `useModalProps()` reads an entry-scoped snapshot. Only the
+       settled active target receives new props; departing and still-matched
+       ancestor sheets retain theirs, including when prop shapes differ.
     3. Callbacks cannot be serialized: `onClose` is injected by the router
-       (→ back / hidePopout); business callbacks become navigation or store
+       (→ router-aware back / first-entry panel fallback / hidePopout);
+       sheet close requests are ignored while a popout is above them;
+       business callbacks become navigation or store
        subscriptions.
 - Popout props are typed from the declared component (2026-11-13
   implementation, see "Type safety"): `popouts: { 'delete-confirm':
@@ -171,6 +212,16 @@ notes" for the hard-won invariants; `AGENTS.md` distills them for agents.
 - **Auto-shell**: `<App>` renders Epic/Root/View/modals/popouts from the
   config with slots for customization; headless `/vkui` components remain
   available for custom shells.
+- **Inflate defaults**: `createApp({ inflate: false })` applies to both
+  `AppRootShell` and `useInflate`; an explicit component/hook argument wins.
+  Replay preserves target user state and masks, regenerates TanStack entry
+  metadata, and stops after unmount or superseding user navigation.
+  A cold restored popout synthesizes its exact underlying screen without
+  the popout before restoring it: first back only closes the popout. Under a
+  modal this retains that modal's props/search/hash/mask, then back follows
+  the normal modal chain. This applies even to the first panel; warm history
+  and disabled inflate are untouched. Cancellation compares the incoming
+  event's own canonical snapshot, never the mutable current physical entry.
 - **`useActiveStory(app)`** (extracted 2026-10-29): the active story key for
   custom Epic/Root shells — the owning view of the deepest match (a modal
   child route resolves to its panel's view), `null` on a notFound
@@ -444,9 +495,11 @@ provenance, not a live app.
 - The `usePanelParams`/`usePanelSearch`/loader-data hooks (`shouldThrow:
   false` + retain-last-value) are a hard requirement (spike 1).
 - The stack mirror writes on `status === "idle"` only and anchors init at
-  the real `__TSR_index` (spike 1); `__TSR_index` survives reloads.
+  the physical history's `__TSR_index`, not masked logical state;
+  `__TSR_index` survives reloads.
 - Serialize `SetLocation` from the history event, not `window.location`
-  (spike 3); stamp stateless entries `lastIndex + 1` (spike 3).
+  (spike 3); stamp stateless entries from the current optimistic index + 1
+  using native replaceState, never the patched notifying method.
 - Keep-seen-modals-mounted (`keepMounted`) for closing animations (spike 2).
 - Prefer Standard Schema validators over function `validateSearch` (spike 4).
 - Ship a VKUI `defaultNotFoundComponent`; avoid deprecated VKUI `Div`

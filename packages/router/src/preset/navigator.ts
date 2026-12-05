@@ -1,7 +1,14 @@
 import type { BlockerFnArgs } from "@tanstack/history";
 import { useNavigate, useRouter, type NavigateOptions } from "@tanstack/react-router";
 import { useMemo } from "react";
+import { currentHrefOf, historyIndexOf } from "../core/history-location.ts";
 import { looseRouteOf } from "../core/loose-route.ts";
+import {
+	dismissModal,
+	hasModal,
+	modalPanelPath,
+	withoutGlobalModal,
+} from "../core/modal-navigation.ts";
 import { MODAL_STATE_KEY } from "../core/state-keys.ts";
 import { useHidePopout, useShowPopout } from "../vkui/popouts.tsx";
 import { type ParamsArg, type ParamsMember } from "./link.tsx";
@@ -107,10 +114,6 @@ export interface VkNavigator {
 	block(onLeave: (args: BlockerArgs) => boolean): () => void;
 }
 
-function isModalRouteId(router: ReturnType<typeof useRouter>, routeId: string): boolean {
-	return looseRouteOf(router, routeId)?.options.staticData?.modal !== undefined;
-}
-
 export interface BlockerArgs {
 	/** The location the navigation starts from (TanStack history location). */
 	currentLocation: { href: string; pathname: string };
@@ -151,8 +154,7 @@ export function useNavigator(): VkNavigator {
 	return useMemo(() => {
 		// call-time modal visibility: the hook carries no router-state
 		// subscription (matches between renders change only by navigation)
-		const anyModalOpen = () =>
-			router.state.matches.some(match => isModalRouteId(router, match.routeId));
+		const anyModalOpen = () => hasModal(router);
 
 		return {
 			push: ((
@@ -192,8 +194,7 @@ export function useNavigator(): VkNavigator {
 			},
 			backToFirst: () => {
 				// the entry stamp is read at call time: no location subscription
-				const state = router.state.location.state as { __TSR_index?: number } | undefined;
-				const index = state?.__TSR_index ?? 0;
+				const index = historyIndexOf(router);
 				if (index > 0) {
 					router.history.go(-index);
 				}
@@ -216,8 +217,10 @@ export function useNavigator(): VkNavigator {
 				// old-router replace parity
 				let nested = false;
 				if (modalOpen && typeof options.to === "string") {
+					const targetPath = router.buildLocation(options).pathname;
 					for (let i = router.state.matches.length - 1; i >= 0; i--) {
-						const matchRouteId = router.state.matches[i]?.routeId;
+						const match = router.state.matches[i];
+						const matchRouteId = match?.routeId;
 						if (matchRouteId === undefined) {
 							continue;
 						}
@@ -226,20 +229,24 @@ export function useNavigator(): VkNavigator {
 							continue;
 						}
 						nested =
-							route.fullPath !== undefined &&
-							options.to.startsWith(`${route.fullPath}/`);
+							match !== undefined &&
+							targetPath.startsWith(`${match.pathname.replace(/\/$/, "")}/`);
 						break;
 					}
 				}
 				// TanStack types history state as its own updater shape. Arbitrary
 				// serializable keys go through a cast (same as the popout state)
-				const withProps =
+				const withProps: Pick<NavigateOptions, "state"> =
 					props !== undefined
 						? {
-								state: {
-									...(options.state as Record<string, unknown> | undefined),
+								state: previous => ({
+									...(typeof options.state === "function"
+										? options.state(previous)
+										: options.state === true
+											? previous
+											: options.state),
 									[MODAL_STATE_KEY]: { props },
-								} as never,
+								}),
 							}
 						: {};
 				return navigate({
@@ -249,20 +256,18 @@ export function useNavigator(): VkNavigator {
 					// panel would snap to its default search for the whole time the
 					// modal is open (and snap back on close). An explicit `search`
 					// from the caller always wins.
-					search: options.search ?? true,
+					search:
+						options.search ??
+						withoutGlobalModal(
+							router.options.parseSearch(
+								new URL(currentHrefOf(router), "https://vkma.local").search,
+							),
+						),
 					replace: nested ? false : modalOpen,
 					...withProps,
 				});
 			},
-			hideModal: () => {
-				if (router.history.canGoBack()) {
-					router.history.back();
-					return;
-				}
-				// deep-linked modal on the first entry: replace down to the panel
-				const parentPath = router.state.location.pathname.replace(/\/[^/]+$/, "") || "/";
-				void router.navigate({ href: parentPath, replace: true });
-			},
+			hideModal: () => dismissModal(router),
 			showPopout: (handleOrId: unknown, props?: unknown) => {
 				const id =
 					typeof handleOrId === "string"
@@ -284,8 +289,9 @@ export function useNavigator(): VkNavigator {
 						: (handleOrId as GlobalModalDefinition).modal;
 				const { state, props, ...rest } = optionsArg;
 				const modalOpen = anyModalOpen();
-				const { pathname, searchStr, hash } = router.state.location;
-				const params = new URLSearchParams(searchStr.replace(/^\?/, ""));
+				const { search, hash } = new URL(currentHrefOf(router), "https://vkma.local");
+				const pathname = modalPanelPath(router);
+				const params = new URLSearchParams(search);
 				const already = params.get("modal") === id;
 				params.set("modal", id);
 				const href = `${pathname}?${params.toString()}${hash}`;

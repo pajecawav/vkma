@@ -90,7 +90,7 @@ void navigator.showModal(meetingPanel.modals.share, {
 navigator.hideModal();
 ```
 
-Pass data that structured clone can store as `props`. Functions and React elements are not supported. Read the data with `useModalProps`. It survives history navigation but is not included in a copied link.
+Pass data that structured clone can store as `props`. Functions and React elements are not supported. Read the data with `useModalProps`. It survives history navigation but is not included in a copied link. A departing modal retains its own props until its closing animation finishes.
 
 A global modal is available from any panel. Declare it separately:
 
@@ -108,7 +108,7 @@ export const settingsModal = defineGlobalModal("settings", { component: Settings
 
 Add `settingsModal` through `createApp({ views: [plansView], modals: { settings: settingsModal } })` and open it with `navigator.showGlobalModal(settingsModal)`. Use `?modal=settings` to open it from a link.
 
-`hideModal()` returns to the panel. If a deep link opened the modal at the first history entry, the router replaces that entry with the panel.
+`hideModal()` goes back one history level: from a nested modal to its parent, or from a regular modal to the panel. If a deep link opened the modal at the first history entry without reconstructed history, the router replaces that entry with the panel. If a popout is above the modal, close the popout first.
 
 ## Order of opening and closing
 
@@ -153,5 +153,7 @@ export function DeleteMeetingPopout({
 ```
 
 Back closes the popout. Props must be serializable. Use different names for panel and app popouts to avoid collisions.
+
+When starting at the first history entry, enabled inflate restores the same screen without the popout underneath it. The first back then closes only the popout, even on the first panel. If a modal is underneath, its props and address are preserved; subsequent back follows the normal modal chain. Existing navigation history is unchanged. `createApp({ inflate: false })` disables this restoration too.
 
 URL modes and host sync are covered in [history](/en/router/history/).

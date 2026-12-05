@@ -6,6 +6,7 @@
 export interface LooseRoute {
 	options: { staticData?: { panel?: string; modal?: string } };
 	fullPath?: string;
+	children?: LooseRoute[];
 }
 
 /** Read a route out of the router's registered tree without the cast noise. */

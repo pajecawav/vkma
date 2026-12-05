@@ -1,4 +1,4 @@
-import { createBrowserHistory } from "@tanstack/history";
+import { createBrowserHistory, type RouterHistory } from "@tanstack/history";
 import {
 	parseHashLocation,
 	parseHashPayload,
@@ -50,28 +50,33 @@ export function createVkHistory(options: VkHistoryOptions = {}) {
 	const pathParam = options.pathParam ?? DEFAULT_PATH_PARAM;
 	const mode = options.mode ?? "hash";
 
-	let lastIndex = -1;
+	// TanStack patches replaceState. Stamping during parse must not notify it
+	// recursively (in particular, before its popstate blocker has run).
+	const nativeReplace = win.history.replaceState.bind(win.history);
+	let history: RouterHistory | undefined;
 
 	/**
 	 * A history entry without TanStack state (manual hash edit / foreign
-	 * pushState) gets a FRESH index = lastIndex + 1, so popstate classifies
+	 * pushState) gets a FRESH index = current optimistic index + 1, so popstate classifies
 	 * it as FORWARD. The entry behaves like a push (an entry parsed as
 	 * index 0 would desync any parallel stack mirror).
 	 */
 	const stampMissingState = (): HistoryState => {
-		lastIndex += 1;
+		const index = (history?.location.state.__TSR_index ?? -1) + 1;
 		const key = Math.random().toString(36).slice(2, 8);
-		const state: HistoryState = { __TSR_index: lastIndex, key, __TSR_key: key };
-		win.history.replaceState(state, "", win.location.href);
+		const state: HistoryState = {
+			...win.history.state,
+			__TSR_index: index,
+			key,
+			__TSR_key: key,
+		};
+		nativeReplace(state, "", win.location.href);
 		return state;
 	};
 
 	const initStamp = (): HistoryState => {
 		const rawState = win.history.state as HistoryState | null;
 		if (rawState?.__TSR_key) {
-			if (rawState.__TSR_index > lastIndex) {
-				lastIndex = rawState.__TSR_index;
-			}
 			return rawState;
 		}
 		return stampMissingState();
@@ -92,11 +97,11 @@ export function createVkHistory(options: VkHistoryOptions = {}) {
 		};
 
 		return {
-			history: createBrowserHistory({
+			history: (history = createBrowserHistory({
 				window: win,
 				parseLocation,
 				createHref: href => writeHashParams(win, pathParam, href),
-			}),
+			})),
 			/** Hash content for a router href, the SetLocation payload. */
 			serializePayload: (href: string) => serializeHashPayload(win, pathParam, href),
 			/** Router href from a SetLocation/ChangeFragment payload. */
@@ -129,11 +134,11 @@ export function createVkHistory(options: VkHistoryOptions = {}) {
 	};
 
 	return {
-		history: createBrowserHistory({
+		history: (history = createBrowserHistory({
 			window: win,
 			parseLocation,
 			createHref: href => `${win.location.pathname}${win.location.search}#${href}`,
-		}),
+		})),
 		/** Hash content for a router href, the SetLocation payload. */
 		serializePayload: (href: string) => href,
 		/** Router href from a SetLocation/ChangeFragment payload. */

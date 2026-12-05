@@ -18,6 +18,7 @@ import {
 } from "@vkontakte/vkui";
 import type { ReactElement } from "react";
 import { personOf } from "../../data";
+import { RouteReadout } from "../../route-readout";
 import { meetingOf, usePlannerState } from "../../store";
 import { InitialsAvatar } from "../../ui";
 import { meetingPanel } from "./plans.panel";
@@ -86,6 +87,7 @@ export default function MeetingPanel(): ReactElement {
 						</TabsItem>
 					</Tabs>
 				</HorizontalScroll>
+				<RouteReadout />
 			</Group>
 			<div id="meeting-content">
 				{tab === "people" ? (
@@ -146,7 +148,7 @@ export default function MeetingPanel(): ReactElement {
 					</ButtonGroup>
 				</Box>
 				<CellButton
-					subtitle="Приглашения, шеринг и удаление собраны в одном окне"
+					subtitle="Открывает список участников в модалке"
 					onClick={() =>
 						void navigator.showModal(meetingPanel.modals.attendees, { params: { id } })
 					}

@@ -14,7 +14,9 @@ export const plansPanel = plansView.panel(
 	{
 		validateSearch: (search: Record<string, unknown>): PlansSearch => ({
 			filter:
-				search["filter"] === "mine" || search["filter"] === "weekend"
+				search["filter"] === "all" ||
+				search["filter"] === "mine" ||
+				search["filter"] === "weekend"
 					? search["filter"]
 					: undefined,
 		}),
