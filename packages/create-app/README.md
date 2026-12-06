@@ -41,11 +41,17 @@ Flags:
                   (detected from the invoking command by default)
   --no-install    Skip installing dependencies
   --no-git        Skip git init
+  --mcp           Create .mcp.json with VKUI MCP (vkui and router only)
   -V, --version   Print the version
   -h, --help      Print this help
 ```
 
 Interactive when attached to a TTY; fully flag-driven otherwise (CI-friendly).
+
+For `vkui` and `router`, the interactive VKUI MCP prompt defaults to Yes.
+In non-interactive runs, pass `--mcp` to create a project-root `.mcp.json`.
+The MCP client starts the server when it connects. The config starts with the
+preset's VKUI version; adjust `VKUI_VERSION` if your installed version differs.
 
 ## Keeping templates fresh
 

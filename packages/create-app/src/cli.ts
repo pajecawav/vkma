@@ -36,6 +36,7 @@ Flags:
                   invoking command by default)
   --no-install    Skip installing dependencies
   --no-git        Skip git init
+  --mcp           Create .mcp.json with VKUI MCP (vkui and router only)
   -V, --version   Print the version
   -h, --help      Print this help`;
 
@@ -126,6 +127,12 @@ async function main(): Promise<number> {
 		}
 	}
 
+	const supportsMcp = preset.id === "vkui" || preset.id === "router";
+	if (args.mcp && !supportsMcp) {
+		p.log.error("--mcp is available only for the vkui and router presets.");
+		return 1;
+	}
+
 	// --- package manager ---------------------------------------------------
 	let pm = args.pm !== undefined && isPackageManager(args.pm) ? args.pm : undefined;
 	if (args.pm !== undefined && pm === undefined) {
@@ -156,17 +163,33 @@ async function main(): Promise<number> {
 		pm = answer;
 	}
 
+	let mcp = args.mcp;
+	if (supportsMcp && interactive && !mcp) {
+		const answer = await p.confirm({
+			message: "Add VKUI MCP to .mcp.json?",
+			initialValue: true,
+		});
+		if (p.isCancel(answer)) {
+			return cancel();
+		}
+		mcp = answer;
+	}
+
 	// --- scaffold ------------------------------------------------------------
 	const s = p.spinner();
 	s.start(`Scaffolding preset "${preset.title}"…`);
+	let result;
 	try {
-		await scaffoldProject(targetDir, preset);
+		result = await scaffoldProject(targetDir, preset, { mcp });
 	} catch (error) {
 		s.stop("Scaffolding failed");
 		p.log.error(error instanceof Error ? error.message : String(error));
 		return 1;
 	}
 	s.stop(`Scaffolded into ${targetDir}`);
+	if (result.mcpConfig === "existing") {
+		p.log.warn("Kept the existing .mcp.json.");
+	}
 
 	// --- install ------------------------------------------------------------
 	if (args.install) {

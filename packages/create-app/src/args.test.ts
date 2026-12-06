@@ -9,6 +9,7 @@ describe("parseArgs", () => {
 			pm: undefined,
 			install: true,
 			git: true,
+			mcp: false,
 			help: false,
 			version: false,
 		});
@@ -29,6 +30,10 @@ describe("parseArgs", () => {
 		const args = parseArgs(["--no-install", "--no-git"]);
 		expect(args.install).toBe(false);
 		expect(args.git).toBe(false);
+	});
+
+	it("opts in to the project MCP config", () => {
+		expect(parseArgs(["--mcp"]).mcp).toBe(true);
 	});
 
 	it("help aliases", () => {

@@ -6,6 +6,7 @@ import type { Preset } from "./presets.ts";
 
 const PACKAGE_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const TEMPLATES_DIR = join(PACKAGE_ROOT, "templates");
+const MCP_CONFIG = ".mcp.json";
 
 /** File extensions that go through {{token}} substitution. */
 const TEXT_EXTENSIONS = new Set([".css", ".html", ".json", ".md", ".ts", ".tsx", ".txt"]);
@@ -24,6 +25,7 @@ export interface ScaffoldResult {
 	appName: string;
 	/** Human-readable project title (the raw directory name). */
 	appTitle: string;
+	mcpConfig: "written" | "existing" | undefined;
 }
 
 /** Directory name → npm package name (lowercase, scoped-safe characters only). */
@@ -46,15 +48,29 @@ function toCaretRange(version: string): string {
  * `remove` list runs before its copy) → assembled package.json →
  * {{token}} substitution in every text file.
  */
-export async function scaffoldProject(targetDir: string, preset: Preset): Promise<ScaffoldResult> {
+export async function scaffoldProject(
+	targetDir: string,
+	preset: Preset,
+	{ mcp = false }: { mcp?: boolean } = {},
+): Promise<ScaffoldResult> {
 	const absolute = resolve(process.cwd(), targetDir);
 	const dirName = dirname(absolute) === absolute ? absolute : basenameOf(absolute);
 	const appName = toPackageName(dirName);
 	const appTitle = dirName;
 
+	const baseDir = join(TEMPLATES_DIR, "base");
+	const baseFragment = await readFragment(join(baseDir, "package.json"));
+	const overlayFragment =
+		preset.overlay !== null
+			? await readFragment(join(TEMPLATES_DIR, preset.overlay, "package.json"))
+			: undefined;
+	const vkuiVersion = mcp ? overlayFragment?.dependencies?.["@vkontakte/vkui"] : undefined;
+	if (mcp && vkuiVersion === undefined) {
+		throw new Error("VKUI MCP requires a preset with @vkontakte/vkui.");
+	}
+
 	await mkdir(absolute, { recursive: true });
 
-	const baseDir = join(TEMPLATES_DIR, "base");
 	await copyTemplate(baseDir, absolute);
 	if (preset.overlay !== null) {
 		// Removals run BEFORE the overlay copy: on case-insensitive
@@ -67,12 +83,6 @@ export async function scaffoldProject(targetDir: string, preset: Preset): Promis
 	}
 	await restoreDotfiles(absolute);
 
-	const baseFragment = await readFragment(join(baseDir, "package.json"));
-	const overlayFragment =
-		preset.overlay !== null
-			? await readFragment(join(TEMPLATES_DIR, preset.overlay, "package.json"))
-			: undefined;
-
 	const packageJson = assemblePackageJson(appName, baseFragment, overlayFragment);
 	await writeFile(join(absolute, "package.json"), `${JSON.stringify(packageJson, null, "\t")}\n`);
 
@@ -82,7 +92,36 @@ export async function scaffoldProject(targetDir: string, preset: Preset): Promis
 		presetTitle: preset.title,
 	});
 
-	return { targetDir: absolute, appName, appTitle };
+	const mcpConfig =
+		vkuiVersion === undefined ? undefined : await writeMcpConfig(absolute, vkuiVersion);
+	return { targetDir: absolute, appName, appTitle, mcpConfig };
+}
+
+async function writeMcpConfig(
+	targetDir: string,
+	vkuiVersion: string,
+): Promise<"written" | "existing"> {
+	const config = {
+		mcpServers: {
+			vkui: {
+				type: "stdio",
+				command: "npx",
+				args: ["-y", "@vkontakte/vkui-mcp@1.1.0"],
+				env: { VKUI_VERSION: vkuiVersion },
+			},
+		},
+	};
+	try {
+		await writeFile(join(targetDir, MCP_CONFIG), `${JSON.stringify(config, null, "\t")}\n`, {
+			flag: "wx",
+		});
+		return "written";
+	} catch (error) {
+		if ((error as NodeJS.ErrnoException).code === "EEXIST") {
+			return "existing";
+		}
+		throw error;
+	}
 }
 
 /** Files that never reach the target as-is: fragments and the overlay manifest. */
@@ -164,6 +203,10 @@ async function substituteTokens(
 ): Promise<void> {
 	const entries = await readdir(dir, { withFileTypes: true });
 	for (const entry of entries) {
+		// An existing MCP config belongs to the project, even in a non-empty target.
+		if (entry.name === MCP_CONFIG) {
+			continue;
+		}
 		const path = join(dir, entry.name);
 		if (entry.isDirectory()) {
 			await substituteTokens(path, tokens);

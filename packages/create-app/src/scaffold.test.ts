@@ -1,5 +1,5 @@
 import { existsSync } from "node:fs";
-import { mkdtemp, readdir, readFile, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
@@ -42,6 +42,7 @@ describe("scaffoldProject", () => {
 			const result = await scaffoldProject(target, preset);
 
 			expect(result.appName).toBe(`my-cool-app-${preset.id}`);
+			expect(existsSync(join(result.targetDir, ".mcp.json"))).toBe(false);
 
 			// --- assembled package.json ---
 			const pkg = JSON.parse(
@@ -125,6 +126,48 @@ describe("scaffoldProject", () => {
 			// the base demo stylesheet survives only in the base preset
 			expect(existsSync(join(result.targetDir, "src/App.css"))).toBe(preset.id === "base");
 		}
+	});
+
+	it.each(["vkui", "router"])("writes the opted-in MCP config for %s", async id => {
+		const target = join(root, `mcp-${id}`);
+		await scaffoldProject(target, getPreset(id)!, { mcp: true });
+
+		const pkg = JSON.parse(
+			await readFile(join(target, "package.json"), "utf8"),
+		) as GeneratedPackageJson;
+		const vkuiVersion = pkg.dependencies["@vkontakte/vkui"]?.replace(/^[~^]/, "");
+		const config = JSON.parse(await readFile(join(target, ".mcp.json"), "utf8")) as unknown;
+		expect(config).toEqual({
+			mcpServers: {
+				vkui: {
+					type: "stdio",
+					command: "npx",
+					args: ["-y", expect.stringMatching(/^@vkontakte\/vkui-mcp@\d+\.\d+\.\d+$/)],
+					env: { VKUI_VERSION: vkuiVersion },
+				},
+			},
+		});
+	});
+
+	it("rejects MCP for base before writing files", async () => {
+		const target = join(root, "mcp-base");
+		await expect(scaffoldProject(target, getPreset("base")!, { mcp: true })).rejects.toThrow(
+			"VKUI MCP requires a preset with @vkontakte/vkui.",
+		);
+		expect(existsSync(target)).toBe(false);
+	});
+
+	it("preserves an existing MCP config even if it contains a template token", async () => {
+		const target = join(root, "existing-mcp");
+		await mkdir(target);
+		const path = join(target, ".mcp.json");
+		const existing = '{"mcpServers":{"custom":{"command":"{{appName}}"}}}\n';
+		await writeFile(path, existing);
+
+		const result = await scaffoldProject(target, getPreset("vkui")!, { mcp: true });
+
+		expect(result.mcpConfig).toBe("existing");
+		expect(await readFile(path, "utf8")).toBe(existing);
 	});
 
 	it("overlays override base files (main.tsx)", async () => {
