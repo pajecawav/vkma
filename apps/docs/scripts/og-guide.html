@@ -1,0 +1,82 @@
+<style>
+	.canvas {
+		position: relative;
+		width: 1200px;
+		height: 630px;
+		background-color: #17181c;
+		color: #f3f5fa;
+		font-family: Inter;
+	}
+	.glow {
+		position: absolute;
+		inset: 0;
+		background: radial-gradient(760px 450px at 1032px 138px, #193861, rgba(25, 56, 97, 0));
+	}
+	.game .glow {
+		background: radial-gradient(720px 440px at 1104px 126px, #242c4b, rgba(36, 44, 75, 0));
+	}
+	.frame {
+		position: absolute;
+		inset: 32px 63px;
+		border: 2px solid rgba(135, 151, 184, 0.27);
+		border-radius: 22px;
+	}
+	.logo {
+		position: absolute;
+		top: 66px;
+		left: 102px;
+		width: 44px;
+		height: 44px;
+	}
+	.site {
+		position: absolute;
+		top: 71px;
+		left: 158px;
+		font-size: 34px;
+		font-weight: 720;
+	}
+	.title {
+		position: absolute;
+		top: 222px;
+		left: 102px;
+		font-size: 87px;
+		font-weight: 800;
+		letter-spacing: -4px;
+		line-height: 0.98;
+	}
+	.art {
+		position: absolute;
+		top: 167px;
+		left: 716px;
+		width: 360px;
+		height: 261px;
+	}
+	.game .art {
+		top: 155px;
+		left: 742px;
+		width: 310px;
+		height: 277px;
+	}
+	.subtitle {
+		position: absolute;
+		top: 512px;
+		left: 102px;
+		right: 102px;
+		border-top: 2px solid rgba(135, 151, 184, 0.27);
+		padding-top: 16px;
+		color: #b6c4df;
+		font-family: Inter;
+		font-size: 27px;
+		font-weight: 500;
+	}
+</style>
+
+<div class="canvas {{art}}">
+	<div class="glow"></div>
+	<div class="frame"></div>
+	<img class="logo" src="{{logoSrc}}" />
+	<div class="site">vkma.dev</div>
+	<div class="title"><div>{{titleTop}}</div><div>{{titleBottom}}</div></div>
+	<img class="art" src="{{artSrc}}" />
+	<div class="subtitle">{{subtitle}}</div>
+</div>

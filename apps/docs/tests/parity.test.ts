@@ -54,9 +54,26 @@ describe("head", () => {
 			for (const lang of ["ru", "en", "x-default"]) {
 				expect(h, rel).toContain(`<link rel="alternate" hreflang="${lang}"`);
 			}
+		}
+	});
+
+	it("points link previews at the right image for each guide and locale", () => {
+		for (const [rel, image] of [
+			["index.html", "og.png"],
+			["en/bridge/index.html", "og.png"],
+			["create-vk-mini-app/index.html", "og/create-vk-mini-app.png"],
+			["en/create-vk-mini-app/index.html", "og/en-create-vk-mini-app.png"],
+			["publish-vk-html5-game/index.html", "og/publish-vk-html5-game.png"],
+			["en/publish-vk-html5-game/index.html", "og/en-publish-vk-html5-game.png"],
+		]) {
+			const h = head(page(rel));
 			expect(h, rel).toContain(
-				'<meta property="og:image" content="https://vkma.dev/og.png">',
+				`<meta property="og:image" content="https://vkma.dev/${image}">`,
 			);
+			expect(h, rel).toContain(
+				`<meta name="twitter:image" content="https://vkma.dev/${image}">`,
+			);
+			expect(existsSync(join(dist, image)), image).toBe(true);
 		}
 	});
 
