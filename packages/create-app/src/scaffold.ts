@@ -7,6 +7,7 @@ import type { Preset } from "./presets.ts";
 const PACKAGE_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const TEMPLATES_DIR = join(PACKAGE_ROOT, "templates");
 const MCP_CONFIG = ".mcp.json";
+const PROJECT_INSTRUCTIONS = "AGENTS.md";
 
 /** File extensions that go through {{token}} substitution. */
 const TEXT_EXTENSIONS = new Set([".css", ".html", ".json", ".md", ".ts", ".tsx", ".txt"]);
@@ -64,7 +65,7 @@ export async function scaffoldProject(
 		preset.overlay !== null
 			? await readFragment(join(TEMPLATES_DIR, preset.overlay, "package.json"))
 			: undefined;
-	const vkuiVersion = mcp ? overlayFragment?.dependencies?.["@vkontakte/vkui"] : undefined;
+	const vkuiVersion = overlayFragment?.dependencies?.["@vkontakte/vkui"];
 	if (mcp && vkuiVersion === undefined) {
 		throw new Error("VKUI MCP requires a preset with @vkontakte/vkui.");
 	}
@@ -92,15 +93,28 @@ export async function scaffoldProject(
 		presetTitle: preset.title,
 	});
 
+	await writeProjectInstructions(absolute, vkuiVersion !== undefined);
 	const mcpConfig =
-		vkuiVersion === undefined ? undefined : await writeMcpConfig(absolute, vkuiVersion);
+		mcp && vkuiVersion !== undefined ? await writeMcpConfig(absolute, vkuiVersion) : undefined;
 	return { targetDir: absolute, appName, appTitle, mcpConfig };
 }
 
-async function writeMcpConfig(
-	targetDir: string,
-	vkuiVersion: string,
-): Promise<"written" | "existing"> {
+async function writeProjectInstructions(targetDir: string, hasVkui: boolean): Promise<void> {
+	let contents = `# AGENTS.md
+
+## Documentation
+
+- **VK platform:** For registration, launch, or publishing, follow the guide for this project's platform: [VK Mini Apps — Getting started](https://dev.vk.ru/ru/mini-apps/getting-started) or [VK Games — Getting started](https://dev.vk.ru/ru/games/getting-started).
+- **vkma.dev packages:** Before changing bridge calls, navigation, debugging, or deployment, find the relevant package guide in the [vkma.dev documentation index](https://vkma.dev/llms.txt).
+`;
+	if (hasVkui) {
+		contents += `- **VKUI:** Before using or changing VKUI components, read \`node_modules/@vkontakte/vkui/docs/llms.txt\` if present. Otherwise, check the installed version and use \`https://vkui.io/<installed-version>/llms.txt\`.
+`;
+	}
+	await writeNewFile(join(targetDir, PROJECT_INSTRUCTIONS), contents);
+}
+
+function writeMcpConfig(targetDir: string, vkuiVersion: string): Promise<"written" | "existing"> {
 	const config = {
 		mcpServers: {
 			vkui: {
@@ -111,10 +125,12 @@ async function writeMcpConfig(
 			},
 		},
 	};
+	return writeNewFile(join(targetDir, MCP_CONFIG), `${JSON.stringify(config, null, "\t")}\n`);
+}
+
+async function writeNewFile(path: string, contents: string): Promise<"written" | "existing"> {
 	try {
-		await writeFile(join(targetDir, MCP_CONFIG), `${JSON.stringify(config, null, "\t")}\n`, {
-			flag: "wx",
-		});
+		await writeFile(path, contents, { flag: "wx" });
 		return "written";
 	} catch (error) {
 		if ((error as NodeJS.ErrnoException).code === "EEXIST") {
@@ -203,8 +219,8 @@ async function substituteTokens(
 ): Promise<void> {
 	const entries = await readdir(dir, { withFileTypes: true });
 	for (const entry of entries) {
-		// An existing MCP config belongs to the project, even in a non-empty target.
-		if (entry.name === MCP_CONFIG) {
+		// Existing config and instructions belong to the project.
+		if (entry.name === MCP_CONFIG || entry.name === PROJECT_INSTRUCTIONS) {
 			continue;
 		}
 		const path = join(dir, entry.name);

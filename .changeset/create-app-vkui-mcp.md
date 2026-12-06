@@ -2,4 +2,4 @@
 "@vkma.dev/create-app": minor
 ---
 
-Offer a project `.mcp.json` with the VKUI MCP server in VKUI presets.
+Generate `AGENTS.md` with project documentation links and offer VKUI MCP setup in VKUI presets.

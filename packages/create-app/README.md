@@ -27,8 +27,10 @@ Every generated app ships with:
 - `@vkma.dev/deploy`, shipped as `vkma-deploy.config.ts`, `npm run deploy`, `npx vkma-deploy login`
 - `@vkma.dev/tunnel`, wired into `vite.config.ts` but **off by default** — opt in with `enabled: true` on `vkmaTunnel()` (the tunnel starts with the dev server) or run `npm run tunnel` in a second terminal
 - TypeScript (strict), `engines`, README, `.gitignore`
+- `AGENTS.md` with official VK Mini Apps and VK Games guides and the vkma.dev documentation index
 
 The `vkui` and `router` presets also ship `@vkma.dev/vkui-bridge`, a preassembled `<VKBridgeConfigProvider>` (host theme, safe-area insets, adaptivity, `vkcom` platform) wired in `main.tsx`.
+Their `AGENTS.md` also points to the installed version's VKUI docs.
 
 ## CLI
 

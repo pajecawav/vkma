@@ -43,6 +43,16 @@ describe("scaffoldProject", () => {
 
 			expect(result.appName).toBe(`my-cool-app-${preset.id}`);
 			expect(existsSync(join(result.targetDir, ".mcp.json"))).toBe(false);
+			const instructions = await readFile(join(result.targetDir, "AGENTS.md"), "utf8");
+			expect(instructions).toContain("https://vkma.dev/llms.txt");
+			expect(instructions).toContain("https://dev.vk.ru/ru/mini-apps/getting-started");
+			expect(instructions).toContain("https://dev.vk.ru/ru/games/getting-started");
+			if (preset.id === "base") {
+				expect(instructions).not.toContain("node_modules/@vkontakte/vkui");
+			} else {
+				expect(instructions).toContain("node_modules/@vkontakte/vkui/docs/llms.txt");
+				expect(instructions).toContain("https://vkui.io/<installed-version>/llms.txt");
+			}
 
 			// --- assembled package.json ---
 			const pkg = JSON.parse(
@@ -157,17 +167,21 @@ describe("scaffoldProject", () => {
 		expect(existsSync(target)).toBe(false);
 	});
 
-	it("preserves an existing MCP config even if it contains a template token", async () => {
+	it("preserves an existing MCP config and AGENTS.md even if they contain template tokens", async () => {
 		const target = join(root, "existing-mcp");
 		await mkdir(target);
 		const path = join(target, ".mcp.json");
+		const instructionsPath = join(target, "AGENTS.md");
 		const existing = '{"mcpServers":{"custom":{"command":"{{appName}}"}}}\n';
+		const instructions = "# Project instructions for {{appName}}\n";
 		await writeFile(path, existing);
+		await writeFile(instructionsPath, instructions);
 
 		const result = await scaffoldProject(target, getPreset("vkui")!, { mcp: true });
 
 		expect(result.mcpConfig).toBe("existing");
 		expect(await readFile(path, "utf8")).toBe(existing);
+		expect(await readFile(instructionsPath, "utf8")).toBe(instructions);
 	});
 
 	it("overlays override base files (main.tsx)", async () => {
