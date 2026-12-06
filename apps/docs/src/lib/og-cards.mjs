@@ -3,7 +3,7 @@ export const guideCards = new Map([
 		"create-vk-mini-app",
 		{
 			art: "mini-app",
-			title: ["Первый", "VK mini-app"],
+			title: ["Первый", "VK Mini App"],
 			subtitle: "React + Vite · Запуск внутри VK",
 		},
 	],
