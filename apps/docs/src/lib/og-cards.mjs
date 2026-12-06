@@ -1,3 +1,4 @@
+/** @type {Map<string, { art: string, title: [string, string], subtitle: string }>} */
 export const guideCards = new Map([
 	[
 		"create-vk-mini-app",
