@@ -27,8 +27,10 @@ Every generated app ships with:
 - `@vkma.dev/deploy`, shipped as `vkma-deploy.config.ts`, `npm run deploy`, `npx vkma-deploy login`
 - `@vkma.dev/tunnel`, wired into `vite.config.ts` but **off by default** — opt in with `enabled: true` on `vkmaTunnel()` (the tunnel starts with the dev server) or run `npm run tunnel` in a second terminal
 - TypeScript (strict), `engines`, README, `.gitignore`
+- `AGENTS.md` with official VK Mini Apps and VK Games guides and the vkma.dev documentation index
 
 The `vkui` and `router` presets also ship `@vkma.dev/vkui-bridge`, a preassembled `<VKBridgeConfigProvider>` (host theme, safe-area insets, adaptivity, `vkcom` platform) wired in `main.tsx`.
+Their `AGENTS.md` also points to the installed version's VKUI docs.
 
 ## CLI
 
@@ -41,11 +43,17 @@ Flags:
                   (detected from the invoking command by default)
   --no-install    Skip installing dependencies
   --no-git        Skip git init
+  --mcp           Create .mcp.json with VKUI MCP (vkui and router only)
   -V, --version   Print the version
   -h, --help      Print this help
 ```
 
 Interactive when attached to a TTY; fully flag-driven otherwise (CI-friendly).
+
+For `vkui` and `router`, the interactive VKUI MCP prompt defaults to Yes.
+In non-interactive runs, pass `--mcp` to create a project-root `.mcp.json`.
+The MCP client starts the server when it connects. The config starts with the
+preset's VKUI version; adjust `VKUI_VERSION` if your installed version differs.
 
 ## Keeping templates fresh
 
