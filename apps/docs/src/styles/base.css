@@ -1070,16 +1070,7 @@ html[data-theme="dark"] .shiki span {
 		padding: 12px 0;
 	}
 	.pl .t {
-		white-space: nowrap;
-		overflow: hidden;
-		text-overflow: ellipsis;
-	}
-	.pager {
-		grid-template-columns: 1fr;
-	}
-	.pl.next {
-		text-align: left;
-		align-items: flex-start;
+		overflow-wrap: anywhere;
 	}
 }
 
