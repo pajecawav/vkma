@@ -2,8 +2,8 @@
 // source of package order — the same file shapes llms.txt.
 import { getCollection, type CollectionEntry } from "astro:content";
 import { PACKAGES, START } from "../../sections.mjs";
-import { bareId, localeOf, pathOf, sectionOf } from "./docs";
-import type { Locale } from "./i18n";
+import { bareId, localeOf, localize, pathOf, sectionOf, urlOf } from "./docs";
+import { t, type Locale } from "./i18n";
 
 export type Doc = CollectionEntry<"docs">;
 
@@ -63,6 +63,26 @@ export function neighbours(nav: NavItem[], entry: Doc): { prev: Doc | null; next
 export const navLabel = (entry: Doc): string => entry.data.sidebar.label || entry.data.title;
 
 export const entryPath = (entry: Doc): string => pathOf(entry.id);
+
+export function breadcrumbsFor(nav: NavItem[], entry: Doc) {
+	const locale = localeOf(entry.id);
+	const section = sectionOf(bareId(entry.id));
+	const sectionId = localize(locale, section);
+	if (entry.id === sectionId) {
+		return [];
+	}
+
+	const group = nav.find(item => item.type === "group" && item.dir === section);
+	if (group?.type !== "group" || !group.entries.some(page => page.id === sectionId)) {
+		return [];
+	}
+
+	return [
+		{ name: t(locale).docs, url: urlOf(homeId(locale)) },
+		{ name: group.dir, url: urlOf(sectionId) },
+		{ name: navLabel(entry), url: urlOf(entry.id) },
+	];
+}
 
 export interface QuickLink {
 	href: string;

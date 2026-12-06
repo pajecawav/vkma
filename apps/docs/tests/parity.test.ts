@@ -106,6 +106,42 @@ describe("head", () => {
 });
 
 describe("navigation between pages", () => {
+	it("shows the same localized package trail to readers and search engines", () => {
+		for (const [prefix, label, docs, current] of [
+			["", "Хлебные крошки", "Документация", "События и подписки"],
+			["en/", "Breadcrumb", "Documentation", "Events and subscriptions"],
+		]) {
+			const html = page(`${prefix}bridge/events/index.html`);
+			const trail = html.match(
+				new RegExp(`<nav[^>]+aria-label="${label}"[^>]*>.*?</nav>`, "s"),
+			)?.[0];
+			const paths = [`/${prefix}`, `/${prefix}bridge/`, `/${prefix}bridge/events/`];
+			expect(trail).toContain(`href="https://vkma.dev${paths[0]}"`);
+			expect(trail).toContain(`href="https://vkma.dev${paths[1]}"`);
+			expect(trail).toMatch(new RegExp(`aria-current="page"[^>]*>${current}</span>`));
+
+			const json = html.match(/<script type="application\/ld\+json">([^<]+)<\/script>/)?.[1];
+			expect(JSON.parse(json ?? "null")).toEqual({
+				"@context": "https://schema.org",
+				"@type": "BreadcrumbList",
+				itemListElement: [docs, "bridge", current].map((name, index) => ({
+					"@type": "ListItem",
+					position: index + 1,
+					name,
+					item: `https://vkma.dev${paths[index]}`,
+				})),
+			});
+		}
+		for (const rel of [
+			"index.html",
+			"en/bridge/index.html",
+			"create-vk-mini-app/index.html",
+			"404.html",
+		]) {
+			expect(page(rel), rel).not.toContain('"@type":"BreadcrumbList"');
+		}
+	});
+
 	it("the language switch leads to the same page in the other locale", () => {
 		expect(page("bridge/index.html")).toMatch(/class="iconbtn lang" href="\/en\/bridge\/"/);
 		expect(page("en/bridge/index.html")).toMatch(/class="iconbtn lang" href="\/bridge\/"/);
