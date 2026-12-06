@@ -77,4 +77,10 @@ Open the local address from the terminal. Clicking the button should increase th
 - **The game works in a browser but fails on a phone.** Check the mobile platform URL, confirm the certificate is trusted, and make sure all assets load over HTTPS. Open the game link inside the VK mobile client.
 - **There is no response to `VKWebAppInit`.** Make sure you launched the game inside VK. The [VKMA Devtools extension](/en/devtools/extension/) can inspect the actual message exchange on desktop.
 
-Uploading the files and listing the game in the catalog are separate steps. Once the game works, prepare the description, icon, and screenshots, then follow the [VK Games catalog submission process](https://dev.vk.ru/ru/games/catalog/moderation). For launch requirements and platform differences, see the [official VK Games guide](https://dev.vk.ru/ru/games/getting-started).
+Uploading the files and listing the game in the catalog are separate steps. Once the game works, prepare the description, icon, and screenshots, then follow the [VK Games catalog submission process](https://dev.vk.ru/ru/games/catalog/moderation).
+
+## Next steps
+
+- Check the launch requirements for each platform in the official [VK Games getting-started guide](https://dev.vk.ru/en/games/getting-started).
+- If the issue only occurs on a phone, check VK Bridge requests and responses with the [remote inspector](/en/devtools/inspector/).
+- If you plan to monetize the game, read [VK Games’ advertising requirements](https://dev.vk.ru/en/games/monetization/ad/overview).
