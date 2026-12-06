@@ -68,6 +68,25 @@ describe("head", () => {
 		}
 	});
 
+	it("declares one site name on the domain homepage", () => {
+		const script = /<script type="application\/ld\+json">([^<]+)<\/script>/g;
+		const websites = (rel: string) =>
+			[...head(page(rel)).matchAll(script)]
+				.map(([, json]) => JSON.parse(json))
+				.filter(schema => schema["@type"] === "WebSite");
+		expect(websites("index.html")).toEqual([
+			{
+				"@context": "https://schema.org",
+				"@type": "WebSite",
+				name: "vkma.dev",
+				url: "https://vkma.dev/",
+			},
+		]);
+		for (const rel of every.filter(rel => rel !== "index.html")) {
+			expect(websites(rel), rel).toEqual([]);
+		}
+	});
+
 	it("sets the theme before the first stylesheet loads (no flash)", () => {
 		for (const rel of every) {
 			const h = head(page(rel));
