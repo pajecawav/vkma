@@ -1,5 +1,11 @@
 # @vkma.dev/deploy
 
+## 0.3.4
+
+### Patch Changes
+
+- a747afc: Keep upload progress at its current value when cancelled.
+
 ## 0.3.3
 
 ### Patch Changes
