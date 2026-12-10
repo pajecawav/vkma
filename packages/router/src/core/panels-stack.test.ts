@@ -1,7 +1,42 @@
 import { describe, expect, it } from "vitest";
-import { applyLocation, initialPanelsStack, panelsHistoryOf } from "./panels-stack.ts";
+import {
+	applyLocation,
+	initialPanelsStack,
+	panelsHistoryOf,
+	previousPanelIndex,
+} from "./panels-stack.ts";
 
 describe("applyLocation", () => {
+	it("does not restore an overlay on the previous panel when swiping", () => {
+		let stack = applyLocation(initialPanelsStack(), 0, "a/home", "home");
+		stack = applyLocation(stack, 1, "a/home", "modal", true);
+		stack = applyLocation(stack, 2, "a/item", "item");
+		expect(panelsHistoryOf(stack)).toEqual(["a/home", "a/item"]);
+		expect(previousPanelIndex(stack)).toBe(0);
+	});
+	it("retains intervening panels on back/go-forward but truncates a new branch", () => {
+		let stack = initialPanelsStack();
+		for (const [index, panel] of ["a/home", "a/list", "a/item", "b/home"].entries()) {
+			stack = applyLocation(stack, index, panel, `key${index}`);
+		}
+		stack = applyLocation(stack, 0, "a/home", "key0");
+		stack = applyLocation(stack, 2, "a/item", "key2");
+		expect(panelsHistoryOf(stack)).toEqual(["a/home", "a/list", "a/item"]);
+		stack = applyLocation(stack, 0, "a/home", "key0");
+		stack = applyLocation(stack, 1, "a/branch", "new");
+		expect(stack.entries).toEqual(["a/home", "a/branch"]);
+	});
+	it("excludes repeated coordinates and limits history to the contiguous view", () => {
+		let stack = initialPanelsStack();
+		for (const [index, panel] of ["a/home", "a/item", "a/item", "a/item", "b/home"].entries()) {
+			stack = applyLocation(stack, index, panel);
+		}
+		expect(panelsHistoryOf(stack)).toEqual(["b/home"]);
+		stack = applyLocation(stack, 3, "a/item");
+		expect(panelsHistoryOf(stack)).toEqual(["a/home", "a/item"]);
+		stack = applyLocation(stack, 4, "a/branch");
+		expect(panelsHistoryOf(stack)).toEqual(["a/home", "a/item", "a/branch"]);
+	});
 	it("anchors init at the real history index (survives reload)", () => {
 		const next = applyLocation(initialPanelsStack(), 3, "item");
 		expect(next).toEqual({

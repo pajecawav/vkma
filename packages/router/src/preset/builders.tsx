@@ -2,14 +2,17 @@ import {
 	createRootRoute,
 	createRoute,
 	createRouteMask,
+	useRouter,
 	type AnyRoute,
+	type NotFoundRouteProps,
 	type RouteMask,
 } from "@tanstack/react-router";
 import type { ComponentType, LazyExoticComponent, ReactNode } from "react";
 import type { ModalEntry } from "../vkui/modals.tsx";
+import { NotFound } from "../vkui/not-found.tsx";
 import type { PopoutEntry } from "../vkui/popouts.tsx";
 import { AppRootShell } from "./app.tsx";
-import { PANEL_DEFINITION, type PanelDefinition } from "./define-panel.ts";
+import { INDEX_PANEL_SEGMENT, PANEL_DEFINITION, type PanelDefinition } from "./define-panel.ts";
 import { VIEW_DEFINITION, type ViewDefinition } from "./define-view.ts";
 import {
 	asDeclaration,
@@ -25,6 +28,13 @@ import {
 	type PopoutHandlesOf,
 	popoutHandlesOf,
 } from "./overlays.ts";
+
+/** Install TanStack's root not-found boundary for render-time throws too. */
+function AppNotFound(props: NotFoundRouteProps) {
+	const router = useRouter();
+	const Component = router.options.defaultNotFoundComponent;
+	return Component ? <Component {...props} /> : <NotFound />;
+}
 
 /**
  * Typed builders that generate the TanStack route tree in the /vkui
@@ -134,8 +144,8 @@ export interface PanelHandle<
 }
 
 /** `view:feed` + panel `post/$id` → the runtime id `/view:feed/post/$id`. */
-export type PanelRouteId<V extends string, P extends string> = P extends "index"
-	? `/view:${V}/`
+export type PanelRouteId<V extends string, P extends string> = P extends "index" | "/"
+	? `/view:${V}/index`
 	: `/view:${V}/${P}`;
 
 /** `$id`-segments of a panel path → the params object type. */
@@ -432,6 +442,7 @@ export function createApp(options: AppOptions | AppDefinitionOptions): any {
 
 	const customRoot = options.root;
 	const rootRoute = createRootRoute({
+		notFoundComponent: AppNotFound,
 		// a custom root receives the app handle (plus the raw match props);
 		// the default is the auto-shell. Both close over the handle. The
 		// component only runs at render time, after the binding exists.
@@ -509,9 +520,12 @@ export function createApp(options: AppOptions | AppDefinitionOptions): any {
 			}
 			const panelRoute = createRoute({
 				getParentRoute: () => viewRoute,
-				path: panelPath,
-				staticData: { panel: `${viewKey}/${panelKey}` },
+				// A real "/" leaf is required to match root in multi-view trees,
+				// but index leaves cannot own path children. Keep panel options
+				// on a pathless wrapper, with the "/" leaf and modals below it.
+				...(panelPath === "/" ? { id: INDEX_PANEL_SEGMENT } : { path: panelPath }),
 				...(panelRest as Partial<Record<string, unknown>>),
+				staticData: { ...panelRest.staticData, panel: `${viewKey}/${panelKey}` },
 			});
 			if (lazy !== undefined) {
 				// runs on match load, so the router (and ids) exist by then;
@@ -542,7 +556,11 @@ export function createApp(options: AppOptions | AppDefinitionOptions): any {
 			);
 			// addChildren REPLACES the children array: one call after the loop
 			// (per-modal calls would orphan every modal but the last)
-			panelRoute.addChildren(modalRoutes);
+			panelRoute.addChildren(
+				panelPath === "/"
+					? [createRoute({ getParentRoute: () => panelRoute, path: "/" }), ...modalRoutes]
+					: modalRoutes,
+			);
 			panelRoutes.push(panelRoute);
 			// the overlay handle maps: a definition already carries them
 			// (built from the same options by definePanel — one formula,

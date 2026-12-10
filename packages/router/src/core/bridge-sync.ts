@@ -55,10 +55,14 @@ export function createBridgeSync(options: BridgeSyncOptions): { destroy(): void 
 		const payload = serializePayload(location);
 		if (payload !== lastSent) {
 			lastSent = payload;
-			void options.bridge.send("VKWebAppSetLocation", {
-				location: payload,
-				replace_state: true,
-			});
+			void options.bridge
+				.send("VKWebAppSetLocation", {
+					location: payload,
+					replace_state: true,
+				})
+				.catch(() => {
+					/* Unsupported hosts must not break navigation. */
+				});
 		}
 	};
 
@@ -79,7 +83,7 @@ export function createBridgeSync(options: BridgeSyncOptions): { destroy(): void 
 			return; // malformed: the host always sends a location, so skip it
 		}
 		const incoming = parsePayload(data.location);
-		const current = `${options.history.location.pathname}${options.history.location.search}`;
+		const current = serializeHashLocation(options.history.location);
 		if (incoming === current) {
 			return; // echo of our own location, loop protection
 		}

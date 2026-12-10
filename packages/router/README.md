@@ -80,6 +80,35 @@ createRoot(document.getElementById("root")!).render(
 
 In components, navigate with typed handles, for example `const navigator = useNavigator(); navigator.push(profileSettingsPanel)`. Render router links out of any component with `createVkLink(TabbarItem)`.
 
+## Native exit vs panel swipe
+
+`createSwipeBackManager({ history, bridge })` enables the native **exit**
+gesture at the first entry and disables it deeper in local history. Standard
+mini apps (the default `appType: "standard"`) send only
+`VKWebAppSetSwipeSettings`; `appType: "internal"` sends only
+`VKWebAppEnable/DisableSwipeBack`. `enabled: false` always disables native exit.
+`manager.setOverride(boolean | null)` overrides only native exit.
+
+`useEnableSwipeBack(false, panelHandle)` separately prevents VKUI's **in-app
+panel swipe** while that panel is active, without requiring a native manager.
+`true` permits a swipe only when a previous panel exists in the current view.
+Without a panel reference the hook is app-global; any active `false` wins.
+
+`createApp({ inflate: false })` disables cold deep-link replay in both the
+auto-shell and `useInflate`; an explicit shell/hook argument overrides it.
+A cold restored popout gets the same screen without the popout below it,
+so first back closes only the popout, including when it covers a modal.
+Warm history is never reconstructed.
+
+## Index panel route ids
+
+Index URLs remain `/`; their panel route id is now `/view:<view>/index`
+(previously `/view:<view>/`). Local modal route ids below an index panel
+use that same wrapper prefix. Typed handles update automatically; replace
+raw route-id strings in data hooks. The `/view:<view>/index/` leaf is only
+a matching detail: panel loader/search/context live on the wrapper and
+remain available while its modal routes are open.
+
 ## Entry points
 
 | Import                    | Surface                                                                                                               |

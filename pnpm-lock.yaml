@@ -729,6 +729,9 @@ importers:
       '@types/react':
         specifier: 'catalog:'
         version: 19.3.0
+      '@types/react-dom':
+        specifier: 'catalog:'
+        version: 19.3.0(@types/react@19.3.0)
       '@vkontakte/vkui':
         specifier: 'catalog:'
         version: 8.4.2(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
@@ -741,6 +744,9 @@ importers:
       react:
         specifier: 'catalog:'
         version: 19.3.1
+      react-dom:
+        specifier: 'catalog:'
+        version: 19.3.1(react@19.3.1)
       tsdown:
         specifier: 'catalog:'
         version: 0.23.1(@vitejs/devtools@0.8.0)(publint@0.3.25)(typescript@7.0.2)
@@ -911,6 +917,9 @@ importers:
       '@vkma.dev/devtools':
         specifier: workspace:*
         version: link:../packages/devtools
+      '@vkma.dev/tunnel':
+        specifier: workspace:*
+        version: link:../packages/tunnel
       cross-env:
         specifier: 'catalog:'
         version: 10.1.0

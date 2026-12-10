@@ -85,7 +85,7 @@ export function AppShell({ app }: { app: AppHandle }) {
 					>
 						<Panel>
 							<PanelHeader>
-								<PanelHeaderContent subtitle="Расписание и приглашения">
+								<PanelHeaderContent subtitle="VKMA Playground">
 									Планировщик
 								</PanelHeaderContent>
 							</PanelHeader>

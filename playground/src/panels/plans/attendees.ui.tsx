@@ -2,6 +2,7 @@ import { ModalPageSurface, useNavigator, usePanelParams } from "@vkma.dev/router
 import { CellButton, Group, ModalPageHeader, PanelHeaderClose, SimpleCell } from "@vkontakte/vkui";
 import type { ReactElement } from "react";
 import { personOf } from "../../data";
+import { RouteReadout } from "../../route-readout";
 import { meetingOf } from "../../store";
 import { InitialsAvatar } from "../../ui";
 import { meetingPanel } from "./plans.panel";
@@ -22,6 +23,7 @@ export default function AttendeesModal(): ReactElement {
 				</ModalPageHeader>
 			}
 		>
+			<RouteReadout />
 			<Group>
 				{meeting.attendeeIds.map(personId => {
 					const person = personOf(personId);
@@ -38,7 +40,7 @@ export default function AttendeesModal(): ReactElement {
 			</Group>
 			<Group>
 				<CellButton
-					subtitle="Откроется поверх текущего списка"
+					subtitle="Откроется вложенная модалка. «Назад» вернёт к участникам."
 					onClick={() =>
 						void navigator.showModal(meetingPanel.modals["attendees.invite"], {
 							params: { id },
@@ -48,7 +50,7 @@ export default function AttendeesModal(): ReactElement {
 					Пригласить друзей
 				</CellButton>
 				<CellButton
-					subtitle="Отправьте ссылку в VK или мессенджер"
+					subtitle="Маршрут сменится, а адрес встречи останется прежним."
 					onClick={() =>
 						void navigator.showModal(meetingPanel.modals["attendees.share"], {
 							params: { id },
