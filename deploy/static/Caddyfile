@@ -1,0 +1,82 @@
+{
+	admin off
+}
+
+:8080 {
+	root * /srv/vkma/docs
+	encode zstd gzip
+
+	# Keep these asset headers aligned with apps/docs/public/_headers.
+	@markdown {
+		path *.md
+		file
+	}
+	header @markdown {
+		Content-Type "text/markdown; charset=utf-8"
+		X-Content-Type-Options nosniff
+		X-Robots-Tag noindex
+	}
+	@plain {
+		path *.txt
+		file
+	}
+	header @plain {
+		Content-Type "text/plain; charset=utf-8"
+		X-Content-Type-Options nosniff
+	}
+	@llms {
+		path /llms.txt /llms-full.txt /en/llms.txt /en/llms-full.txt
+		file
+	}
+	header @llms X-Robots-Tag noindex
+	@font {
+		path *.woff2
+		file
+	}
+	header @font Content-Type font/woff2
+
+	header ?Cache-Control "public, max-age=0, must-revalidate"
+	@hashed {
+		path /_astro/*
+		file
+	}
+	header @hashed Cache-Control "public, max-age=31536000, immutable"
+
+	@index path_regexp indexdir (.*/)index\.html$
+	redir @index {re.indexdir.1} 308
+	try_files {path} {path}.html
+	file_server
+
+	handle_errors {
+		@en path /en/*
+		handle @en {
+			rewrite * /en/404.html
+		}
+		handle {
+			rewrite * /404.html
+		}
+		file_server
+	}
+}
+
+:8081 {
+	root * /srv/vkma/inspect
+	encode zstd gzip
+
+	# Keep these asset headers aligned with apps/inspect/public/_headers.
+	header ?Cache-Control "public, max-age=0, must-revalidate"
+	@inspector path /inspector.js
+	header @inspector {
+		Access-Control-Allow-Origin *
+		Access-Control-Allow-Methods "GET, HEAD, OPTIONS"
+		Cache-Control "public, max-age=300"
+	}
+	@hashed {
+		path /lib-*.js /index-*.js /index-*.css
+		file
+	}
+	header @hashed Cache-Control "public, max-age=31536000, immutable"
+
+	try_files {path} /index.html
+	file_server
+}

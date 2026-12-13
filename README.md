@@ -49,6 +49,8 @@ pnpm lint
 pnpm test
 ```
 
+See [container image builds](./deploy/static/README.md) for the documentation, Inspect, and signaling server.
+
 ## License
 
 MIT.

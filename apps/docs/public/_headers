@@ -1,5 +1,4 @@
-# Cloudflare Workers reads this file. The VPS (deploy/Caddyfile at the
-# repo root) carries the same rules by hand — change both.
+# Cloudflare Workers reads this file. Keep deploy/static/Caddyfile in sync.
 
 # Markdown endpoints and llms files carry UTF-8 Russian text; without an
 # explicit charset browsers guess the encoding. Splat matches greedily,

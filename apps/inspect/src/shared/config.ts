@@ -1,7 +1,6 @@
 /**
  * Deployment-shaped constants of the inspect transport. The signaling
- * broker is our own, on the vkma.dev VPS (deploy/peerjs/compose.yml behind
- * the Caddyfile). The public PeerJS cloud sat here before: it sits behind
+ * broker is self-hosted. The public PeerJS cloud sat here before: it sits behind
  * Cloudflare, blocked in Russia. The broker only pairs the two sides; the
  * data itself never leaves the DTLS DataChannel.
  *
