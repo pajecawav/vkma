@@ -75,6 +75,30 @@ npx vkma-deploy --update-prod --no-update-dev
 
 Без явных настроек обновления URL неинтерактивный запуск завершится ошибкой. Пример настройки CI есть в разделе [«Переменные и CI»](/deploy/env-and-ci/).
 
+## Деплой из Node.js
+
+После сборки вызовите `deploy()` из своего скрипта. Без аргументов функция ищет [конфиг](/deploy/config/) начиная с текущего каталога. Для авторизации подойдёт токен из `VKMA_ACCESS_TOKEN` или сохранённый через `vkma-deploy login`.
+
+Этот скрипт использует конфиг проекта, но публикует сборку только в dev и обновляет только dev-адреса:
+
+```js
+// deploy.mjs
+import { deploy } from "@vkma.dev/deploy";
+
+const result = await deploy(undefined, {
+    overrides: { environment: "dev", updateDev: true, updateProd: false },
+    onEvent(event) {
+        console.log(event.type);
+    },
+});
+
+console.log(result.urls.dev);
+```
+
+Запустите `node deploy.mjs` из корня проекта. Для проверки без загрузки добавьте `dryRun: true` рядом с `overrides`.
+
+Вместо `undefined` можно передать путь к каталогу проекта или объект конфигурации. Библиотека не задаёт вопросов в терминале. Если VK запросит код подтверждения, его можно вернуть из асинхронной функции `confirmCode` во втором аргументе `deploy()`.
+
 ## Дальше
 
 - [Команды и флаги CLI](/deploy/cli/)

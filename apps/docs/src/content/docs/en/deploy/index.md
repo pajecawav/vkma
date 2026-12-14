@@ -75,6 +75,30 @@ npx vkma-deploy --update-prod --no-update-dev
 
 A non-interactive run fails if URL update settings are missing. See [Env and CI](/en/deploy/env-and-ci/) for a CI example.
 
+## Deploy from Node.js
+
+After building the app, call `deploy()` from your script. With no arguments, it looks for a [config file](/en/deploy/config/) starting in the current directory. Set `VKMA_ACCESS_TOKEN` or use the token saved by `vkma-deploy login`.
+
+This script uses your project config but publishes only to dev and updates only the dev URLs:
+
+```js
+// deploy.mjs
+import { deploy } from "@vkma.dev/deploy";
+
+const result = await deploy(undefined, {
+    overrides: { environment: "dev", updateDev: true, updateProd: false },
+    onEvent(event) {
+        console.log(event.type);
+    },
+});
+
+console.log(result.urls.dev);
+```
+
+Run `node deploy.mjs` from the project root. To check the build without uploading it, add `dryRun: true` alongside `overrides`.
+
+Instead of `undefined`, you can pass a project directory path or a config object. The library never prompts in the terminal. If VK requests a confirmation code, you can supply it by passing an async `confirmCode` function in the second argument to `deploy()`.
+
 ## Next
 
 - [CLI commands and flags](/en/deploy/cli/)
