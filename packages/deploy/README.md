@@ -310,6 +310,10 @@ config object. Options include `cwd`, `configPath`, `env`, `overrides`,
 `onEvent` (structured diagnostics with credentials and response bodies omitted), and transport knobs
 (`fetchImpl`, `sleep`, `maxAttempts`, `backoffBaseMs`).
 
+For HTTP request events, `url` contains the origin. `--verbose` appends the
+optional `target` with the VK API method, OAuth endpoint or queue poll and
+selected parameters. Signed upload URLs are shown as origins only.
+
 Custom HTTPS API and OAuth origins require `--allow-custom-hosts` in the CLI.
 For library deploys using a custom API origin, pass `allowCustomHosts: true`.
 Only enable this for an origin you trust with deploy credentials.

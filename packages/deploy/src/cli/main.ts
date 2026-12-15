@@ -1073,9 +1073,12 @@ function renderDeployEvent(logger: CliLogger, event: DeployEvent): void {
 		case "http": {
 			const part = event.event;
 			if (part.kind === "request") {
-				logger.debug(`${part.method ?? "GET"} ${part.url ?? ""}`.trim(), {
-					request: part,
-				});
+				logger.debug(
+					`${part.method ?? "GET"} ${part.url ?? ""}${part.target ?? ""}`.trim(),
+					{
+						request: part,
+					},
+				);
 			} else if (part.kind === "response") {
 				logger.debug(`← ${String(part.status ?? "?")}`, {
 					request: part,

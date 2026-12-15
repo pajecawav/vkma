@@ -110,6 +110,50 @@ function hasTitleLookup(spy: FetchSpy): boolean {
 }
 
 describe("main()", () => {
+	it.each(["pretty", "json"])("shows safe request details with --verbose (%s)", async mode => {
+		const flags = mode === "json" ? ["--json"] : [];
+		const requests = createFetchSpy(
+			route([
+				[
+					"subscribeToHostingQueue",
+					() => ({
+						body: {
+							response: {
+								base_url:
+									"https://queue4.vk.ru/private-ticket?sig=private-signature",
+								key: "private-key",
+								ts: 123,
+								app_id: 42,
+							},
+						},
+					}),
+				],
+				...deployRoute(),
+			]),
+		);
+		const code = await main(
+			["wait", "9", "--app-id", "42", "--env", "production", "--verbose", ...flags],
+			{
+				stdout,
+				stderr,
+				stdin,
+				cwd: root,
+				env: env({ VKMA_ACCESS_TOKEN: "private-token" }),
+				fetchImpl: requests.fetchImpl,
+			},
+		);
+		expect(code).toBe(0);
+		const log = [...out, ...err].join("");
+		expect(log).toContain(
+			"GET https://api.vk.ru/method/apps.subscribeToHostingQueue?app_id=42&version=9",
+		);
+		expect(log).toContain(
+			"GET https://queue4.vk.ru/***?act=a_check&key=***&ts=123&id=42&wait=5",
+		);
+		expect(log).not.toContain("private-");
+		expect(requests.calls[1]?.url).toContain("key=private-key");
+	});
+
 	it("prints a recovery command on queue timeout and watches the same task without a build", async () => {
 		await makeProject();
 		await fs.writeFile(

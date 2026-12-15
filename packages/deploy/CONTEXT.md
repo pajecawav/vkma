@@ -31,7 +31,9 @@ client cannot assume the mutation failed and replay it.
 ## Redaction boundary
 
 Diagnostics are safe to forward to telemetry: they contain request
-origins and statuses, no credentials or raw response payloads. The
+origins and statuses, plus a reconstructed target for known operations.
+Only allowlisted fields appear; credentials, opaque paths and raw response
+payloads stay out of diagnostics. The
 **OAuth approval link** is a user handoff, separate from diagnostics. It
 includes the one-time authorization code so the user can approve access.
 

@@ -16,6 +16,30 @@ function vkOk(payload: Record<string, unknown>): MockResponseSpec {
 }
 
 describe("callApi", () => {
+	it("omits opaque API paths and untrusted fields from request diagnostics", async () => {
+		const events: unknown[] = [];
+		await callApi(
+			"apps.createGoHostingTask",
+			{
+				app_id: 42,
+				upload_response: "private-ticket",
+				test_group_name: "private-group",
+				"private-name": "private-value",
+			},
+			{
+				...BASE,
+				apiHost: "https://example.org/private-path/",
+				fetchImpl: createFetchSpy(() => vkOk({ version: 1 })).fetchImpl,
+				onEvent: event => events.push(event),
+			},
+		);
+		const log = JSON.stringify(events);
+		expect(log).toContain("/***/apps.createGoHostingTask?app_id=42");
+		expect(log).toContain("access_token=***");
+		expect(log).not.toContain(BASE.accessToken);
+		expect(log).not.toContain("private-");
+	});
+
 	it("assembles the upstream-compatible query string", async () => {
 		const spy = createFetchSpy(() => vkOk({ upload_url: "https://up" }));
 		const result = await callApi(

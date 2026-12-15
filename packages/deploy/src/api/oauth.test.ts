@@ -168,9 +168,19 @@ describe("loginDeviceFlow", () => {
 			onEvent: event => events.push(event),
 		});
 		expect(events).toEqual([
-			{ kind: "request", method: "GET", url: "https://oauth.vk.ru" },
+			{
+				kind: "request",
+				method: "GET",
+				url: "https://oauth.vk.ru",
+				target: "/get_auth_code",
+			},
 			{ kind: "response", status: 200 },
-			{ kind: "request", method: "GET", url: "https://oauth.vk.ru" },
+			{
+				kind: "request",
+				method: "GET",
+				url: "https://oauth.vk.ru",
+				target: "/code_auth_token?device_id=***",
+			},
 			{ kind: "response", status: 200 },
 		]);
 	});

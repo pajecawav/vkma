@@ -33,6 +33,8 @@ export type ApiParams = Record<string, ApiParamValue>;
 export interface RequestEvent {
 	readonly kind: "request" | "response" | "retry";
 	readonly url?: string;
+	/** Allowlisted path and parameters for display alongside the origin. */
+	readonly target?: string;
 	readonly method?: string;
 	readonly status?: number;
 	/** @deprecated Response payloads are no longer emitted in diagnostics. */
@@ -57,6 +59,51 @@ export interface FetchClientOptions extends HttpOptions {
 	readonly accessToken: string;
 	readonly apiHost: string;
 	readonly apiVersion: string;
+}
+
+/** Attach only a reconstructed target, never the wire URL or a server-supplied path. */
+export function withRequestTarget(options: HttpOptions, target: string): HttpOptions {
+	const { onEvent } = options;
+	if (!onEvent) {
+		return options;
+	}
+	return {
+		...options,
+		onEvent: event => onEvent(event.kind === "request" ? { ...event, target } : event),
+	};
+}
+
+const DEPLOY_METHODS = new Set([
+	"apps.get",
+	"apps.getGoHostingUploadServer",
+	UPLOAD_TASK_METHOD,
+	"apps.subscribeToHostingQueue",
+	"apps.confirmDeploy",
+]);
+
+function apiDiagnostics(options: FetchClientOptions, method: string, url: string): HttpOptions {
+	if (!options.onEvent || !DEPLOY_METHODS.has(method)) {
+		return options;
+	}
+	const { pathname, searchParams } = new URL(url);
+	const path = pathname === `/method/${method}` ? pathname : `/***/${method}`;
+	const query = new URLSearchParams();
+	for (const key of [
+		"app_id",
+		"version",
+		"environment",
+		"update_prod",
+		"update_dev",
+		"v",
+		"cli_version",
+	]) {
+		const value = searchParams.get(key);
+		if (value !== null && /^\d+(?:\.\d+)?$/.test(value)) {
+			query.set(key, value);
+		}
+	}
+	query.set("access_token", "***");
+	return withRequestTarget(options, `${path}?${query}`);
 }
 
 const RETRIABLE_STATUS = new Set([429, 500, 502, 503, 504]);
@@ -261,10 +308,11 @@ export async function callApi(
 	});
 	const url = `${joinUrl(httpsBase(options.apiHost, "API host").href, method)}?${query}`;
 	const mutation = MUTATIONS.has(method);
+	const httpOptions = apiDiagnostics(options, method, url);
 
 	return runWithRetry(
 		async () => {
-			const { text } = await httpOnce(url, options);
+			const { text } = await httpOnce(url, httpOptions);
 			const json = parseJsonBody(text, url);
 
 			if (isRecord(json) && isRecord(json["error"])) {

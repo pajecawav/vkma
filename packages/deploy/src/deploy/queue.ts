@@ -16,6 +16,7 @@ import {
 	deadlineSignal,
 	httpGet,
 	parseJsonBody,
+	withRequestTarget,
 	type FetchClientOptions,
 	type RequestEvent,
 } from "../api/client.ts";
@@ -166,7 +167,13 @@ export async function waitForQueue(options: WaitForQueueOptions): Promise<QueueR
 		pollDestination.searchParams.set("id", String(pollId));
 		pollDestination.searchParams.set("wait", String(QUEUE_POLL_WAIT_SEC));
 		const pollUrl = pollDestination.href;
-		const response = await withinDeadline(signal => httpGet(pollUrl, { ...options, signal }));
+		// The subscription may include a signed path, extra query fields and an opaque cursor.
+		const path = pollDestination.pathname === "/" ? "/" : "/***";
+		const tsLabel = /^\d{1,20}$/.test(currentTs) ? currentTs : "***";
+		const target = `${path}?act=a_check&key=***&ts=${tsLabel}&id=${pollId}&wait=${QUEUE_POLL_WAIT_SEC}`;
+		const response = await withinDeadline(signal =>
+			httpGet(pollUrl, withRequestTarget({ ...options, signal }, target)),
+		);
 		const json = parseJsonBody(response.text, pollUrl);
 		if (
 			!isRecord(json) ||

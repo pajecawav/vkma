@@ -19,6 +19,7 @@ import {
 	httpOnce,
 	joinUrl,
 	parseJsonBody,
+	withRequestTarget,
 	type HttpOptions,
 } from "./client.ts";
 import { httpsBase } from "./destination.ts";
@@ -90,7 +91,11 @@ async function runLogin(
 		`?scope=offline&client_id=${options.oauthClientId}&mini_app_id=${options.appId}`;
 
 	throwIfAborted(signal);
-	const { text } = await awaitWithAbort(httpGet(authCodeUrl, { ...options, signal }), signal);
+	const httpOptions = { ...options, signal };
+	const { text } = await awaitWithAbort(
+		httpGet(authCodeUrl, withRequestTarget(httpOptions, "/get_auth_code")),
+		signal,
+	);
 	const authJson = parseJsonBody(text, authCodeUrl);
 
 	if (!isRecord(authJson) || typeof authJson["auth_code"] !== "string") {
@@ -116,6 +121,7 @@ async function runLogin(
 		`?device_id=${encodeURIComponent(deviceId)}&client_id=${options.oauthClientId}&mini_app_id=${options.appId}`;
 
 	const pollInterval = options.pollIntervalMs ?? DEFAULT_POLL_INTERVAL_MS;
+	const pollOptions = withRequestTarget(httpOptions, "/code_auth_token?device_id=***");
 	for (;;) {
 		throwIfAborted(signal);
 		if (Date.now() >= deadline) {
@@ -127,7 +133,7 @@ async function runLogin(
 		try {
 			// Single-shot by design: the poll loop is its own retry. The
 			// per-request deadline keeps a hung poll from outliving the budget.
-			const result = await awaitWithAbort(httpOnce(tokenUrl, { ...options, signal }), signal);
+			const result = await awaitWithAbort(httpOnce(tokenUrl, pollOptions), signal);
 			status = result.status;
 			text = result.text;
 		} catch (error) {
