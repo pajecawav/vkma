@@ -22,3 +22,8 @@ export function canonicalHrefOf(location: LocationSnapshot): string {
 export function currentHrefOf(router: { state: { location: LocationSnapshot } }): string {
 	return canonicalHrefOf(router.state.location);
 }
+
+/** Match pathnames are encoded; location.pathname may already contain decoded params. */
+export function matchPathOf(location: LocationSnapshot): string {
+	return new URL(canonicalHrefOf(location), "https://vkma.local").pathname.replace(/\/$/, "");
+}

@@ -1,7 +1,7 @@
 import type { BlockerFnArgs } from "@tanstack/history";
 import { useNavigate, useRouter, type NavigateOptions } from "@tanstack/react-router";
 import { useMemo } from "react";
-import { currentHrefOf, historyIndexOf } from "../core/history-location.ts";
+import { currentHrefOf, historyIndexOf, matchPathOf } from "../core/history-location.ts";
 import { looseRouteOf } from "../core/loose-route.ts";
 import {
 	dismissModal,
@@ -217,7 +217,7 @@ export function useNavigator(): VkNavigator {
 				// old-router replace parity
 				let nested = false;
 				if (modalOpen && typeof options.to === "string") {
-					const targetPath = router.buildLocation(options).pathname;
+					const targetPath = matchPathOf(router.buildLocation(options));
 					for (let i = router.state.matches.length - 1; i >= 0; i--) {
 						const match = router.state.matches[i];
 						const matchRouteId = match?.routeId;

@@ -48,7 +48,7 @@ export function deriveInflateChain(
 export function interpolatePath(path: string, params: Record<string, string>): string | null {
 	const interpolated = path.replace(/\$([A-Za-z0-9_]+)/g, (segment, key: string) => {
 		const value = params[key];
-		return value !== undefined ? value : segment;
+		return value !== undefined ? encodeURIComponent(value) : segment;
 	});
 	if (interpolated.includes("$")) {
 		return null;

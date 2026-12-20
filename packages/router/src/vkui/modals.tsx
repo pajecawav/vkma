@@ -18,6 +18,7 @@ import {
 	type ReactNode,
 	useState,
 } from "react";
+import { matchPathOf } from "../core/history-location.ts";
 import { dismissModal } from "../core/modal-navigation.ts";
 import { readModalState, readPopoutState } from "../core/state-keys.ts";
 import { useLastWhileUndefined } from "../react/hooks.ts";
@@ -147,8 +148,7 @@ export function Modals({ entries, exitDuration = 420 }: ModalsProps) {
 	const settled = useRouterState({
 		select: state =>
 			state.status === "idle" &&
-			state.matches.at(-1)?.pathname.replace(/\/$/, "") ===
-				state.location.pathname.replace(/\/$/, ""),
+			state.matches.at(-1)?.pathname.replace(/\/$/, "") === matchPathOf(state.location),
 	});
 	const hasPopout = useRouterState({
 		select: state => readPopoutState(state.location.state) !== undefined,

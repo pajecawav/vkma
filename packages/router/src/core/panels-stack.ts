@@ -43,14 +43,14 @@ export function applyLocation(
 		entries.push(null);
 	}
 	entries[at] = panel;
-	if (key === undefined) {
+	if (key === undefined && !overlay && !prev.keys && !prev.overlays) {
 		return { entries, cursor: at };
 	}
 	const keys = branch ? (prev.keys ?? []).slice(0, prev.cursor + 1) : [...(prev.keys ?? [])];
 	while (keys.length <= at) {
 		keys.push(null);
 	}
-	keys[at] = key;
+	keys[at] = key ?? null;
 	const overlays = branch
 		? (prev.overlays ?? []).slice(0, prev.cursor + 1)
 		: [...(prev.overlays ?? [])];
@@ -61,36 +61,41 @@ export function applyLocation(
 	return { entries, cursor: at, keys, overlays };
 }
 
-/**
- * VKUI `View.history`: the current contiguous view segment, with repeated
- * coordinates (overlays and same-panel param changes) collapsed. Physical
- * indexes remain in entries so the swipe can reach the panel it previews.
- */
-export function panelsHistoryOf(state: PanelsStackState): string[] {
-	const out: string[] = [];
+function viewOf(panel: string): string {
+	const slash = panel.indexOf("/");
+	return slash < 0 ? "" : panel.slice(0, slash);
+}
+
+/** A gap after reload may hide a different view. Never preview or swipe across it. */
+function* panelSteps(state: PanelsStackState) {
 	const current = state.entries[state.cursor];
-	const view = (panel: string) => (panel.includes("/") ? panel.split("/")[0] : "");
+	if (!current) {
+		return;
+	}
+	const view = viewOf(current);
+	let last: string | undefined;
 	for (let i = state.cursor; i >= 0; i--) {
 		const panel = state.entries[i];
-		if (panel) {
-			if (current && view(panel) !== view(current)) {
-				break;
-			}
-			if ((i === state.cursor || !state.overlays?.[i]) && out[0] !== panel) {
-				out.unshift(panel);
-			}
+		if (!panel || viewOf(panel) !== view) {
+			break;
+		}
+		if ((i === state.cursor || !state.overlays?.[i]) && panel !== last) {
+			yield { panel, index: i };
+			last = panel;
 		}
 	}
-	return out;
+}
+
+/** VKUI `View.history`: contiguous panels without overlays or repeated coordinates. */
+export function panelsHistoryOf(state: PanelsStackState): string[] {
+	return Array.from(panelSteps(state), step => step.panel).toReversed();
 }
 
 /** Skip overlays and same-panel parameter changes to the panel VKUI previews. */
 export function previousPanelIndex(state: PanelsStackState): number | null {
-	const current = state.entries[state.cursor];
-	for (let i = state.cursor - 1; i >= 0; i--) {
-		const panel = state.entries[i];
-		if (panel && panel !== current && !state.overlays?.[i]) {
-			return panelsHistoryOf(state).length > 1 ? i : null;
+	for (const step of panelSteps(state)) {
+		if (step.index !== state.cursor) {
+			return step.index;
 		}
 	}
 	return null;

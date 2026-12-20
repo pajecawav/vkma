@@ -34,8 +34,11 @@ the root with `pnpm --filter @vkma.dev/playground dev:fab`, `dev:hub` or
 | `tunnel`                  | Run `pnpm playground:tunnel` and open the printed HTTPS URL on another device.                                                               |
 | `deploy`                  | Run the dry run below to validate and zip the local build without credentials or an upload.                                                  |
 
-Standalone browsers get a fake VK host; a real signed VK iframe launch is
-detected automatically. Force a mode with `?vkma_host=fake|real` before the `#`
+Standalone browsers get a fake VK host. Signed VK launches in an iframe or
+native Android/iOS WebView use the real host. For gesture checks, open the app
+inside VK and check for `real VK host` in the host lab. Opening the tunnel URL
+in a mobile browser only tests browser history.
+Force a mode with `?vkma_host=fake|real` before the `#`
 or with `VITE_VKMA_HOST=fake|real`. Open `#/?debug=1` to enable the host lab,
 which also controls latency, storage and host-initiated navigation. Open
 `#/?debug=0` to disable it.

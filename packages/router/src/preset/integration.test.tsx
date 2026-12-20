@@ -47,6 +47,90 @@ async function mount(app: AppHandle, path = "/feed", defaultNotFoundComponent?: 
 const panel = { component: () => null };
 
 describe("mounted preset integration", () => {
+	function encodedModalApp() {
+		let nav!: ReturnType<typeof useNavigator>;
+		const app = createApp({
+			views: {
+				feed: {
+					panels: {
+						feed: panel,
+						"item/$id": {
+							...panel,
+							modals: {
+								info: {
+									component: function Info() {
+										const props = useModalProps<{ title: string }>();
+										return <span>{props?.title}</span>;
+									},
+									modals: { child: () => null },
+								},
+							},
+						},
+					},
+				},
+			},
+			root: function Root({ app }) {
+				nav = useNavigator();
+				useInflate(app);
+				return <Modals entries={app.modals} exitDuration={1} />;
+			},
+		});
+		return { app, getNav: () => nav };
+	}
+	it.each(["Моя встреча", "a/b?c#d"])(
+		"restores nested links with path parameter %s",
+		async id => {
+			const { app } = encodedModalApp();
+			const path = `/item/${encodeURIComponent(id)}`;
+			const { router } = await mount(app, `${path}/info/child`);
+			expect(router.history.location.state.__TSR_index).toBe(3);
+			expect(router.history.location.state.__tempLocation?.href).toBe(`${path}/info/child`);
+		},
+	);
+	it("preserves modal props and the parent entry for encoded path params", async () => {
+		const { app, getNav } = encodedModalApp();
+		const { router, container } = await mount(app);
+		const params = { id: "Моя встреча" };
+		await act(async () => {
+			await getNav().showModal({ to: "/item/$id/info", params, props: { title: "parent" } });
+		});
+		expect(container.textContent).toContain("parent");
+		await act(async () => {
+			await getNav().showModal({ to: "/item/$id/info/child", params });
+		});
+		expect(router.history.location.state.__TSR_index).toBe(2);
+		await act(async () => getNav().back());
+		expect(router.history.location.state.__tempLocation?.href).toBe(
+			`/item/${encodeURIComponent(params.id)}/info`,
+		);
+	});
+	it("stops replay when the user changes state at the pending ancestor URL", async () => {
+		let resolve!: () => void;
+		const waiting = new Promise<void>(done => {
+			resolve = done;
+		});
+		const app = createApp({
+			views: {
+				feed: { panels: { feed: { ...panel, loader: () => waiting }, target: panel } },
+			},
+			root: function Root({ app }) {
+				useInflate(app);
+				return null;
+			},
+		});
+		const { router } = await mount(app, "/target");
+		expect(router.history.location.pathname).toBe("/feed");
+		await act(async () => {
+			const change = router.navigate({
+				href: "/feed",
+				state: { "vkma:popout": { id: "confirm" } } as never,
+			});
+			resolve();
+			await change;
+		});
+		expect(router.history.location.pathname).toBe("/feed");
+		expect(router.state.location.state).toMatchObject({ "vkma:popout": { id: "confirm" } });
+	});
 	it("rethrows render-time notFound past the panel's ordinary error boundary", async () => {
 		const ordinaryError = vi.fn(() => <span>ordinary error</span>);
 		const onCatch = vi.fn();

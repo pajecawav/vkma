@@ -7,6 +7,19 @@ import {
 } from "./panels-stack.ts";
 
 describe("applyLocation", () => {
+	it("does not swipe across unknown history slots after a reload and multi-step traversal", () => {
+		let stack = applyLocation(initialPanelsStack(), 2, "a/item", "item");
+		stack = applyLocation(stack, 0, "a/home", "home");
+		stack = applyLocation(stack, 2, "a/item", "item");
+		expect(panelsHistoryOf(stack)).toEqual(["a/item"]);
+		expect(previousPanelIndex(stack)).toBeNull();
+	});
+	it("tracks overlays even without physical entry keys", () => {
+		let stack = applyLocation(initialPanelsStack(), 0, "a/home");
+		stack = applyLocation(stack, 1, "a/home", undefined, true);
+		stack = applyLocation(stack, 2, "a/item");
+		expect(previousPanelIndex(stack)).toBe(0);
+	});
 	it("does not restore an overlay on the previous panel when swiping", () => {
 		let stack = applyLocation(initialPanelsStack(), 0, "a/home", "home");
 		stack = applyLocation(stack, 1, "a/home", "modal", true);

@@ -220,6 +220,9 @@ export function useInflate(app: AppHandle, enabled = app.inflate): void {
 			if (toHref !== expectedHref) {
 				cancelled = true;
 			}
+			// One navigation per replay step. A second one can carry a new
+			// popout or other user state even when the URL hasn't changed.
+			expectedHref = undefined;
 		});
 		void (async () => {
 			try {
