@@ -11,7 +11,7 @@ const panel = (routeId: string, path: string): PanelHandle => ({
 });
 
 const panels = [
-	panel("/view:main/", "/"),
+	panel("/view:main/index", "/"),
 	panel("/view:main/list", "/list"),
 	panel("/view:main/item/$id", "/item/$id"),
 	panel("/view:main/about", "/about"),
@@ -24,7 +24,7 @@ describe("deriveInflateChain", () => {
 	});
 
 	it("returns nothing for the first panel of the view", () => {
-		expect(deriveInflateChain(panels, "/view:main/", {})).toEqual([]);
+		expect(deriveInflateChain(panels, "/view:main/index", {})).toEqual([]);
 	});
 
 	it("returns nothing for an unknown panel", () => {
@@ -33,7 +33,7 @@ describe("deriveInflateChain", () => {
 
 	it("fills intermediate params and skips panels it cannot fill", () => {
 		const withParams = [
-			panel("/view:main/", "/"),
+			panel("/view:main/index", "/"),
 			panel("/view:main/wizard/$step", "/wizard/$step"),
 			panel("/view:main/item/$id", "/item/$id"),
 		];

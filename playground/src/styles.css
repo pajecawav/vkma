@@ -3,6 +3,117 @@
 	color: var(--vkui--color_text_contrast);
 }
 
+.router-tour {
+	--tour-accent: #3730a3;
+	--tour-track: #9692db;
+	margin: 16px 16px 0;
+	padding: clamp(18px, 4vw, 36px);
+	border-radius: 20px;
+	background: #eeedff;
+	color: #211b45;
+}
+
+.router-tour h1 {
+	margin: 0;
+	font-size: clamp(28px, 5vw, 44px);
+	font-weight: 750;
+	letter-spacing: -0.035em;
+	line-height: 1.05;
+	text-wrap: balance;
+}
+
+.router-tour p {
+	max-width: 53ch;
+	margin: 12px 0 0;
+	font-size: 15px;
+	line-height: 1.55;
+}
+
+.router-tour__stops {
+	display: grid;
+	grid-template-columns: repeat(4, minmax(0, 1fr));
+	max-width: 540px;
+	margin: 28px 0 24px;
+	padding: 0;
+	list-style: none;
+}
+
+.router-tour__stops li {
+	position: relative;
+	padding-top: 22px;
+	font-size: clamp(11px, 2.4vw, 14px);
+	font-weight: 600;
+	text-align: center;
+}
+
+.router-tour__stops li::before {
+	position: absolute;
+	top: 5px;
+	left: 50%;
+	width: 100%;
+	border-top: 2px solid var(--tour-track);
+	content: "";
+}
+
+.router-tour__stops li:last-child::before {
+	content: none;
+}
+
+.router-tour__stops li::after {
+	position: absolute;
+	top: 0;
+	left: 50%;
+	width: 12px;
+	height: 12px;
+	box-sizing: border-box;
+	transform: translateX(-50%);
+	border: 2px solid var(--tour-accent);
+	border-radius: 50%;
+	background: #eeedff;
+	content: "";
+}
+
+.router-tour__stops li:first-child::after {
+	background: var(--tour-accent);
+}
+
+.router-tour__actions {
+	--vkui--color_background_accent_themed: var(--tour-accent);
+	--vkui--color_text_accent_themed: var(--tour-accent);
+	display: flex;
+	flex-wrap: wrap;
+	gap: 8px;
+}
+
+.route-readout {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 12px 24px;
+	margin: 0;
+	padding: 14px 16px;
+	text-align: start;
+}
+
+.route-readout > div {
+	min-width: 0;
+}
+
+.route-readout dt {
+	color: color-mix(
+		in srgb,
+		var(--vkui--color_text_primary) 75%,
+		var(--vkui--color_text_secondary)
+	);
+	font-size: 12px;
+}
+
+.route-readout dd {
+	margin: 4px 0 0;
+	font-size: 13px;
+	font-variant-numeric: tabular-nums;
+	overflow-wrap: anywhere;
+}
+
 .host-debug {
 	position: fixed;
 	z-index: 1000;

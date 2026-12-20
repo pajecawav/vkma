@@ -3,26 +3,17 @@ import type { VkBridgeLike } from "./bridge-like.ts";
 /**
  * Auto swipe-back management: the native gesture
  * (`VKWebAppEnableSwipeBack` / `VKWebAppSetSwipeSettings { history }`) is
- * enabled while the app can go back in its own history and disabled on the
- * first entry, where the system back must close the app. Unsupported
+ * enables EXIT on the first entry and disables it deeper in local history,
+ * where VKUI owns in-app panel swipes. Unsupported
  * platforms (web) answer with error code 6; that is silenced, like the old
  * router did.
  *
  * Two manual layers on top of the automatic decision:
  * - `enabled: false` is a hard opt-out. The gesture is never enabled
  *   (an app that drives the gesture itself, or none at all);
- * - `setOverride(boolean)` (fed by `useEnableSwipeBack`) replaces the
+ * - `setOverride(boolean)` replaces the native exit
  *   automatic decision while set; `null` returns to it.
  */
-
-/** The one active manager. `useEnableSwipeBack` talks to the last created
- * one (a mini app has exactly one history). `destroy` unregisters. */
-let activeManager: { setOverride(enabled: boolean | null): void } | null = null;
-
-/** Manual override slot behind `useEnableSwipeBack`. */
-export function setSwipeBackOverride(enabled: boolean | null): void {
-	activeManager?.setOverride(enabled);
-}
 
 export interface SwipeBackManagerOptions {
 	bridge: VkBridgeLike;
@@ -35,6 +26,8 @@ export interface SwipeBackManagerOptions {
 	 * history position or an override says. Default `true`.
 	 */
 	enabled?: boolean;
+	/** Standard mini apps use SetSwipeSettings; internal VK apps use Enable/DisableSwipeBack. */
+	appType?: "standard" | "internal";
 }
 
 export function createSwipeBackManager(options: SwipeBackManagerOptions): {
@@ -47,16 +40,21 @@ export function createSwipeBackManager(options: SwipeBackManagerOptions): {
 
 	const sync = (): void => {
 		const index = options.history.location.state?.__TSR_index;
-		const auto = index === undefined ? false : index > 0;
+		const auto = index === undefined ? false : index === 0;
 		const enabled = options.enabled === false ? false : (override ?? auto);
 		if (enabled === lastEnabled) {
 			return;
 		}
 		lastEnabled = enabled;
-		void options.bridge.send("VKWebAppSetSwipeSettings", { history: enabled }).catch(() => {});
-		void options.bridge
-			.send(enabled ? "VKWebAppEnableSwipeBack" : "VKWebAppDisableSwipeBack")
-			.catch(() => {});
+		if (options.appType !== "internal") {
+			void options.bridge
+				.send("VKWebAppSetSwipeSettings", { history: enabled })
+				.catch(() => {});
+		} else {
+			void options.bridge
+				.send(enabled ? "VKWebAppEnableSwipeBack" : "VKWebAppDisableSwipeBack")
+				.catch(() => {});
+		}
 	};
 
 	sync();
@@ -67,14 +65,10 @@ export function createSwipeBackManager(options: SwipeBackManagerOptions): {
 			sync();
 		},
 	};
-	activeManager = manager;
 	return {
 		setOverride: manager.setOverride,
 		destroy: () => {
 			unsubscribe();
-			if (activeManager === manager) {
-				activeManager = null;
-			}
 		},
 	};
 }

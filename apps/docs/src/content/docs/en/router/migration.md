@@ -83,7 +83,7 @@ The component receives `onClose` from the router. For VKUI 8's `Alert`, pass it 
 | `useActiveVkuiLocation` / `useGetPanelForView` | Render with `VkView`; get the active view with `useActiveStory(app)`        |
 | `useFirstPageCheck`                            | `!router.history.canGoBack()`                                               |
 | `useBlocker` / `routeNavigator.block`          | `navigator.block(callback)` or TanStack `useBlocker`                        |
-| `useEnableSwipeBack`                           | `useEnableSwipeBack(enabled, panelHandle)`                                  |
+| `useEnableSwipeBack`                           | `useEnableSwipeBack(enabled, panelHandle)` — VKUI panel swipe only          |
 
 Use the package's data hooks inside panels rather than the corresponding TanStack hooks directly. They retain the departing panel's data during back animations.
 
@@ -94,3 +94,8 @@ The default `AppRootShell` restores preceding panel history when a deep link ope
 For an app with several tabs, compose your own `Epic` with a `VkView` for each view. See the [panel guide](/en/router/views-and-panels/) for an example.
 
 The old `RouterProvider` props `interval` and `throttled` are not carried over. Before releasing, test navigation, deep links, back navigation from overlays and system gestures on your target devices.
+
+## Upgrading from router 0.2
+
+- `useEnableSwipeBack` now controls VKUI panel swipes only. To override native exit, use `swipeBack.setOverride` on the manager returned by `createSwipeBackManager`. See [history and the host](/en/router/history/) for setup.
+- Index-panel route ids change from `/view:<view>/` to `/view:<view>/index`; local modal ids inherit that wrapper prefix. Typed handles update automatically. Replace raw route-id strings in data hooks with the panel handle. URLs and modal deep links stay unchanged.

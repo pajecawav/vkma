@@ -7,6 +7,7 @@ import {
 import { Box, Button, ButtonGroup, Text } from "@vkontakte/vkui";
 import { useState, type ReactElement } from "react";
 import { shareMeeting } from "../../bridge-actions";
+import { RouteReadout } from "../../route-readout";
 import { meetingOf } from "../../store";
 import { meetingPanel } from "./plans.panel";
 
@@ -59,6 +60,7 @@ export default function ShareMeetingCard(): ReactElement {
 					{meeting.day} · {meeting.time} · {meeting.place}
 				</Text>
 			</Box>
+			<RouteReadout />
 		</ModalCardSurface>
 	);
 }

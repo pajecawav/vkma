@@ -63,17 +63,21 @@ Call `sync.destroy()` to remove subscriptions, such as when removing the app fro
 
 ## Swipe-back
 
-Connect back-gesture management:
+Connect the native **exit** gesture for the mini app. VKUI handles in-app panel navigation separately:
 
 ```ts
 import { createSwipeBackManager } from "@vkma.dev/router";
 
-const swipeBack = createSwipeBackManager({ history: router.history, bridge });
+const swipeBack = createSwipeBackManager({
+    history: router.history,
+    bridge,
+    appType: "standard", // default; "internal" is for internal VK apps
+});
 ```
 
-The gesture is enabled while a previous screen exists in history and disabled on the first entry. On the first screen, system back should close the mini app.
+Native exit is enabled on the first history entry and disabled deeper, where VKUI handles panel navigation. Standard apps send only `VKWebAppSetSwipeSettings`; internal apps send only `VKWebAppEnableSwipeBack` / `VKWebAppDisableSwipeBack`.
 
-To disable the gesture for the whole app, pass `enabled: false` together with `history` and `bridge`. Call `swipeBack.destroy()` when the app is disposed.
+To always disable native exit, pass `enabled: false` together with `history` and `bridge`. Use `swipeBack.setOverride(false)` for a temporary restriction and `swipeBack.setOverride(null)` to restore automatic control. The `enabled: false` setting takes precedence over overrides. Call `swipeBack.destroy()` when the app is disposed.
 
 ## Per-panel gesture setting
 
@@ -83,6 +87,8 @@ useEnableSwipeBack(false, panel);
 
 Call the hook inside the panel component, such as a drawing or drag-and-drop screen. Pass that panel's reference as the second argument. The setting applies only while the panel is active.
 
-`true` enables the gesture even on the first history entry. System back may then close the app.
+This hook controls VKUI's **in-app panel swipe**, independently of the native manager. Without a panel reference it is app-global. Any active `false` prevents the swipe. `true` permits it only when the current view has a previous panel — it never creates a missing panel or enables native exit.
+
+When upgrading from router 0.2, move native-gesture hook overrides to `swipeBack.setOverride`; keep drawing/drag controls on the hook.
 
 Overlays on top of the history are covered in [modals and popouts](/en/router/modals-and-popouts/).

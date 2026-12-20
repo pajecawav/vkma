@@ -83,7 +83,7 @@ navigator.hidePopout();
 | `useActiveVkuiLocation` / `useGetPanelForView` | Для рендера используйте `VkView`; активный View доступен через `useActiveStory(app)` |
 | `useFirstPageCheck`                            | `!router.history.canGoBack()`                                                        |
 | `useBlocker` / `routeNavigator.block`          | `navigator.block(callback)` или TanStack `useBlocker`                                |
-| `useEnableSwipeBack`                           | `useEnableSwipeBack(enabled, panelHandle)`                                           |
+| `useEnableSwipeBack`                           | `useEnableSwipeBack(enabled, panelHandle)` — только жест между панелями VKUI         |
 
 В панелях используйте хуки данных пакета, а не соответствующие хуки TanStack напрямую. Они сохраняют последние данные уходящей панели во время анимации возврата.
 
@@ -94,3 +94,8 @@ navigator.hidePopout();
 Для приложения с несколькими вкладками соберите собственный `Epic` с `VkView` для каждого View. Пример есть в разделе [панелей](/router/views-and-panels/).
 
 Пропсы `interval` и `throttled` старого `RouterProvider` не переносятся. Перед выпуском проверьте переходы, глубокие ссылки, возврат из окон и системный жест на целевых устройствах.
+
+## Обновление с router 0.2
+
+- `useEnableSwipeBack` теперь управляет только жестом между панелями VKUI. Для переопределения нативного выхода используйте `swipeBack.setOverride` у менеджера, созданного через `createSwipeBackManager`. Настройка описана в [истории и хосте](/router/history/).
+- Route id индексной панели меняется с `/view:<view>/` на `/view:<view>/index`; id локальных модалок получают тот же префикс обёртки. Типизированные handles обновляются автоматически. Замените строковые route id в хуках данных ссылкой на панель. URL и глубокие ссылки на модалки не меняются.

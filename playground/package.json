@@ -11,6 +11,7 @@
 		"dev:fab": "cross-env VKMA_FAB=1 vite",
 		"dev:hub": "cross-env VKMA_HUB=1 vite",
 		"dev:mcp": "cross-env VKMA_MCP=1 vite",
+		"dev:tunnel": "cross-env VKMA_TUNNEL=1 vite",
 		"build": "tsc --noEmit && vite build",
 		"preview": "vite preview",
 		"deploy": "vkma-deploy"
@@ -36,6 +37,7 @@
 		"@vitejs/plugin-react": "catalog:",
 		"@vkma.dev/deploy": "workspace:*",
 		"@vkma.dev/devtools": "workspace:*",
+		"@vkma.dev/tunnel": "workspace:*",
 		"cross-env": "catalog:",
 		"devframe": "catalog:",
 		"typescript": "catalog:",

@@ -2,7 +2,7 @@ import react from "@vitejs/plugin-react";
 import { vkmaDevtools } from "@vkma.dev/devtools";
 import { defineConfig } from "vite";
 
-/** One permanent manual-e2e app, with every devtools surface opt-in by script. */
+/** One permanent manual-e2e app. The public tunnel is opt-in. */
 export default defineConfig({
 	plugins: [
 		react(),
@@ -14,5 +14,8 @@ export default defineConfig({
 						fabPosition: process.env.VKMA_FAB === "1" ? "bottom-left" : undefined,
 					}),
 				]),
+		...(process.env.VKMA_TUNNEL === "1"
+			? [(await import("@vkma.dev/tunnel/vite")).vkmaTunnel({ qr: true })]
+			: []),
 	],
 });

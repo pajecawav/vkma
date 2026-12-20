@@ -1,5 +1,6 @@
 import { useMatch, useRouter, useRouterState } from "@tanstack/react-router";
-import { useEffect, useRef } from "react";
+import { useContext, useEffect, useRef } from "react";
+import { canonicalHrefOf, historyIndexOf } from "../core/history-location.ts";
 import { looseRouteOf } from "../core/loose-route.ts";
 import {
 	applyLocation,
@@ -7,8 +8,9 @@ import {
 	type PanelsStackState,
 	panelsHistoryOf,
 } from "../core/panels-stack.ts";
-import { readModalState } from "../core/state-keys.ts";
-import { setSwipeBackOverride } from "../core/swipe-back.ts";
+import { readModalState, readPopoutState } from "../core/state-keys.ts";
+import { ModalPropsContext } from "./modal-context.ts";
+import { panelSwipeStore } from "./panel-swipe.ts";
 
 /**
  * The departing-panel freeze (spike 1): raw TanStack data hooks throw
@@ -110,31 +112,99 @@ export function useModalProps(_ref?: ModalRef): unknown {
 	// the handle is a TYPE-LEVEL anchor only: the props ride history.state
 	void _ref;
 	const modal = useRouterState({ select: state => readModalState(state.location.state) });
-	return useLastWhileUndefined(modal?.props);
+	const scoped = useContext(ModalPropsContext);
+	const unscoped = useLastWhileUndefined(modal?.props);
+	return scoped !== null ? scoped.props : unscoped;
+}
+
+/** Actual global coordinate, including a failed foreign view's boundary. */
+function panelCoordinateOf(
+	router: ReturnType<typeof useRouter>,
+	matches: readonly { routeId: string }[],
+): string | undefined {
+	let fallback: string | undefined;
+	for (const match of matches.toReversed()) {
+		const route = looseRouteOf(router, match.routeId);
+		const panel = route?.options.staticData?.panel;
+		if (panel !== undefined) {
+			return panel;
+		}
+		// A failed view may prevent its panel from matching. It is still a
+		// real foreign-view boundary for every persistently mounted View.
+		fallback ??= route?.children?.find(child => child.options.staticData?.panel !== undefined)
+			?.options.staticData?.panel;
+	}
+	return fallback;
 }
 
 /**
- * Mirror of the history stack in panel ids, driven by `__TSR_index`.
- * Applies only when the router is idle. Between the location commit and
- * the match resolution there is an intermediate render with a stale
- * activePanel (spike 1: `[home, home]` flash, self-healed by the
- * replace-on-same-index rule).
+ * Physical-index mirror of all committed panel coordinates. Every mounted
+ * mirror observes foreign views and onResolved commits, including commits
+ * React batches without painting an intermediate View. Render writes remain
+ * idle-gated so unresolved matches never become committed coordinates.
  */
 export function usePanelsStack(activePanel: string): PanelsStackState {
+	const router = useRouter();
 	const snapshot = useRouterState({
 		select: state => ({
 			status: state.status,
-			index:
-				(state.location.state as { __TSR_index?: number } | undefined)?.__TSR_index ?? null,
+			index: historyIndexOf(router),
+			key: router.history.location.state.__TSR_key,
+			panel: panelCoordinateOf(router, state.matches) ?? activePanel,
+			overlay:
+				readPopoutState(state.location.state) !== undefined ||
+				typeof state.location.search.modal === "string" ||
+				state.matches.some(
+					match =>
+						looseRouteOf(router, match.routeId)?.options.staticData?.modal !==
+						undefined,
+				),
 		}),
 	});
 	const ref = useRef<PanelsStackState>(initialPanelsStack());
+	useEffect(
+		() =>
+			router.subscribe("onResolved", event => {
+				const panel = panelCoordinateOf(router, router.state.matches);
+				if (panel === undefined) {
+					return;
+				}
+				const physicalState =
+					event.toLocation.maskedLocation?.state ?? event.toLocation.state;
+				const overlay =
+					readPopoutState(event.toLocation.state) !== undefined ||
+					new URL(
+						canonicalHrefOf(event.toLocation),
+						"https://vkma.local",
+					).searchParams.has("modal") ||
+					router.state.matches.some(
+						match =>
+							looseRouteOf(router, match.routeId)?.options.staticData?.modal !==
+							undefined,
+					);
+				ref.current = applyLocation(
+					ref.current,
+					physicalState.__TSR_index ?? 0,
+					panel,
+					physicalState.__TSR_key,
+					overlay,
+				);
+			}),
+		[router],
+	);
 
-	if (snapshot.status === "idle") {
+	if (snapshot.status === "idle" && snapshot.panel !== "") {
 		// the mirror advances during render at idle commits only — spike-2
 		// semantics (the commit lands a render before matches resolve)
 		// eslint-disable-next-line react/refs
-		ref.current = applyLocation(ref.current, snapshot.index, activePanel);
+		ref.current = applyLocation(
+			// eslint-disable-next-line react/refs
+			ref.current,
+			snapshot.index,
+			snapshot.panel,
+			snapshot.key,
+			snapshot.overlay,
+		);
 	}
 
 	// eslint-disable-next-line react/refs
@@ -169,18 +239,19 @@ function useActivePanelRouteId(): string | null {
 }
 
 /**
- * The old router's `useEnableSwipeBack`: override the automatic
- * swipe-back decision while it applies. Panels are permanently mounted
+ * Enable/disable VKUI's in-app panel swipe. Panels can stay mounted
  * static children here, so pass the panel ref. The override applies only
  * while that panel is the deepest matched one and is released when the
  * user navigates away. Without a ref the override is app-global.
  *
- * `false` turns the native gesture off (drawing pads, drag surfaces);
- * `true` forces it on even on the first entry (the system back then
- * closes the app. You asked for it). `createSwipeBackManager({
- * enabled: false })` is the hard opt-out that wins over this hook.
+ * `false` prevents panel swipes (drawing pads, drag surfaces). `true`
+ * permits them only when a previous panel exists in this view. Concurrent
+ * requests combine conservatively: any active `false` prevents the swipe.
+ * Native host exit gestures are separate: use the native manager's
+ * `setOverride` method for those.
  */
 export function useEnableSwipeBack(enabled: boolean, ref?: PanelRef | string): void {
+	const router = useRouter();
 	const activeRouteId = useActivePanelRouteId();
 	const routeId = typeof ref === "string" ? ref : ref?.routeId;
 	const applies = ref === undefined ? true : routeId !== undefined && routeId === activeRouteId;
@@ -188,7 +259,6 @@ export function useEnableSwipeBack(enabled: boolean, ref?: PanelRef | string): v
 		if (!applies) {
 			return;
 		}
-		setSwipeBackOverride(enabled);
-		return () => setSwipeBackOverride(null);
-	}, [applies, enabled]);
+		return panelSwipeStore(router).register(enabled);
+	}, [applies, enabled, router]);
 }

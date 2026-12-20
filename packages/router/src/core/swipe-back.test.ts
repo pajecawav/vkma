@@ -3,19 +3,22 @@ import { createSwipeBackManager } from "./swipe-back.ts";
 
 interface Harness {
 	sent: string[];
+	payloads: unknown[];
 	setIndex(index: number | undefined): void;
 	setOverride(enabled: boolean | null): void;
 	destroy(): void;
 }
 
-const make = (options?: { enabled?: boolean }): Harness => {
+const make = (options?: { enabled?: boolean; appType?: "standard" | "internal" }): Harness => {
 	const sent: string[] = [];
+	const payloads: unknown[] = [];
 	let index: number | undefined = 0;
 	const listeners = new Set<() => void>();
 	const manager = createSwipeBackManager({
 		bridge: {
-			send: async (type: string) => {
+			send: async (type: string, data?: unknown) => {
 				sent.push(type);
+				payloads.push(data);
 			},
 			subscribe: () => () => {},
 		},
@@ -34,6 +37,7 @@ const make = (options?: { enabled?: boolean }): Harness => {
 	});
 	return {
 		sent,
+		payloads,
 		setIndex(next) {
 			index = next;
 			for (const listener of listeners) {
@@ -46,44 +50,76 @@ const make = (options?: { enabled?: boolean }): Harness => {
 };
 
 describe("swipe-back manager", () => {
-	it("enables on a pushed entry and disables on the first entry", () => {
+	it("uses SetSwipeSettings for standard apps by default", () => {
+		const h = make();
+		expect(h.sent).toEqual(["VKWebAppSetSwipeSettings"]);
+		expect(h.payloads).toEqual([{ history: true }]);
+		h.destroy();
+	});
+
+	it("uses Enable/DisableSwipeBack only for internal apps", () => {
+		const h = make({ appType: "internal" });
+		h.setIndex(1);
+		expect(h.sent).toEqual(["VKWebAppEnableSwipeBack", "VKWebAppDisableSwipeBack"]);
+		h.destroy();
+	});
+	it("disables native exit on a pushed entry and enables on the first entry", () => {
 		const h = make();
 		h.setIndex(1);
-		expect(h.sent).toContain("VKWebAppEnableSwipeBack");
+		expect(h.payloads.at(-1)).toEqual({ history: false });
 		h.setIndex(0);
-		expect(h.sent).toContain("VKWebAppDisableSwipeBack");
+		expect(h.payloads.at(-1)).toEqual({ history: true });
+		expect(h.sent).toEqual([
+			"VKWebAppSetSwipeSettings",
+			"VKWebAppSetSwipeSettings",
+			"VKWebAppSetSwipeSettings",
+		]);
 	});
 
-	it("stays disabled on the first entry (system back closes the app)", () => {
+	it("enables exit on the first entry", () => {
 		const h = make();
-		expect(h.sent).toContain("VKWebAppDisableSwipeBack");
-		expect(h.sent).not.toContain("VKWebAppEnableSwipeBack");
+		expect(h.payloads).toEqual([{ history: true }]);
 	});
 
-	it("hard opt-out never enables, whatever the history does", () => {
-		const h = make({ enabled: false });
-		h.setIndex(3);
-		expect(h.sent).not.toContain("VKWebAppEnableSwipeBack");
-	});
+	it.each(["standard", "internal"] as const)(
+		"hard opt-out never enables for %s apps, whatever the history does",
+		appType => {
+			const h = make({ enabled: false, appType });
+			h.setIndex(3);
+			h.setOverride(true);
+			expect(h.sent).toEqual([
+				appType === "internal" ? "VKWebAppDisableSwipeBack" : "VKWebAppSetSwipeSettings",
+			]);
+			if (appType === "standard") {
+				expect(h.payloads).toEqual([{ history: false }]);
+			}
+		},
+	);
 
 	it("an override replaces the automatic decision, null returns to it", () => {
 		const h = make();
-		h.setOverride(false); // first entry: auto says disabled, no change
-		expect(h.sent.filter(type => type.includes("SwipeBack"))).toHaveLength(1);
-		h.setIndex(2); // auto says enabled. The override keeps it off
-		expect(h.sent).not.toContain("VKWebAppEnableSwipeBack");
-		h.setOverride(null); // back to automatic → now enabled
-		expect(h.sent).toContain("VKWebAppEnableSwipeBack");
-		const before = h.sent.filter(type => type.includes("SwipeBack")).length;
+		h.setOverride(false);
+		expect(h.payloads.at(-1)).toEqual({ history: false });
+		h.setIndex(2);
+		h.setOverride(null);
+		expect(h.payloads.at(-1)).toEqual({ history: false });
 		h.setOverride(true);
-		h.setIndex(0); // auto says disabled. The override keeps it on, no flapping
-		expect(h.sent.filter(type => type.includes("SwipeBack"))).toHaveLength(before);
+		const before = h.sent.length;
+		h.setIndex(0);
+		expect(h.sent).toHaveLength(before);
+		expect(h.payloads.at(-1)).toEqual({ history: true });
 	});
 
 	it("a foreign entry without state counts as disabled", () => {
 		const h = make();
 		h.setIndex(undefined);
-		expect(h.sent).toContain("VKWebAppDisableSwipeBack");
-		expect(h.sent).not.toContain("VKWebAppEnableSwipeBack");
+		expect(h.payloads.at(-1)).toEqual({ history: false });
+	});
+
+	it("explicit standard apps send only SetSwipeSettings", () => {
+		const h = make({ appType: "standard" });
+		h.setIndex(1);
+		expect(h.sent).toEqual(["VKWebAppSetSwipeSettings", "VKWebAppSetSwipeSettings"]);
+		expect(h.payloads).toEqual([{ history: true }, { history: false }]);
 	});
 });

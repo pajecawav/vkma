@@ -1,4 +1,4 @@
-import { useRouterState } from "@tanstack/react-router";
+import { useRouter, useRouterState } from "@tanstack/react-router";
 import {
 	Button,
 	ButtonGroup,
@@ -70,12 +70,10 @@ export function DebugOverlay(): ReactElement | null {
 }
 
 function HostLabPanel(): ReactElement {
+	const router = useRouter();
 	const pathname = useRouterState({ select: state => state.location.pathname });
 	const searchStr = useRouterState({ select: state => state.location.searchStr });
-	const index = useRouterState({
-		select: state =>
-			(state.location.state as { __TSR_index?: number } | undefined)?.__TSR_index,
-	});
+	const index = useRouterState({ select: () => router.history.location.state.__TSR_index });
 	const modalId = useRouterState({
 		select: state => (state.location.search as { modal?: string } | undefined)?.modal,
 	});

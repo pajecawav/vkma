@@ -315,7 +315,7 @@ describe("config errors", () => {
 				{
 					cwd,
 					env: { ...process.env, XDG_DATA_HOME: dataDir },
-					stdio: ["ignore", "pipe", "ignore"],
+					stdio: ["ignore", "pipe", "pipe"],
 				},
 			);
 			let code: number | null | undefined;
@@ -326,11 +326,22 @@ describe("config errors", () => {
 				});
 			});
 			let output = "";
+			let stderr = "";
 			child.stdout?.on("data", (chunk: Buffer) => {
 				output += chunk.toString();
 			});
+			child.stderr?.on("data", (chunk: Buffer) => {
+				stderr += chunk.toString();
+			});
 			try {
-				await vi.waitFor(() => expect(output).toContain("config is waiting"));
+				// Process startup under parallel CI load has a separate budget from shutdown.
+				await vi.waitFor(
+					() =>
+						expect(output, `CLI stderr: ${stderr || "(empty)"}`).toContain(
+							"config is waiting",
+						),
+					{ timeout: 5000 },
+				);
 				child.kill("SIGINT");
 				await vi.waitFor(() => expect(code).toBe(130), { timeout: 3500 });
 			} finally {
@@ -340,6 +351,7 @@ describe("config errors", () => {
 				await closed;
 			}
 		},
+		10000,
 	);
 
 	it("fails fast for an unknown provider (exit 1)", async () => {

@@ -129,7 +129,7 @@ VKUI component's `onClosed`.
 | `useFirstPageCheck`                            | `!router.history.canGoBack()`                                                                                                             |
 | `useHistoryManager`                            | internal (panels mirror); expose on request                                                                                               |
 | `useBlocker` / `routeNavigator.block`          | `navigator.block(onLeave)` — `onLeave` gets `{ currentLocation, nextLocation, action }` (back/forward/go = POP); or TanStack `useBlocker` |
-| `useEnableSwipeBack`                           | `useEnableSwipeBack(enabled, panelRef)` — per-panel override; hard opt-out `createSwipeBackManager({ enabled: false })`                   |
+| `useEnableSwipeBack`                           | `useEnableSwipeBack(enabled, panelRef)` — VKUI panel swipe only; native exit uses a separate `createSwipeBackManager`                     |
 | `RouterLink`                                   | TanStack `Link` (import from `@tanstack/react-router`)                                                                                    |
 
 ## Deep links & inflate
@@ -138,6 +138,31 @@ Deep links restore the exact screen (including modals). On a cold start
 onto a non-first panel, the panel flow before it is replayed
 automatically (the old `hierarchy` + `inflate` search param) — disable
 with `createApp({ inflate: false })`.
+Restoring a cold popout also synthesizes its same-screen base entry, so the
+first back closes only the popout. A modal underneath retains its props and
+mask. This includes first panels; warm history is left unchanged.
+
+## Native exit and VKUI panel swipes
+
+The native manager enables the host's EXIT gesture at the first entry and
+disables it deeper in local history. `appType: "standard"` (default) sends
+SetSwipeSettings only; `"internal"` sends Enable/DisableSwipeBack only.
+`enabled: false` is a hard native opt-out; `manager.setOverride(boolean | null)`
+overrides native exit without changing VKUI.
+
+`useEnableSwipeBack(false, panelRef)` prevents VKUI's in-app panel swipe,
+even without a native manager. The request lasts only while that panel is
+active; without a ref it is app-global. Any active `false` wins. `true`
+cannot enable a swipe when no previous panel exists.
+
+For applications upgrading from router 0.2: move native-gesture hook overrides
+to `manager.setOverride`; keep drawing/drag-surface controls on the hook.
+
+Index panel route ids also change from `/view:<view>/` to
+`/view:<view>/index`; local modal ids inherit that wrapper prefix.
+Prefer the panel handle in data hooks: its loader/search/context stay on
+the wrapper during modal navigation. `/view:<view>/index/` is an internal
+matching leaf, not the panel handle. URLs and modal deep links do not change.
 
 ## Not carried over
 

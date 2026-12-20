@@ -11,6 +11,9 @@
 	"scripts": {
 		"build": "pnpm -r --if-present build",
 		"dev": "pnpm -r --if-present --parallel dev",
+		"playground": "pnpm playground:prepare && pnpm --filter @vkma.dev/playground dev",
+		"playground:tunnel": "pnpm playground:prepare && pnpm --filter @vkma.dev/playground dev:tunnel",
+		"playground:prepare": "pnpm --filter '@vkma.dev/playground^...' run build",
 		"format": "pt format",
 		"lint": "pnpm --filter @vkma.dev/api-schema --filter @vkma.dev/bridge-schema generate && run-p -l lint:*",
 		"lint:apps": "pnpm --filter './apps/*' --filter '@vkma.dev/playground' exec tsc --noEmit",

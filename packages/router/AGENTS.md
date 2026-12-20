@@ -60,9 +60,18 @@ implementation notes — read it before touching anything here.
   through `useMatch({ shouldThrow: false })` (`useLoaderData` has no such
   option).
 - **Stack mirror** (panelsHistory source): index it by
-  `location.state.__TSR_index`, write only when the router
+  `router.history.location.state.__TSR_index` (masked logical state may
+  carry no index or a stale one), write only when the router
   `status === "idle"` (the location commit lands a render before match
   resolution), and anchor init at the real index — it survives reloads.
+  Keep physical slots for overlays and parameter changes; VKUI history
+  collapses repeated coordinates and stops at the current view boundary.
+  Swipe with `go(delta)` to the panel being previewed, not blindly `back()`.
+  Every mounted mirror observes ALL views, including foreign boundaries;
+  `onResolved` records commits even when React batches several navigations.
+  Keep the subscription router-scoped and unsubscribe on unmount.
+  Replay/overlay operations use `currentHrefOf`: the pinned TanStack also
+  reparses masked hashes without `#`, but its stored temp-location href is intact.
 - **VK history**: built on `createBrowserHistory` with swapped
   `parseLocation`/`createHref` (inherit blockers/popstate/throttling).
   Two modes (default `"hash"`): the hash IS the location (`#/item/7`,
@@ -72,8 +81,10 @@ implementation notes — read it before touching anything here.
   resolve too (legacy tolerance). Serialize `VKWebAppSetLocation` from
   the history EVENT's location — subscribers are notified before the
   microtask flush, `window.location.hash` is stale by one entry. Entries
-  without TanStack state get stamped `lastIndex + 1` so they behave as
-  pushes. The bridge sync is initialized after the router exists (module
+  without TanStack state get stamped from the CURRENT optimistic history
+  index + 1 through the captured native replaceState. Calling TanStack's
+  patched replaceState inside parseLocation reenters notify and bypasses
+  popstate blockers. The bridge sync is initialized after the router exists (module
   cycle ⇒ TDZ crash). `"browser"` → TanStack's default history (old
   `createBrowserRouter`).
 - **Modals are routes** (masked child routes — `createApp` builds
@@ -108,10 +119,14 @@ implementation notes — read it before touching anything here.
   host-side constant; the host `exitDuration` is only a WATCHDOG for the
   one case VKUI cannot report (the modal unmounting mid-exit).
   Re-targeting the displayed modal while it exits CANCELS the exit (VKUI
-  reverses the transition mid-flight). `onClose = history.back()`. Runtime
+  reverses the transition mid-flight). Modal close uses the shared
+  router-aware dismissal helper: back, or owning panel on a first-entry
+  deep link, preserving non-modal search/hash. A popout above the sheet
+  blocks sheet dismissal (including Escape and custom close controls). Runtime
   props ride `showModal({ props })` / `showGlobalModal(id, { props })` →
   `history.state` (`vkma:modal` key, serializable only) → `useModalProps()`
-  in the component (panel-hook freeze semantics). Chain steps are SIBLING
+  in the component (entry-scoped snapshots; only the settled active target
+  receives updates, not a departing sheet or still-matched ancestor). Chain steps are SIBLING
   child routes of the panel, and modal→modal navigation REPLACES the entry
   (old-router parity: back returns to the panel). `ChangeFragment` inbound
   is a host-initiated jump (navigate replace, echo-suppressed) — "host
@@ -121,14 +136,39 @@ implementation notes — read it before touching anything here.
   global registries — the current panel's own registry resolves first, a
   global id collision is a dev-time console error, `onClose` injected.
   Never store React elements in history state.
-- **Swipe-back**: the manager mirrors the history position to
-  `VKWebAppSetSwipeSettings` / `VKWebAppEnable/DisableSwipeBack` — disabled
-  on the first entry (system back must close the app), web error 6
-  silenced. Hard opt-out: `createSwipeBackManager({ enabled: false })`.
-  Panels override per activation via `useEnableSwipeBack(enabled,
-  panelRef)` — the hook MUST be panel-gated: static children are forever
-  mounted, an ungated override would stick to whichever panel mounted
-  last.
+- **Two swipe controls**: the native manager controls HOST EXIT, enabled
+  at index 0 and disabled deeper. `appType: "standard"` (default) sends
+  SetSwipeSettings only; `"internal"` sends Enable/DisableSwipeBack only.
+  `enabled: false` is a hard opt-out; `manager.setOverride` is native-only.
+  `useEnableSwipeBack(enabled, panelRef)` controls VKUI's IN-APP panel
+  gesture via a per-router store and `VkView.onSwipeBackStart`, even without
+  a native manager. Panel gating releases inactive requests; any active
+  `false` prevents swipes. `true` still requires a previous panel.
+- **Index panels**: ALWAYS build a pathless `id: "index"` panel wrapper
+  with a real `path: "/"` leaf beneath it, whether or not it has modals.
+  The panel handle/data hooks use `/view:<key>/index`; `/view:<key>/index/`
+  is only the matching leaf. Modal routes are siblings of that leaf under
+  the wrapper, preserving the panel's loader/search/context on modal URLs.
+  A bare pathless leaf can leave `_notFound: true` at `/` in multi-view
+  apps even while every match has status `"success"`; assert BOTH, with
+  mounted default/Epic shells and back-to-index after cold inflate.
+  Custom staticData merges before reserved panel metadata.
+- **Static-panel errors**: render match errors instead of normal content.
+  Resolve the boundary from the failed route upward (panel → view → root →
+  router-default for panel failures); a child panel never catches a view's error.
+  Rethrow render-time `notFound()` before ordinary fallbacks/onCatch so the
+  enclosing TanStack not-found boundary handles it. The preset installs a
+  root notFoundComponent forwarding to the router's default (the pinned
+  TanStack only installs its render-time boundary for an explicit root option).
+  Catch render errors too,
+  and reset on navigation/invalidation. Keep departing-panel hooks.
+- **Inflate** respects `app.inflate`; explicit hook/shell arguments win.
+  Replay preserves target state/masking and fresh entry metadata; stop on
+  unmount or superseding navigation. Test replay with a mounted shell.
+  A cold restored popout gets a same-screen entry WITHOUT the popout below
+  it (same modal props/mask/search/hash if covering a modal). First back
+  closes only the popout. This also applies to the first panel; disabled
+  inflate and warm history never synthesize entries.
 - **Search params DX**: prefer Standard Schema validators (zod v4 /
   valibot + TanStack adapters); a function `validateSearch` must return an
   explicitly all-optional shape or `Link`/`navigate` demand `search`.

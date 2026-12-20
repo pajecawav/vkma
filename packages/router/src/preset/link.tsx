@@ -111,8 +111,9 @@ export function createVkLink<TCompProps>(
 	return function VkLink<TParams extends Record<string, string>>(
 		props: TCompProps & VkLinkProps<TParams>,
 	): ReactNode {
-		const { page, params, preload = "intent", replace, onClick, ...host } = props;
+		const { page, params, preload = "intent", replace, ...host } = props;
 		const options: UseLinkPropsOptions = {
+			...host,
 			to: vkLinkTarget(page),
 			params,
 			preload,
@@ -127,13 +128,6 @@ export function createVkLink<TCompProps>(
 			{
 				...host,
 				...anchor,
-				onClick: (event: MouseEvent<HTMLAnchorElement>) => {
-					onClick?.(event);
-					// TanStack's handler preventDefaults and navigates client-side
-					if (!event.defaultPrevented) {
-						anchor.onClick?.(event);
-					}
-				},
 			} as Record<string, unknown>,
 		);
 	} as never;

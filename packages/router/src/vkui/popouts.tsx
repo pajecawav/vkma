@@ -1,5 +1,6 @@
 import { useRouter, useRouterState } from "@tanstack/react-router";
 import { useCallback, type ComponentType } from "react";
+import { currentHrefOf } from "../core/history-location.ts";
 import { looseRouteOf } from "../core/loose-route.ts";
 import { POPOUT_STATE_KEY, readPopoutState } from "../core/state-keys.ts";
 
@@ -43,7 +44,12 @@ export function useShowPopout(): (id: string, props?: Record<string, unknown>) =
 	return useCallback(
 		(id: string, props?: Record<string, unknown>) => {
 			void router.navigate({
-				href: router.state.location.href,
+				href: currentHrefOf(router),
+				...(router.state.location.maskedLocation
+					? {
+							mask: { to: router.state.location.maskedLocation.href },
+						}
+					: {}),
 				state: (previous: unknown) =>
 					({
 						...((previous ?? {}) as Record<string, unknown>),
@@ -69,9 +75,14 @@ export function useHidePopout(): () => void {
 		};
 		delete state[POPOUT_STATE_KEY];
 		void router.navigate({
-			href: router.state.location.href,
+			href: currentHrefOf(router),
 			replace: true,
 			state,
+			...(router.state.location.maskedLocation
+				? {
+						mask: { to: router.state.location.maskedLocation.href },
+					}
+				: {}),
 		});
 	}, [router]);
 }

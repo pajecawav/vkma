@@ -13,7 +13,7 @@ export {
 } from "./core/panels-stack.ts";
 export { POPOUT_STATE_KEY, readPopoutState, type PopoutState } from "./core/state-keys.ts";
 export { createBridgeSync, type BridgeSyncOptions } from "./core/bridge-sync.ts";
-export { createSwipeBackManager } from "./core/swipe-back.ts";
+export { createSwipeBackManager, type SwipeBackManagerOptions } from "./core/swipe-back.ts";
 export {
 	normalizeBridgeEvent,
 	type BridgeEventEnvelope,

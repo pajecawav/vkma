@@ -1,3 +1,4 @@
+import { createMemoryHistory } from "@tanstack/history";
 import { describe, expect, it } from "vitest";
 import type { BridgeEventEnvelope } from "./bridge-like.ts";
 import { createBridgeSync } from "./bridge-sync.ts";
@@ -117,6 +118,52 @@ describe("bridge sync (fake transports)", () => {
 		const h = make();
 		h.hostEvent("VKWebAppChangeFragment", { location: "/start" });
 		expect(h.replaced).toStrictEqual([]);
+	});
+
+	it("ignores fragment echoes but accepts a different anchor", () => {
+		const h = make();
+		h.commit("/item", "", "#anchor");
+		h.hostEvent("VKWebAppChangeFragment", { location: "/item#anchor" });
+		expect(h.replaced).toEqual([]);
+		h.hostEvent("VKWebAppChangeFragment", { location: "/item#other" });
+		expect(h.replaced).toEqual(["/item#other"]);
+	});
+
+	it("does not erase overlay state on an anchored history echo", () => {
+		const history = createMemoryHistory({ initialEntries: ["/item#anchor"] });
+		history.replace("/item#anchor", { "vkma:modal": { props: { x: 1 } } });
+		let receive!: (event: BridgeEventEnvelope) => void;
+		const sync = createBridgeSync({
+			history,
+			bridge: {
+				send: async () => {},
+				subscribe: handler => {
+					receive = handler;
+					return () => {};
+				},
+			},
+		});
+		receive({ type: "VKWebAppChangeFragment", data: { location: "/item#anchor" } });
+		expect(history.location.state).toMatchObject({ "vkma:modal": { props: { x: 1 } } });
+		sync.destroy();
+	});
+
+	it("handles unsupported-host rejections", async () => {
+		const sync = createBridgeSync({
+			bridge: {
+				send: async () => {
+					throw new Error("unsupported");
+				},
+				subscribe: () => () => {},
+			},
+			history: {
+				location: { pathname: "/", search: "", hash: "" },
+				subscribe: () => () => {},
+				replace: () => {},
+			},
+		});
+		await Promise.resolve();
+		sync.destroy();
 	});
 
 	it("ignores foreign bridge events and empty payloads", () => {
