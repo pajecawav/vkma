@@ -2,6 +2,7 @@ import { defineOxfmtConfig } from "@pajecawav/tools";
 
 export default defineOxfmtConfig({
 	ignorePatterns: [
+		"NOTES.md",
 		"**/dist",
 		"**/coverage",
 		"**/.astro",
