@@ -169,7 +169,8 @@
 
 @media (max-width: 899px) {
 	.shell {
-		padding: 0 20px;
+		--page-gutter: 20px;
+		padding: 0 var(--page-gutter);
 	}
 
 	.doc {
@@ -211,5 +212,14 @@
 
 	.home .doc-head h1 {
 		font-size: 34px;
+	}
+}
+
+/* Below 720px + two page gutters, the article fills the shell. Let tables
+   scroll to the edges while keeping their first column aligned with prose. */
+@media screen and (max-width: 760px) {
+	.prose > .table-wrap {
+		margin-inline: calc(-1 * var(--page-gutter));
+		padding-inline: var(--page-gutter);
 	}
 }

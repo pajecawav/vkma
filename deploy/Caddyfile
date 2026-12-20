@@ -76,6 +76,7 @@ vkma.dev {
 	header @markdown {
 		Content-Type "text/markdown; charset=utf-8"
 		X-Content-Type-Options nosniff
+		X-Robots-Tag noindex
 	}
 	@plain {
 		path *.txt
@@ -85,6 +86,11 @@ vkma.dev {
 		Content-Type "text/plain; charset=utf-8"
 		X-Content-Type-Options nosniff
 	}
+	@llms {
+		path /llms.txt /llms-full.txt /en/llms.txt /en/llms-full.txt
+		file
+	}
+	header @llms X-Robots-Tag noindex
 	@font {
 		path *.woff2
 		file

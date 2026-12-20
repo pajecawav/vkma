@@ -1,5 +1,11 @@
 # @vkma.dev/create-app
 
+## 0.4.0
+
+### Minor Changes
+
+- f5a2a30: Generate `AGENTS.md` with project documentation links and offer VKUI MCP setup in VKUI presets.
+
 ## 0.3.0
 
 ### Minor Changes

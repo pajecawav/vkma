@@ -1,6 +1,7 @@
 ---
 import { getCollection, render } from "astro:content";
 import Base from "../layouts/Base.astro";
+import Breadcrumbs from "../components/Breadcrumbs.astro";
 import Header from "../components/Header.astro";
 import MobileMenu from "../components/MobileMenu.astro";
 import Nav from "../components/Nav.astro";
@@ -10,7 +11,7 @@ import Toc from "../components/Toc.astro";
 import TocMobile from "../components/TocMobile.astro";
 import { bareId, localeOf, pathOf } from "../lib/docs";
 import { t } from "../lib/i18n";
-import { allDocs, entryPath, neighbours, navFor, quickLinks, translation } from "../lib/navigation";
+import { allDocs, breadcrumbsFor, entryPath, neighbours, navFor, quickLinks, translation } from "../lib/navigation";
 
 export async function getStaticPaths() {
 	const entries = await getCollection("docs", ({ id }) => bareId(id) !== "404");
@@ -27,6 +28,7 @@ const locale = localeOf(entry.id);
 const s = t(locale);
 const entries = await allDocs();
 const nav = navFor(entries, locale);
+const breadcrumbs = breadcrumbsFor(nav, entry);
 const { prev, next } = neighbours(nav, entry);
 const alt = translation(entries, entry);
 const home = bareId(entry.id) === "index";
@@ -40,6 +42,7 @@ const home = bareId(entry.id) === "index";
 			<article class:list={["doc", { home }]}>
 				<header class="doc-head">
 					<h1>{entry.data.title}</h1>
+					{breadcrumbs.length > 0 && <Breadcrumbs items={breadcrumbs} locale={locale} />}
 					{/* on narrow screens the contents fold into the head, above its rule */}
 					<TocMobile headings={headings} locale={locale} />
 				</header>

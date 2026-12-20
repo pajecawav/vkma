@@ -1,0 +1,79 @@
+---
+import { t, type Locale } from "../lib/i18n";
+
+interface Props {
+	items: { name: string; url: string }[];
+	locale: Locale;
+}
+
+const { items, locale } = Astro.props;
+const schema = {
+	"@context": "https://schema.org",
+	"@type": "BreadcrumbList",
+	itemListElement: items.map(({ name, url }, index) => ({
+		"@type": "ListItem",
+		position: index + 1,
+		name,
+		item: url,
+	})),
+};
+// A label from frontmatter must not be able to close the script element.
+const json = JSON.stringify(schema).replaceAll("<", "\\u003c");
+---
+
+<nav class="breadcrumbs" aria-label={t(locale).breadcrumb} data-pagefind-ignore>
+	<ol role="list">
+		{items.map(({ name, url }, index) => (
+			<li>
+				{index > 0 && <span class="separator" aria-hidden="true">/</span>}
+				{index === items.length - 1
+					? <span aria-current="page">{name}</span>
+					: <a href={url}>{name}</a>}
+			</li>
+		))}
+	</ol>
+</nav>
+<script type="application/ld+json" is:inline set:html={json} />
+
+<style>
+	.breadcrumbs {
+		margin-top: 12px;
+		color: var(--ink-2);
+		font-size: 13px;
+		line-height: 1.5;
+	}
+
+	ol {
+		display: flex;
+		flex-wrap: wrap;
+		column-gap: 8px;
+		margin: 0;
+		padding: 0;
+		list-style: none;
+	}
+
+	li {
+		min-width: 0;
+		overflow-wrap: anywhere;
+	}
+
+	.separator {
+		margin-inline-end: 8px;
+	}
+
+	a {
+		color: inherit;
+		text-decoration: underline;
+		text-underline-offset: 0.18em;
+	}
+
+	a:hover {
+		color: var(--accent-text);
+	}
+
+	@media print {
+		.breadcrumbs {
+			display: none;
+		}
+	}
+</style>

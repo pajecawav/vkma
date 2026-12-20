@@ -5,6 +5,7 @@ export interface CliArgs {
 	pm: string | undefined;
 	install: boolean;
 	git: boolean;
+	mcp: boolean;
 	help: boolean;
 	version: boolean;
 }
@@ -12,7 +13,7 @@ export interface CliArgs {
 export class ArgsError extends Error {}
 
 /**
- * Hand-rolled flag parser. The CLI surface is six flags, a parser library
+ * Hand-rolled flag parser. The CLI surface is small, a parser library
  * would outweigh it. Supports `--flag value` and `--flag=value`; everything
  * after a bare `--` is ignored (npm forwards it from `npm create`).
  */
@@ -23,6 +24,7 @@ export function parseArgs(argv: readonly string[]): CliArgs {
 		pm: undefined,
 		install: true,
 		git: true,
+		mcp: false,
 		help: false,
 		version: false,
 	};
@@ -69,6 +71,8 @@ export function parseArgs(argv: readonly string[]): CliArgs {
 			args.install = false;
 		} else if (arg === "--no-git") {
 			args.git = false;
+		} else if (arg === "--mcp") {
+			args.mcp = true;
 		} else {
 			throw new ArgsError(`Unknown flag: ${arg}`);
 		}

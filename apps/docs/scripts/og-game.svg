@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="284" height="254" viewBox="0 0 284 254">
+	<rect x="17" y="10" width="249" height="235" rx="15" fill="#181d2b" stroke="#7186b2" stroke-width="2"/>
+	<path d="M17 53h249m-229 147h210" stroke="#7186b2" opacity=".65"/>
+	<g fill="#b9cff4" font-family="monospace" font-size="15">
+		<text x="36" y="38">VK CLICKER</text>
+		<text x="142" y="225" text-anchor="middle">SCORE 001</text>
+	</g>
+	<path fill="#71aaff" d="M121 78h42v14h14v14h14v42h-14v14h-14v14h-42v-14h-14v-14H93v-42h14V92h14z"/>
+	<path fill="#152744" d="M135 100h14v21h21v14h-21v21h-14v-21h-21v-14h21z"/>
+</svg>

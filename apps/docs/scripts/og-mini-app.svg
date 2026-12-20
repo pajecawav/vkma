@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="326" height="236" viewBox="0 0 326 236">
+	<rect x="11" y="12" width="304" height="211" rx="15" fill="#151d2b" stroke="#6984b3" stroke-width="2"/>
+	<path d="M12 54h302" stroke="#6984b3" opacity=".65"/>
+	<path d="M32 34h6m12 0h6m12 0h6" stroke="#83a6df" stroke-width="5" stroke-linecap="round"/>
+	<path d="m38 94 13 10-13 10m0 30 13 10-13 10" fill="none" stroke="#66a7ff" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+	<g fill="#e1ebff" font-family="monospace" font-size="15">
+		<text x="64" y="110">npm create @vkma.dev/app</text>
+		<text x="64" y="160">npm run dev</text>
+	</g>
+	<rect x="65" y="180" width="16" height="8" fill="#66a7ff"/>
+</svg>

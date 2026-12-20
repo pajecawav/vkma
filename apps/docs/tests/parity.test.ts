@@ -54,9 +54,26 @@ describe("head", () => {
 			for (const lang of ["ru", "en", "x-default"]) {
 				expect(h, rel).toContain(`<link rel="alternate" hreflang="${lang}"`);
 			}
+		}
+	});
+
+	it("points link previews at the right image for each guide and locale", () => {
+		for (const [rel, image] of [
+			["index.html", "og.png"],
+			["en/bridge/index.html", "og.png"],
+			["create-vk-mini-app/index.html", "og/create-vk-mini-app.png"],
+			["en/create-vk-mini-app/index.html", "og/en-create-vk-mini-app.png"],
+			["publish-vk-html5-game/index.html", "og/publish-vk-html5-game.png"],
+			["en/publish-vk-html5-game/index.html", "og/en-publish-vk-html5-game.png"],
+		]) {
+			const h = head(page(rel));
 			expect(h, rel).toContain(
-				'<meta property="og:image" content="https://vkma.dev/og.png">',
+				`<meta property="og:image" content="https://vkma.dev/${image}">`,
 			);
+			expect(h, rel).toContain(
+				`<meta name="twitter:image" content="https://vkma.dev/${image}">`,
+			);
+			expect(existsSync(join(dist, image)), image).toBe(true);
 		}
 	});
 
@@ -65,6 +82,25 @@ describe("head", () => {
 			const h = head(page(rel));
 			expect(h, rel).toContain('<meta name="robots" content="noindex">');
 			expect(h, rel).not.toContain('rel="canonical"');
+		}
+	});
+
+	it("declares one site name on the domain homepage", () => {
+		const script = /<script type="application\/ld\+json">([^<]+)<\/script>/g;
+		const websites = (rel: string) =>
+			[...head(page(rel)).matchAll(script)]
+				.map(([, json]) => JSON.parse(json))
+				.filter(schema => schema["@type"] === "WebSite");
+		expect(websites("index.html")).toEqual([
+			{
+				"@context": "https://schema.org",
+				"@type": "WebSite",
+				name: "vkma.dev",
+				url: "https://vkma.dev/",
+			},
+		]);
+		for (const rel of every.filter(rel => rel !== "index.html")) {
+			expect(websites(rel), rel).toEqual([]);
 		}
 	});
 
@@ -87,6 +123,42 @@ describe("head", () => {
 });
 
 describe("navigation between pages", () => {
+	it("shows the same localized package trail to readers and search engines", () => {
+		for (const [prefix, label, docs, current] of [
+			["", "Хлебные крошки", "Документация", "События и подписки"],
+			["en/", "Breadcrumb", "Documentation", "Events and subscriptions"],
+		]) {
+			const html = page(`${prefix}bridge/events/index.html`);
+			const trail = html.match(
+				new RegExp(`<nav[^>]+aria-label="${label}"[^>]*>.*?</nav>`, "s"),
+			)?.[0];
+			const paths = [`/${prefix}`, `/${prefix}bridge/`, `/${prefix}bridge/events/`];
+			expect(trail).toContain(`href="https://vkma.dev${paths[0]}"`);
+			expect(trail).toContain(`href="https://vkma.dev${paths[1]}"`);
+			expect(trail).toMatch(new RegExp(`aria-current="page"[^>]*>${current}</span>`));
+
+			const json = html.match(/<script type="application\/ld\+json">([^<]+)<\/script>/)?.[1];
+			expect(JSON.parse(json ?? "null")).toEqual({
+				"@context": "https://schema.org",
+				"@type": "BreadcrumbList",
+				itemListElement: [docs, "bridge", current].map((name, index) => ({
+					"@type": "ListItem",
+					position: index + 1,
+					name,
+					item: `https://vkma.dev${paths[index]}`,
+				})),
+			});
+		}
+		for (const rel of [
+			"index.html",
+			"en/bridge/index.html",
+			"create-vk-mini-app/index.html",
+			"404.html",
+		]) {
+			expect(page(rel), rel).not.toContain('"@type":"BreadcrumbList"');
+		}
+	});
+
 	it("the language switch leads to the same page in the other locale", () => {
 		expect(page("bridge/index.html")).toMatch(/class="iconbtn lang" href="\/en\/bridge\/"/);
 		expect(page("en/bridge/index.html")).toMatch(/class="iconbtn lang" href="\/bridge\/"/);

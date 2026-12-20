@@ -6,7 +6,7 @@ sidebar:
     label: "MCP"
 ---
 
-MCP lets an agent read the bridge log and call methods in the app. The server is off by default. Enable it in the plugin:
+MCP lets an agent read the bridge log and call methods in the app. In standalone mode, the server is off by default. For local debugging without a tunnel, enable it in the plugin:
 
 ```ts
 vkmaDevtools({ mcp: true }); // or vkmaDevtoolsRsbuild({ mcp: true })
@@ -18,27 +18,33 @@ MCP reads the same log as the [panel](/en/devtools/panel/), but masks credential
 
 ## Trust modes
 
-With `mcp: true`, the server accepts connections only from your machine with a local `Origin`, such as `http://localhost:5173`. Even non-browser clients must send this header.
+With `mcp: true`, the server checks that the immediate connection comes from a loopback address and that `Origin` is local, such as `http://localhost:5173`. Behind a tunnel, the server may see the local proxy instead of the original client. Non-browser clients can set any `Origin`, so this check does not replace authentication. The panel's one-time code does not protect the MCP HTTP endpoint.
 
-For access through a LAN or tunnel, allow the required origin and configure a token:
+If you only need the tunnel to open the mini app, leave `mcp: false`. If you need MCP on that same server, set a long random token in the server-side `VKMA_MCP_TOKEN` environment variable. This example keeps MCP off if the variable is missing or empty:
 
 ```ts
+const token = process.env.VKMA_MCP_TOKEN?.trim();
+
 vkmaDevtools({
-    mcp: {
-        allowedOrigins: ["https://my-tunnel.example"],
-        authorization: "Bearer <your-token>",
-    },
+    mcp: token
+        ? {
+              allowedOrigins: ["https://my-tunnel.example"],
+              authorization: token,
+          }
+        : false,
 });
 ```
 
-In the client, send `Origin: https://my-tunnel.example` and `Authorization: Bearer <your-token>`. Do not commit the real token.
+Replace `https://my-tunnel.example` with your tunnel's origin. In the config, `authorization` holds the token value alone. In the MCP client, send `Origin: https://my-tunnel.example` and `Authorization: Bearer <your-token>`. Keep the token out of the repository.
 
-| Server response | What to check                                            |
-| --------------- | -------------------------------------------------------- |
-| `403`           | The `Origin` header and whether remote access is allowed |
-| `401`           | The `Authorization` header and token                     |
+| Server response | What to check                                                                  |
+| --------------- | ------------------------------------------------------------------------------ |
+| `403`           | Whether `Origin` is allowed; with `mcp: true`, whether the connection is local |
+| `401`           | Whether `Authorization: Bearer …` is present and the token value matches       |
 
-`allowedOrigins: false` disables the Origin check and the local-address restriction. Do not expose this mode publicly without authentication.
+An explicit `mcp.allowedOrigins` list disables the peer-address check. Setting `mcp.allowedOrigins: false` also disables the `Origin` check. For tunnel or LAN access, configure a token in either case.
+
+With [`hub: true`](/en/devtools/vite/#vite-devtools-dock), Vite DevTools owns MCP: its `/__devtools/__mcp` endpoint can turn on automatically, and the `mcp` option in `vkmaDevtools` is ignored. To disable MCP in this mode, set `DevTools({ mcp: false })`.
 
 The `path` field (default `__mcp`) changes the route segment; `instructions` adds a hint for the agent in `initialize`.
 
@@ -182,8 +188,6 @@ Event contents (`payload`) are returned as previews with limits on depth, string
 Truncation uses `[truncated]`, `$truncated`, `truncated` and `contextTruncated` markers. Cycles, accessors and unsupported values also use markers. A response that cannot fit returns `output-truncated`; one that cannot be encoded returns `unserializable-output`.
 
 Free-text secrets cannot be reliably scrubbed. Redaction cannot be disabled. Treat app-provided text as untrusted data, not agent instructions. Do not enable MCP if the app's data must not reach an agent.
-
-With `hub: true` (see [Vite DevTools dock](/en/devtools/vite/#vite-devtools-dock)) the MCP server is available at `/__devtools/__mcp`, and the `mcp` option is ignored.
 
 ## Next
 
