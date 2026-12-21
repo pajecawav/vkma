@@ -1,5 +1,5 @@
 import { existsSync } from "node:fs";
-import { cp, mkdir, readdir, readFile, rename, rm, writeFile } from "node:fs/promises";
+import { cp, mkdir, readdir, readFile, rename, writeFile } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { Preset } from "./presets.ts";
@@ -44,11 +44,7 @@ function toCaretRange(version: string): string {
 	return version.startsWith("^") || version.startsWith("~") ? version : `^${version}`;
 }
 
-/**
- * Scaffold a project: base template → replaced base files (the overlay's
- * `remove` list runs before its copy) → assembled package.json →
- * {{token}} substitution in every text file.
- */
+/** Compose shared tooling, optional React setup and one demo, then substitute tokens. */
 export async function scaffoldProject(
 	targetDir: string,
 	preset: Preset,
@@ -59,34 +55,42 @@ export async function scaffoldProject(
 	const appName = toPackageName(dirName);
 	const appTitle = dirName;
 
-	const baseDir = join(TEMPLATES_DIR, "base");
-	const baseFragment = await readFragment(join(baseDir, "package.json"));
-	const overlayFragment =
-		preset.overlay !== null
-			? await readFragment(join(TEMPLATES_DIR, preset.overlay, "package.json"))
-			: undefined;
-	const vkuiVersion = overlayFragment?.dependencies?.["@vkontakte/vkui"];
-
+	const layers =
+		preset.stack === "vanilla" ? ["common", preset.id] : ["common", "react", preset.id];
+	const scripts: Record<string, string> = {};
+	const dependencies: Record<string, string> = {};
+	const devDependencies: Record<string, string> = {};
 	await mkdir(absolute, { recursive: true });
-
-	await copyTemplate(baseDir, absolute);
-	if (preset.overlay !== null) {
-		// Removals run BEFORE the overlay copy: on case-insensitive
-		// filesystems (macOS APFS, Windows NTFS) a base `App.tsx` and the
-		// overlay's `app.tsx` are the same file, copying first would
-		// overwrite it and the removal list would then delete the overlay's
-		// own panel tree.
-		await applyOverlayRemovals(join(TEMPLATES_DIR, preset.overlay), absolute);
-		await copyTemplate(join(TEMPLATES_DIR, preset.overlay), absolute);
+	for (const layer of layers) {
+		const dir = join(TEMPLATES_DIR, layer);
+		await copyTemplate(dir, absolute);
+		const path = join(dir, "package.json");
+		if (existsSync(path)) {
+			const fragment = await readFragment(path);
+			Object.assign(scripts, fragment.scripts);
+			Object.assign(dependencies, fragment.dependencies);
+			Object.assign(devDependencies, fragment.devDependencies);
+		}
 	}
 	await restoreDotfiles(absolute);
 
-	const packageJson = assemblePackageJson(appName, baseFragment, overlayFragment);
+	const vkuiVersion = dependencies["@vkontakte/vkui"];
+	const packageJson = {
+		name: appName,
+		private: true,
+		version: "0.0.0",
+		type: "module",
+		engines: { node: ">=22.18.0" },
+		scripts,
+		dependencies: caretRanges(dependencies),
+		devDependencies: caretRanges(devDependencies),
+	};
 	await writeFile(join(absolute, "package.json"), `${JSON.stringify(packageJson, null, "\t")}\n`);
 
 	await substituteTokens(absolute, {
 		appName,
 		appTitle,
+		presetId: preset.id,
 		presetTitle: preset.title,
 	});
 
@@ -146,9 +150,6 @@ async function writeNewFile(path: string, contents: string): Promise<"written" |
 	}
 }
 
-/** Files that never reach the target as-is: fragments and the overlay manifest. */
-const NON_TEMPLATE_FILES = new Set(["package.json", "overlay.json"]);
-
 /**
  * npm pack never ships `.gitignore` files in a tarball, so the template's
  * gitignore travels under its dotless name and lands as the dotfile here.
@@ -161,17 +162,12 @@ function restoreDotfiles(targetDir: string): Promise<void> {
 	return rename(gitignore, join(targetDir, ".gitignore"));
 }
 
-interface OverlayManifest {
-	/** Base-template files this preset replaces with its own structure. */
-	remove?: string[];
-}
-
 /** Copy a template dir into the target, overlaying files; fragments are handled separately. */
 async function copyTemplate(from: string, to: string): Promise<void> {
 	await cp(from, to, {
 		recursive: true,
 		force: true,
-		filter: source => !NON_TEMPLATE_FILES.has(basenameOf(source)),
+		filter: source => basenameOf(source) !== "package.json",
 	});
 }
 
@@ -179,49 +175,15 @@ async function readFragment(path: string): Promise<PackageJsonFragment> {
 	return JSON.parse(await readFile(path, "utf8")) as PackageJsonFragment;
 }
 
-/** Apply the overlay's `remove` list, base files replaced by the preset's structure. */
-async function applyOverlayRemovals(overlayDir: string, targetDir: string): Promise<void> {
-	const manifestPath = join(overlayDir, "overlay.json");
-	if (!existsSync(manifestPath)) {
-		return;
-	}
-	const manifest = JSON.parse(await readFile(manifestPath, "utf8")) as OverlayManifest;
-	for (const relative of manifest.remove ?? []) {
-		await rm(join(targetDir, relative), { force: true });
-	}
-}
-
-function assemblePackageJson(
-	appName: string,
-	base: PackageJsonFragment,
-	overlay?: PackageJsonFragment,
-): Record<string, unknown> {
-	const dependencies = Object.fromEntries(
-		Object.entries({ ...base.dependencies, ...overlay?.dependencies }).map(
-			([name, version]) => [name, toCaretRange(version)],
-		),
+function caretRanges(deps: Record<string, string>): Record<string, string> {
+	return Object.fromEntries(
+		Object.entries(deps).map(([name, version]) => [name, toCaretRange(version)]),
 	);
-	const devDependencies = Object.fromEntries(
-		Object.entries({ ...base.devDependencies, ...overlay?.devDependencies }).map(
-			([name, version]) => [name, toCaretRange(version)],
-		),
-	);
-
-	return {
-		name: appName,
-		private: true,
-		version: "0.0.0",
-		type: "module",
-		engines: { node: ">=22.18.0" },
-		scripts: { ...base.scripts, ...overlay?.scripts },
-		dependencies,
-		devDependencies,
-	};
 }
 
 async function substituteTokens(
 	dir: string,
-	tokens: { appName: string; appTitle: string; presetTitle: string },
+	tokens: { appName: string; appTitle: string; presetId: string; presetTitle: string },
 ): Promise<void> {
 	const entries = await readdir(dir, { withFileTypes: true });
 	for (const entry of entries) {
@@ -241,6 +203,7 @@ async function substituteTokens(
 		const replaced = source
 			.replaceAll("{{appName}}", tokens.appName)
 			.replaceAll("{{appTitle}}", tokens.appTitle)
+			.replaceAll("{{presetId}}", tokens.presetId)
 			.replaceAll("{{presetTitle}}", tokens.presetTitle);
 		if (replaced !== source) {
 			await writeFile(path, replaced);

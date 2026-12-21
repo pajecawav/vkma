@@ -1,0 +1,14 @@
+{
+	"name": "@vkma.dev/create-app-template-react",
+	"version": "0.0.0",
+	"private": true,
+	"dependencies": {
+		"react": "19.3.1",
+		"react-dom": "19.3.1"
+	},
+	"devDependencies": {
+		"@types/react": "19.3.0",
+		"@types/react-dom": "19.3.0",
+		"@vitejs/plugin-react": "6.1.2"
+	}
+}

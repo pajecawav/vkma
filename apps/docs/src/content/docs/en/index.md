@@ -3,7 +3,7 @@ title: "Build VK Mini Apps and HTML5 games for VK"
 description: "Create a mini app or game for VK, connect VK Bridge, test on a phone and publish your project on VK Mini Apps or VK Games."
 ---
 
-For a mini app, start with a React and Vite template. For VK Games, bring an existing browser game or build a JavaScript clicker. In both cases, [devtools](/en/devtools/) show the VK Bridge requests your project sent and the responses from VK.
+For a mini app, start with a React and Vite template. For VK Games, bring an existing browser game or use the [TypeScript clicker starter](/en/create-app/presets/#game). In both cases, [devtools](/en/devtools/) show the VK Bridge requests your project sent and the responses from VK.
 
 - [Build a VK Mini App with React and Vite](/en/create-vk-mini-app/)
 - [Build and publish an HTML5 game on VK Games](/en/publish-vk-html5-game/)
@@ -15,7 +15,7 @@ For a mini app, start with a React and Vite template. For VK Games, bring an exi
 npm create @vkma.dev/app my-app
 ```
 
-Choose a mini app preset in the terminal and confirm dependency installation. The generator also offers to initialize Git. When running without an interactive terminal, pass the options explicitly:
+Choose a preset in the terminal and confirm dependency installation. The generator also offers to initialize Git. When running without an interactive terminal, pass the options explicitly:
 
 ```sh
 npm create @vkma.dev/app my-app -- --preset router
@@ -26,6 +26,7 @@ npm create @vkma.dev/app my-app -- --preset router
 | `base`             | React + Vite + `@vkma.dev/bridge`, devtools panel, deploy, no UI kit          |
 | `vkui`             | `base` + VKUI 8, Epic/Tabbar navigation on local state                        |
 | `router` (default) | `base` + `@vkma.dev/router` + VKUI, URL-driven views, panels, modals, popouts |
+| `game`             | Vanilla TypeScript clicker with a timer, pause and VK Storage personal best   |
 
 Then:
 

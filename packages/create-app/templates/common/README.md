@@ -1,6 +1,6 @@
 # {{appTitle}}
 
-VK Mini App scaffolded with [`@vkma.dev/create-app`](https://github.com/pajecawav/vkma/tree/master/packages/create-app#readme) — preset: **{{presetTitle}}**.
+Scaffolded with [`@vkma.dev/create-app`](https://github.com/pajecawav/vkma/tree/master/packages/create-app#readme) — preset: **{{presetTitle}}**. See the [preset guide](https://vkma.dev/en/create-app/presets/#{{presetId}}).
 
 ## Develop
 
@@ -58,7 +58,7 @@ npm run build   # type-checks (tsc) and bundles into dist/
 
 ## Deploy
 
-1. Create a mini app at <https://dev.vk.com/admin/apps-list> and put its id into `vkma-deploy.config.ts` (`appId`).
+1. Register your mini app or game at <https://dev.vk.ru/ru/admin/apps-list> and put its id into `vkma-deploy.config.ts` (`appId`).
 2. Authorize once: `npx vkma-deploy login`.
 3. Deploy: `npm run deploy`.
 

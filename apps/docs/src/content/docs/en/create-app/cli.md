@@ -27,7 +27,7 @@ npm requires `--` before flags. Do not add this separator for pnpm, yarn or bunx
 
 | Flag              | Meaning                                                                   |
 | ----------------- | ------------------------------------------------------------------------- |
-| `--preset <id>`   | Preset: `base`, `vkui` or `router` (default `router`)                     |
+| `--preset <id>`   | Preset: `base`, `vkui`, `router` or `game` (default `router`)             |
 | `--pm <id>`       | Package manager: `npm` \| `pnpm` \| `yarn` \| `bun`                       |
 | `--no-install`    | Skip installing dependencies after the scaffold                           |
 | `--no-git`        | Skip git repository init                                                  |

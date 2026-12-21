@@ -2,33 +2,38 @@ export interface Preset {
 	readonly id: string;
 	readonly title: string;
 	readonly description: string;
-	/** Overlay directory under templates/ layered on top of base; null = base only. */
-	readonly overlay: string | null;
+	/** Shared stack before copying this preset's own directory. */
+	readonly stack: "react" | "vkui" | "vanilla";
 }
 
 /**
- * The preset registry, data, not code. Every preset builds on the base
- * template (Vite + React + @vkma.dev bridge, devtools and deploy); an overlay
- * adds dependencies (its package.json fragment) and overrides source files.
+ * All presets share Vite and the VK stack. Keep demo sources separate so
+ * files like base's App.tsx and router's app.tsx never collide on disk.
  */
 export const PRESETS: readonly Preset[] = [
 	{
 		id: "base",
 		title: "Base",
 		description: "React + Vite + @vkma.dev/bridge, devtools and deploy — no UI kit",
-		overlay: null,
+		stack: "react",
 	},
 	{
 		id: "vkui",
 		title: "VKUI",
 		description: "Base + VKUI 8 — Epic/Tabbar navigation on local state",
-		overlay: "vkui",
+		stack: "vkui",
 	},
 	{
 		id: "router",
 		title: "Router + VKUI",
 		description: "Base + @vkma.dev/router + VKUI — URL-driven views, panels, modals, popouts",
-		overlay: "router",
+		stack: "vkui",
+	},
+	{
+		id: "game",
+		title: "Game",
+		description: "VK Games — 10-second diamond clicker with VK Storage, plain TypeScript",
+		stack: "vanilla",
 	},
 ];
 

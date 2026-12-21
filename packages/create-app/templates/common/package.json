@@ -1,5 +1,5 @@
 {
-	"name": "@vkma.dev/create-app-template-base",
+	"name": "@vkma.dev/create-app-template-common",
 	"version": "0.0.0",
 	"private": true,
 	"scripts": {
@@ -10,18 +10,13 @@
 		"tunnel": "vkma-tunnel --port 5173"
 	},
 	"dependencies": {
-		"@vkma.dev/bridge": "0.2.2",
-		"react": "19.3.1",
-		"react-dom": "19.3.1"
+		"@vkma.dev/bridge": "0.2.2"
 	},
 	"devDependencies": {
 		"@devframes/vite": "1.2.6",
-		"@types/react": "19.3.0",
-		"@types/react-dom": "19.3.0",
 		"@vkma.dev/deploy": "0.3.1",
 		"@vkma.dev/devtools": "0.2.2",
 		"@vkma.dev/tunnel": "0.1.0",
-		"@vitejs/plugin-react": "6.1.2",
 		"devframe": "1.2.6",
 		"typescript": "7.0.2",
 		"vite": "8.3.4"

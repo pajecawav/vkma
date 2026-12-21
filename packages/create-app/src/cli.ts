@@ -61,7 +61,7 @@ async function main(): Promise<number> {
 	}
 
 	const interactive = process.stdout.isTTY ?? false;
-	p.intro("vkma · create a VK Mini App");
+	p.intro("vkma · create a VK Mini App or game");
 
 	// --- target directory -------------------------------------------------
 	let targetRaw: string | null = args.targetDir;
@@ -161,9 +161,9 @@ async function main(): Promise<number> {
 	if (interactive && !mcp) {
 		const answer = await p.confirm({
 			message:
-				preset.id === "base"
-					? "Add VK Dev MCP to .mcp.json?"
-					: "Add VK Dev and VKUI MCP servers to .mcp.json?",
+				preset.stack === "vkui"
+					? "Add VK Dev and VKUI MCP servers to .mcp.json?"
+					: "Add VK Dev MCP to .mcp.json?",
 			initialValue: true,
 		});
 		if (p.isCancel(answer)) {

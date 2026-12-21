@@ -1,12 +1,12 @@
 ---
-title: "create-app presets: base, vkui and router"
-description: "base, vkui and router: what each one scaffolds and who it is for."
+title: "create-app presets: base, vkui, router and game"
+description: "Choose a React starter for VK Mini Apps or a TypeScript clicker with VK Storage for VK Games."
 sidebar:
     order: 1
     label: "Presets"
 ---
 
-Choose a preset by UI library and navigation requirements. All presets include React, TypeScript, Vite, the bridge, devtools, deployment settings and a tunnel that is off by default.
+Choose one of three React presets for a mini app or [game](#game) for an HTML5 game. All presets include TypeScript, Vite, the bridge, devtools, deployment settings and a tunnel that is off by default.
 
 ## base
 
@@ -30,14 +30,22 @@ Choose this for panel navigation, back history and links to individual screens. 
 
 Routes are in `src/panels/`, shared navigation in `src/shell.tsx`, and modals and popouts in `src/overlays.tsx`. See [router](/en/router/) for API usage.
 
+## game
+
+A TypeScript clicker for [VK Games](/en/publish-vk-html5-game/) without React or a game engine. Tap the diamond as many times as you can in ten seconds. The first tap starts the timer and scores a point. Backgrounding the game pauses the round. The next tap after returning resumes it and scores another point.
+
+Inside VK, the game reads the personal best with [VKWebAppStorageGet](https://dev.vk.ru/en/bridge/VKWebAppStorageGet) and writes a new record with [VKWebAppStorageSet](https://dev.vk.ru/en/bridge/VKWebAppStorageSet) at the end of the round. Opening the game directly uses the browser's `localStorage`. You can still play if storage is unavailable.
+
+Change the round duration and rules in `src/main.ts` and persistence in `src/storage.ts`. The diamond lives in `src/diamond.svg` and the styles in `src/style.css`.
+
 ## Comparison
 
-|                            | base         | vkui                    | router                   |
-| -------------------------- | ------------ | ----------------------- | ------------------------ |
-| UI kit                     | None         | VKUI 8                  | VKUI 8                   |
-| Navigation                 | manual       | Epic/Tabbar, `useState` | Epic/Tabbar, URL history |
-| Links to individual panels | No           | No                      | Yes                      |
-| `<VKBridgeConfigProvider>` | Not included | Connected               | Connected                |
+|                            | base         | vkui                    | router                   | game         |
+| -------------------------- | ------------ | ----------------------- | ------------------------ | ------------ |
+| Interface                  | React        | React + VKUI 8          | React + VKUI 8           | DOM          |
+| Navigation                 | manual       | Epic/Tabbar, `useState` | Epic/Tabbar, URL history | One screen   |
+| Links to individual panels | No           | No                      | Yes                      | No           |
+| `<VKBridgeConfigProvider>` | Not included | Connected               | Connected                | Not included |
 
 ## Scaffolding a preset
 
@@ -47,6 +55,7 @@ The preset comes from the `--preset` flag, or from the interactive list (default
 npm create @vkma.dev/app my-app -- --preset base
 npm create @vkma.dev/app my-app -- --preset vkui
 npm create @vkma.dev/app my-app -- --preset router   # also the no-flag default
+npm create @vkma.dev/app my-game -- --preset game
 ```
 
 All invocation forms and the remaining flags are covered in the [CLI](/en/create-app/cli/).

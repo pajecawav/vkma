@@ -9,6 +9,20 @@ Build a JavaScript clicker without a game engine, connect VK Bridge and run the 
 
 If you already have a browser game, keep your engine and build process. Call `VKWebAppInit` in the entry point before loading large assets, as in the example below, then skip to [hosting the game](#2-register-and-host-the-game).
 
+## Quick start: use the game template
+
+To start with a playable clicker, a timer and a saved personal best, use the [`game` preset](/en/create-app/presets/#game). You need Node.js 22.18 or later.
+
+```sh
+npm create @vkma.dev/app vk-clicker -- --preset game
+cd vk-clicker
+npm run dev
+```
+
+Tap the diamond for ten seconds. Switch tabs halfway through a round: when you return, the timer should wait for the next tap. The game saves your best in `localStorage` when opened directly and in VK Storage inside VK.
+
+Stop the dev server, run `npm run build` and skip to [hosting the game](#2-register-and-host-the-game). To connect the bridge from scratch instead, start with the example below.
+
 ## 1. Build a JavaScript clicker and connect VK Bridge
 
 The score button checks that the HTML and JavaScript loaded. The line below it shows separately whether the [official VK Bridge](https://dev.vk.ru/ru/games/bridge) replied to `VKWebAppInit`. That helps distinguish a broken game build from a failed VK connection.
@@ -81,7 +95,7 @@ Open the local address from the terminal. Clicking the button should increase th
 
 ## 4. Prepare for VK Games moderation
 
-The sample clicker tests startup. Score a few points and reload the page: the score resets because `score` only lives in memory. Before publishing your own game, check:
+The JavaScript example resets the score on reload. The `game` preset saves your best score from completed rounds. Before publishing your own game, check:
 
 - **Saved progress.** Finish a level, close the game and continue on another device with the same account. Sync progress using [VKWebAppStorageSet](https://dev.vk.ru/en/bridge/VKWebAppStorageSet) and [VKWebAppStorageGet](https://dev.vk.ru/en/bridge/VKWebAppStorageGet) or your own server.
 - **Sound when minimized.** Minimize the game while music is playing. The audio should stop. Repeat with music muted: it should stay muted when you return. See [game minimize and restore events](https://dev.vk.ru/en/games/how-to/handle-minimize-and-restore-events).

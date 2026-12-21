@@ -33,6 +33,8 @@ my-app/
 
 В `base` интерфейс находится в `src/App.tsx`, стили в `src/App.css`. В `vkui` общая навигация находится в `src/App.tsx`, экраны в `src/views/`.
 
+В [пресете `game`](/create-app/presets/#game) разметка находится в `index.html`, игровой цикл — в `src/main.ts`, инициализация моста и сохранение рекорда — в `src/storage.ts`. В `vite.config.ts` нет `react()`, а `base: "./"` позволяет разместить сборку в подкаталоге.
+
 ## Скрипты
 
 | Скрипт    | Что делает                                              |
@@ -83,7 +85,7 @@ export default defineDeployConfig({
 });
 ```
 
-Замените `appId: 0` на ID своего мини-приложения. Один раз выполните `npx vkma-deploy login`, затем для публикации запускайте `npm run build` и `npm run deploy`. Настройки окружения и обновления URL описаны в разделе [deploy](/deploy/).
+Замените `appId: 0` на ID своего мини-приложения или игры. Один раз выполните `npx vkma-deploy login`, затем для публикации запускайте `npm run build` и `npm run deploy`. Настройки окружения и обновления URL описаны в разделе [deploy](/deploy/).
 
 ## main.tsx
 

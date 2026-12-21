@@ -47,7 +47,7 @@ describe("scaffoldProject", () => {
 			expect(instructions).toContain("https://vkma.dev/llms.txt");
 			expect(instructions).toContain("https://dev.vk.ru/ru/mini-apps/getting-started");
 			expect(instructions).toContain("https://dev.vk.ru/ru/games/getting-started");
-			if (preset.id === "base") {
+			if (preset.id === "base" || preset.id === "game") {
 				expect(instructions).not.toContain("node_modules/@vkontakte/vkui");
 			} else {
 				expect(instructions).toContain("node_modules/@vkontakte/vkui/docs/llms.txt");
@@ -70,13 +70,26 @@ describe("scaffoldProject", () => {
 				"@vkma.dev/devtools",
 				"@vkma.dev/deploy",
 				"@vkma.dev/tunnel",
-				"react",
+				"vite",
+				"typescript",
 			]) {
 				const version = pkg.dependencies[name] ?? pkg.devDependencies[name];
 				expect(version, `${preset.id}:${name}`).toMatch(/^\^/);
 			}
 
 			// preset-specific deps
+			if (preset.id === "game") {
+				expect(Object.keys(pkg.dependencies)).toEqual(["@vkma.dev/bridge"]);
+				expect(Object.keys(pkg.devDependencies).some(name => name.includes("react"))).toBe(
+					false,
+				);
+				expect((await walkFiles(target)).some(file => file.endsWith(".tsx"))).toBe(false);
+				expect(existsSync(join(target, "src/main.ts"))).toBe(true);
+			} else {
+				expect(pkg.dependencies["react"]).toMatch(/^\^/);
+				expect(pkg.dependencies["react-dom"]).toMatch(/^\^/);
+				expect(pkg.devDependencies["@vitejs/plugin-react"]).toMatch(/^\^/);
+			}
 			if (preset.id === "vkui" || preset.id === "router") {
 				expect(pkg.dependencies["@vkontakte/vkui"]).toMatch(/^\^/);
 			}
@@ -104,7 +117,12 @@ describe("scaffoldProject", () => {
 			for (const file of await walkFiles(result.targetDir)) {
 				const source = await readFile(file, "utf8");
 				// (bare `{{` appears legitimately in JSX style objects)
-				for (const token of ["{{appName}}", "{{appTitle}}", "{{presetTitle}}"]) {
+				for (const token of [
+					"{{appName}}",
+					"{{appTitle}}",
+					"{{presetTitle}}",
+					"{{presetId}}",
+				]) {
 					expect(source.includes(token), `${file}: ${token}`).toBe(false);
 				}
 			}
@@ -116,6 +134,7 @@ describe("scaffoldProject", () => {
 			// --- the tunnel ships wired in, but switched off: opting in is a
 			// deliberate edit, never a scaffold side effect ---
 			const viteConfig = await readFile(join(result.targetDir, "vite.config.ts"), "utf8");
+			expect(viteConfig).toContain("vkmaDevtools({ mcp: false })");
 			expect(viteConfig, `${preset.id}:tunnel import`).toContain(
 				`from "@vkma.dev/tunnel/vite"`,
 			);
@@ -152,7 +171,7 @@ describe("scaffoldProject", () => {
 			args: ["-y", "@vkontakte/dev-mcp@latest", "serve"],
 		});
 		expect(mcpServers).not.toHaveProperty("vkma");
-		if (preset.id === "base") {
+		if (preset.id === "base" || preset.id === "game") {
 			expect(Object.keys(mcpServers)).toEqual(["vk-dev-mcp"]);
 			return;
 		}
@@ -186,7 +205,7 @@ describe("scaffoldProject", () => {
 		expect(await readFile(instructionsPath, "utf8")).toBe(instructions);
 	});
 
-	it("overlays override base files (main.tsx)", async () => {
+	it("uses the VKUI entry point with its config provider", async () => {
 		const preset = getPreset("vkui")!;
 		const target = join(root, "override-check");
 		await scaffoldProject(target, preset);

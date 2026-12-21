@@ -25,7 +25,7 @@ npm create @vkma.dev/app my-app -- --preset router --mcp
 
 In an interactive terminal, you can omit `--mcp` and answer **Yes** to the MCP prompt. The generator writes `.mcp.json` at the root of `my-app`. The [preset](/en/create-app/presets/) determines which servers you get:
 
-- `base` — `vk-dev-mcp` only;
+- `base` and `game` — `vk-dev-mcp` only;
 - `vkui` and `router` — `vk-dev-mcp` and `vkui`.
 
 Your MCP client starts the documentation servers. The generated `AGENTS.md` tells the agent how to adapt VK examples to the installed `@vkma.dev/*` packages. Access to the running app through devtools is a separate setting.

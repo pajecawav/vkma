@@ -33,6 +33,8 @@ my-app/
 
 In `base`, the interface is in `src/App.tsx` and styles are in `src/App.css`. In `vkui`, shared navigation is in `src/App.tsx` and screens are in `src/views/`.
 
+In the [`game` preset](/en/create-app/presets/#game), `index.html` holds the markup, `src/main.ts` runs the game and `src/storage.ts` initializes the bridge and saves the personal best. Its `vite.config.ts` omits `react()` and sets `base: "./"` so you can host the build in a subdirectory.
+
 ## Scripts
 
 | Script    | What it does                                      |
@@ -83,7 +85,7 @@ export default defineDeployConfig({
 });
 ```
 
-Replace `appId: 0` with your mini app ID. Run `npx vkma-deploy login` once, then publish with `npm run build` and `npm run deploy`. See [deploy](/en/deploy/) for environment and URL update settings.
+Replace `appId: 0` with your mini app or game ID. Run `npx vkma-deploy login` once, then publish with `npm run build` and `npm run deploy`. See [deploy](/en/deploy/) for environment and URL update settings.
 
 ## main.tsx
 

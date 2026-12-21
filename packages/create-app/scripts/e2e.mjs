@@ -8,7 +8,7 @@ import { join } from "node:path";
  * install its dependencies and run its build (tsc --noEmit + vite build).
  * Requires `pnpm build` first. It runs dist/cli.js against the registry.
  */
-const presets = ["base", "vkui", "router"];
+const presets = ["base", "vkui", "router", "game"];
 const root = mkdtempSync(join(tmpdir(), "vkma-create-app-e2e-"));
 
 let failed = false;

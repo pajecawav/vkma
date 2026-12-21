@@ -2,7 +2,7 @@
 
 [![npm](https://img.shields.io/npm/v/@vkma.dev/create-app.svg)](https://www.npmjs.com/package/@vkma.dev/create-app)
 
-Scaffold a VK Mini App in seconds: Vite plus the [@vkma.dev](https://github.com/pajecawav/vkma) stack (bridge, devtools, deploy), TypeScript by default.
+Scaffold a VK Mini App or VK Game with TypeScript, Vite and the [@vkma.dev](https://github.com/pajecawav/vkma) stack (bridge, devtools, deploy).
 
 Docs: https://vkma.dev/create-app
 
@@ -19,6 +19,15 @@ npm create @vkma.dev/app my-app
 | `base`             | React + Vite + `@vkma.dev/bridge`, devtools panel, deploy, no UI kit          |
 | `vkui`             | `base` + VKUI 8, Epic/Tabbar navigation on local state                        |
 | `router` (default) | `base` + `@vkma.dev/router` + VKUI, URL-driven views, panels, modals, popouts |
+| `game`             | Vanilla TypeScript + Vite, ten-second diamond clicker with VK Storage         |
+
+```sh
+npm create @vkma.dev/app my-game -- --preset game
+```
+
+Tap the diamond to start. Backgrounding pauses the round; the next tap resumes it
+and scores a point. Only new personal bests are saved to VK Storage, or to
+`localStorage` outside VK. Edit the game in `src/main.ts` and persistence in `src/storage.ts`.
 
 Every generated app ships with:
 

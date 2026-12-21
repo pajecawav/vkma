@@ -25,7 +25,7 @@ npm create @vkma.dev/app my-app -- --preset router --mcp
 
 В интерактивном режиме можно опустить `--mcp` и ответить **Yes** на вопрос о MCP. В корне `my-app` появится `.mcp.json`. Состав зависит от [пресета](/create-app/presets/):
 
-- `base` — только `vk-dev-mcp`;
+- `base` и `game` — только `vk-dev-mcp`;
 - `vkui` и `router` — `vk-dev-mcp` и `vkui`.
 
 Серверы документации запускает MCP-клиент. В `AGENTS.md` генератор подсказывает агенту, как применять примеры VK с установленными пакетами `@vkma.dev/*`. Доступ к запущенному приложению через devtools включается отдельно.

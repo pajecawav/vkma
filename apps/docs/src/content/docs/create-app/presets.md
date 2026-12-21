@@ -1,12 +1,12 @@
 ---
-title: "Пресеты create-app: base, vkui и router"
-description: "base, vkui и router: что генерирует каждый и кому он подходит."
+title: "Пресеты create-app: base, vkui, router и game"
+description: "Выберите React-шаблон для VK Mini Apps или кликер на TypeScript с VK Storage для VK Games."
 sidebar:
     order: 1
     label: "Пресеты"
 ---
 
-Выберите пресет по библиотеке интерфейса и способу навигации. Во всех вариантах есть React, TypeScript, Vite, мост, devtools, настройки деплоя и отключённый по умолчанию туннель.
+Для мини-приложения выберите один из трёх пресетов на React, для HTML5-игры — [game](#game). Во всех вариантах есть TypeScript, Vite, мост, devtools, настройки деплоя и отключённый по умолчанию туннель.
 
 ## base
 
@@ -30,14 +30,22 @@ React + Vite + `@vkma.dev/bridge`, без библиотеки интерфей�
 
 Маршруты находятся в `src/panels/`, общая навигация в `src/shell.tsx`, модальные окна и popout в `src/overlays.tsx`. Использование API описано в разделе [router](/router/).
 
+## game
+
+Кликер для [VK Games](/publish-vk-html5-game/) на TypeScript без React и игрового движка. За десять секунд нужно как можно больше раз нажать на бриллиант. Первое нажатие запускает таймер и приносит очко. При сворачивании игра встаёт на паузу. После возвращения следующее нажатие продолжает раунд и тоже приносит очко.
+
+Внутри VK игра запрашивает личный рекорд через [VKWebAppStorageGet](https://dev.vk.ru/ru/bridge/VKWebAppStorageGet) и отправляет новый рекорд через [VKWebAppStorageSet](https://dev.vk.ru/ru/bridge/VKWebAppStorageSet) по итогам раунда. По прямой ссылке используется `localStorage` браузера. Если хранилище недоступно, можно продолжать играть.
+
+Длительность раунда и правила меняйте в `src/main.ts`, работу с хранилищем — в `src/storage.ts`. Бриллиант находится в `src/diamond.svg`, стили — в `src/style.css`.
+
 ## Сравнение
 
-|                            | base    | vkui                    | router                      |
-| -------------------------- | ------- | ----------------------- | --------------------------- |
-| Библиотека интерфейса      | Нет     | VKUI 8                  | VKUI 8                      |
-| Навигация                  | вручную | Epic/Tabbar, `useState` | Epic/Tabbar, история из URL |
-| Ссылки на отдельные панели | Нет     | Нет                     | Есть                        |
-| `<VKBridgeConfigProvider>` | Нет     | Подключён               | Подключён                   |
+|                            | base    | vkui                    | router                      | game       |
+| -------------------------- | ------- | ----------------------- | --------------------------- | ---------- |
+| Интерфейс                  | React   | React + VKUI 8          | React + VKUI 8              | DOM        |
+| Навигация                  | вручную | Epic/Tabbar, `useState` | Epic/Tabbar, история из URL | Один экран |
+| Ссылки на отдельные панели | Нет     | Нет                     | Есть                        | Нет        |
+| `<VKBridgeConfigProvider>` | Нет     | Подключён               | Подключён                   | Нет        |
 
 ## Создание проекта с пресетом
 
@@ -47,6 +55,7 @@ React + Vite + `@vkma.dev/bridge`, без библиотеки интерфей�
 npm create @vkma.dev/app my-app -- --preset base
 npm create @vkma.dev/app my-app -- --preset vkui
 npm create @vkma.dev/app my-app -- --preset router   # и без флага
+npm create @vkma.dev/app my-game -- --preset game
 ```
 
 Все формы вызова и остальные флаги описаны в [CLI](/create-app/cli/).
