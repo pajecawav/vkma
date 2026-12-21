@@ -45,6 +45,7 @@
 	"files": [
 		"dist",
 		"schema",
+		"skills",
 		"src",
 		"!src/**/*.test.ts",
 		"!src/test-utils.ts"

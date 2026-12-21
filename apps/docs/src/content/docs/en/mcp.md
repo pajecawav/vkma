@@ -173,6 +173,17 @@ After connecting devtools MCP, try:
 
 > Use `vkma-devtools-mcp`. Find the last `VKWebAppStorageSet` in the game on my phone. Check whether the host replied and compare the key with `VKWebAppStorageGet` in the code. Don't repeat the write or show the saved value.
 
+## vkma-deploy
+
+Every preset includes [`@vkma.dev/deploy`](/en/deploy/) in `devDependencies`. Uploading a build and switching the URLs in the VK dashboard are separate actions.
+
+| Skill            | When to use it                                                                                                                  |
+| ---------------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| `vkma-deploy`    | [Configure hosting](/en/deploy/config/), migrate `vk-hosting-config.json` or check the archive with `--dry-run`                 |
+| `vkma-deploy-ci` | Set up [CI releases](/en/deploy/env-and-ci/), choose which URLs to update or check an existing task with `wait` after a timeout |
+
+> Use `vkma-deploy-ci`. Check that the release will switch only production URLs and keep the development tunnel address. Show the plan with `--dry-run` without uploading the build.
+
 ## vkma-router
 
 The [`@vkma.dev/router`](/en/router/) npm package includes five skills for the installed router version. They work without MCP or VK ID sign-in.

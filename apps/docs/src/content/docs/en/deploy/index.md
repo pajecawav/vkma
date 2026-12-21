@@ -104,6 +104,7 @@ Instead of `undefined`, you can pass a project directory path or a config object
 - [CLI commands and flags](/en/deploy/cli/)
 - [Configuration and the legacy format](/en/deploy/config/)
 - [Environment variables, CI and proxies](/en/deploy/env-and-ci/)
+- [Agent skills for local and CI deployments](/en/mcp/#vkma-deploy)
 
 ## Links
 

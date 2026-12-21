@@ -104,6 +104,7 @@ console.log(result.urls.dev);
 - [Команды и флаги CLI](/deploy/cli/)
 - [Конфигурация и старый формат](/deploy/config/)
 - [Переменные окружения, CI и прокси](/deploy/env-and-ci/)
+- [Скиллы для деплоя из терминала и CI](/mcp/#vkma-deploy)
 
 ## Ссылки
 

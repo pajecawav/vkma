@@ -366,6 +366,20 @@ The proxy is activated by the CLI only. Library consumers inject their own
 - The legacy upstream `proxy_url` config field is not supported. Use the
   `proxy` field or the environment variables above.
 
+## Agent skills
+
+This package ships two [skills for Codex and OpenCode](https://vkma.dev/en/mcp/#vkma-deploy):
+
+- `vkma-deploy` — configure hosting, migrate a legacy config and check a local build.
+- `vkma-deploy-ci` — automate releases, select URL updates and resume an existing hosting queue.
+
+Accept the `create-app` skills prompt or pass `--skills`. In an existing
+app, run `npm run skills:sync` if available, or use Node.js 22.20+:
+
+```sh
+npx skills sync --include '@vkma.dev/deploy' -a codex -a opencode
+```
+
 ## License
 
 MIT.
