@@ -1,5 +1,11 @@
 # @vkma.dev/router
 
+## 0.3.0
+
+### Minor Changes
+
+- 40cbed2: Separate swipe controls and fix index route ids, history, overlays, errors, replay, and links.
+
 ## 0.2.0
 
 ### Minor Changes

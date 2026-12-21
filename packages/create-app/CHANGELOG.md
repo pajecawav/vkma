@@ -1,5 +1,12 @@
 # @vkma.dev/create-app
 
+## 0.5.0
+
+### Minor Changes
+
+- 446c1e6: Add a vanilla TypeScript `game` preset with a ten-second clicker and VK Storage records.
+- f899024: Offer VK Dev MCP in every preset alongside VKUI MCP in `vkui` and `router`.
+
 ## 0.4.0
 
 ### Minor Changes

@@ -1,5 +1,11 @@
 # @vkma.dev/deploy
 
+## 0.3.5
+
+### Patch Changes
+
+- 4e8417e: Show VK methods and safe request parameters in verbose deploy logs.
+
 ## 0.3.4
 
 ### Patch Changes
