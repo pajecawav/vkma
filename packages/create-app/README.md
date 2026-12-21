@@ -84,10 +84,11 @@ npm create @vkma.dev/app my-app -- --preset router --skills
 Run `npm run skills:sync` after a deferred install (`--no-install`), after
 cloning a project or to pick up new skills. The script uses `npx` and requires
 Node.js 22.20+. It links skills from installed `@vkma.dev/*` packages, including
-dev dependencies, into `.agents/skills/`. Every preset points agents to the
-[Bridge](https://vkma.dev/en/mcp/#vkma-bridge) and
-[devtools](https://vkma.dev/en/mcp/#vkma-devtools) skills. The `router` preset also maps navigation
-tasks to the [five router skills](https://vkma.dev/en/mcp/#vkma-router) in `AGENTS.md`.
+dev dependencies, into `.agents/skills/`. Every preset maps tasks in `AGENTS.md` to the
+[Bridge](https://vkma.dev/en/mcp/#vkma-bridge), [devtools](https://vkma.dev/en/mcp/#vkma-devtools),
+[tunnel](https://vkma.dev/en/mcp/#vkma-tunnel) and [deploy](https://vkma.dev/en/mcp/#vkma-deploy)
+skills. The `vkui` and `router` presets add [VKUI host settings](https://vkma.dev/en/mcp/#vkma-vkui-bridge).
+The `router` preset also includes [five navigation skills](https://vkma.dev/en/mcp/#vkma-router).
 
 ## Keeping templates fresh
 

@@ -50,17 +50,16 @@ describe("scaffoldProject", () => {
 			expect(instructions).toContain(
 				"node_modules/@vkma.dev/<package>/skills/<name>/SKILL.md",
 			);
-			for (const pkg of ["bridge", "devtools", "router"]) {
-				if (pkg === "router" && preset.id !== "router") {
-					expect(instructions).not.toContain("vkma-router");
-					continue;
-				}
-				for (const name of await readdir(
-					new URL(`../../${pkg}/skills/`, import.meta.url),
-				)) {
-					expect(instructions).toContain(`\`${name}\``);
+			const expectedSkills: string[] = [];
+			for (const name of result.vkmaPackages) {
+				const pkg = name.slice("@vkma.dev/".length);
+				const skills = new URL(`../../${pkg}/skills/`, import.meta.url);
+				if (existsSync(skills)) {
+					expectedSkills.push(...(await readdir(skills)));
 				}
 			}
+			const listedSkills = Array.from(instructions.matchAll(/`(vkma-[\w-]+)`/g), m => m[1]);
+			expect(new Set(listedSkills)).toEqual(new Set(expectedSkills));
 			if (preset.id === "base" || preset.id === "game") {
 				expect(instructions).not.toContain("node_modules/@vkontakte/vkui");
 			} else {
