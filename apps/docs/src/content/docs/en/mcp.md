@@ -17,13 +17,17 @@ For an existing [HTML5 game](/en/publish-vk-html5-game/), keep your engine. Add 
 
 ## Start a new project with create-app
 
-Use Node.js 22.18 or later to create a project with both documentation servers:
+The generator requires Node.js 22.18 or later. Automatic skill setup needs Node.js 22.20 or later with `npx`. Create a project with both documentation servers and the [router skills](#vkma-router):
 
 ```sh
-npm create @vkma.dev/app my-app -- --preset router --mcp
+npm create @vkma.dev/app my-app -- --preset router --mcp --skills
 ```
 
-In an interactive terminal, you can omit `--mcp` and answer **Yes** to the MCP prompt. The generator writes `.mcp.json` at the root of `my-app`. The [preset](/en/create-app/presets/) determines which servers you get:
+In an interactive terminal, you can omit both flags. The generator asks about MCP first and available skills after dependency installation. Both prompts default to **Yes**.
+
+`--skills` links skills from direct `@vkma.dev/*` dependencies, including `devDependencies`, for Codex and OpenCode. After cloning the project or adding a package, install dependencies and run `npm run skills:sync` from the app directory.
+
+`--mcp` writes `.mcp.json` at the root of `my-app`. The [preset](/en/create-app/presets/) determines which servers you get:
 
 - `base` and `game` — `vk-dev-mcp` only;
 - `vkui` and `router` — `vk-dev-mcp` and `vkui`.
@@ -127,6 +131,36 @@ VKUI offers [separate skills](https://vkui.io/overview/agents/#skills) for insta
 ```sh
 npx skills add https://vkui.io
 ```
+
+## vkma-router
+
+The [`@vkma.dev/router`](/en/router/) npm package includes five skills for the installed router version. They work without MCP or VK ID sign-in.
+
+| Skill                   | When to use it                                                                                    |
+| ----------------------- | ------------------------------------------------------------------------------------------------- |
+| `vkma-router`           | [Set up the router](/en/router/), tabs and sidebar                                                |
+| `vkma-router-panels`    | [Add a panel](/en/router/views-and-panels/), typed link, data loader or search validation         |
+| `vkma-router-overlays`  | [Open a modal or popout](/en/router/modals-and-popouts/), nest sheets and control dismissal order |
+| `vkma-router-history`   | [Check deep links](/en/router/history/), VK host sync, Back and swipe gestures                    |
+| `vkma-router-migration` | [Migrate from `@vkontakte/vk-mini-apps-router`](/en/router/migration/) or upgrade from router 0.2 |
+
+The `router` preset maps tasks to skills in `AGENTS.md`. Even without registration, agents can read `node_modules/@vkma.dev/router/skills/<name>/SKILL.md` directly. If the `skills` directory is missing, check the router version in your lockfile and update the dependency.
+
+If you already used `--skills`, the skills are linked. To list them in [Codex](https://developers.openai.com/codex/skills/) and [OpenCode](https://opencode.ai/docs/skills/) in an existing project, install dependencies and choose one method:
+
+- **If your project has a `skills:sync` script**, run `npm run skills:sync`.
+- **[pnpm 12.11 or later](https://pnpm.io/agent-skills).** Run `pnpm approve`, approve the skills from `@vkma.dev/router` and select `.agents/skills` if prompted for a directory.
+- **[Skills CLI](https://github.com/vercel-labs/skills/blob/main/docs/commands.md#skills-sync)** (Node.js 22.20 or later). Run this from your app root:
+
+```sh
+npx skills sync --include '@vkma.dev/router' -a codex -a opencode
+```
+
+The links in `.agents/skills/` point to the installed package. The agent can pick a skill based on the task. To choose one explicitly, enter `$vkma-router-panels` in Codex CLI or `@vkma-router-panels` in OpenCode. Try this in a project created with the `router` preset:
+
+> Add an `author/$authorId` panel to the feed and link to it from a post. Back should return to that post when following the link, but to the feed when opening `#/author/7` in a fresh tab. Check both cases.
+
+The starter uses `post/$id` for posts. On a fresh link the router reconstructs history in panel order and skips the post: it has `authorId` but no post `id`. If both parameters were named `id`, the router would use the author ID as the post ID.
 
 ## Review a game for VK Games
 

@@ -13,9 +13,11 @@ The dev server also serves the [vkma.dev devtools](https://github.com/pajecawav/
 
 ## MCP and VK Mini Apps skills
 
+To link skills bundled with installed `@vkma.dev/*` packages for Codex and OpenCode, run `npm run skills:sync` after installing dependencies (Node.js 22.20+ with `npx`). If you accepted the skills prompt in `create-app`, the links are already in `.agents/skills/`. Run the script again after cloning the project or adding packages that ship skills.
+
 If you enabled MCP, connect your agent to the servers in `.mcp.json`. Ask it to sign in with VK ID to read VK documentation. VK Dev MCP also provides official skills to clients that support Skills over MCP.
 
-For other clients, install the skills separately with Node.js 22.20 or later:
+For other clients, install the official VK skills separately with Node.js 22.20 or later:
 
 ```sh
 npx skills add https://github.com/VKCOM/vk-dev-agent-kit

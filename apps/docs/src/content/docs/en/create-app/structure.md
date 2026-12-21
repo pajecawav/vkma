@@ -17,6 +17,8 @@ my-app/
 ├── vkma-deploy.config.ts   # appId, staticPath, endpoints
 ├── .gitignore
 ├── .mcp.json               # documentation servers if MCP is selected
+├── .agents/skills/         # local links to enabled skills
+├── skills-lock.json        # sources and versions after syncing
 ├── AGENTS.md               # instructions for AI agents
 ├── README.md               # how to run and deploy
 └── src/
@@ -37,13 +39,14 @@ In the [`game` preset](/en/create-app/presets/#game), `index.html` holds the mar
 
 ## Scripts
 
-| Script    | What it does                                      |
-| --------- | ------------------------------------------------- |
-| `dev`     | Start the dev server with the `/__vkma/` panel    |
-| `build`   | Check types and build the app into `dist/`        |
-| `preview` | Serve the finished build locally                  |
-| `deploy`  | Publish `dist/` to VK Mini Apps hosting           |
-| `tunnel`  | Create a public HTTPS address for local port 5173 |
+| Script        | What it does                                                   |
+| ------------- | -------------------------------------------------------------- |
+| `dev`         | Start the dev server with the `/__vkma/` panel                 |
+| `build`       | Check types and build the app into `dist/`                     |
+| `preview`     | Serve the finished build locally                               |
+| `skills:sync` | Link skills from `@vkma.dev/*` packages for Codex and OpenCode |
+| `deploy`      | Publish `dist/` to VK Mini Apps hosting                        |
+| `tunnel`      | Create a public HTTPS address for local port 5173              |
 
 Run scripts with `npm run <name>` or your package manager. Type errors stop the build. The `deploy` script does not run `build`, so run `npm run build` before publishing.
 

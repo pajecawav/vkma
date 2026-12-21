@@ -6,6 +6,7 @@ export interface CliArgs {
 	install: boolean;
 	git: boolean;
 	mcp: boolean;
+	skills: boolean;
 	help: boolean;
 	version: boolean;
 }
@@ -25,6 +26,7 @@ export function parseArgs(argv: readonly string[]): CliArgs {
 		install: true,
 		git: true,
 		mcp: false,
+		skills: false,
 		help: false,
 		version: false,
 	};
@@ -73,6 +75,8 @@ export function parseArgs(argv: readonly string[]): CliArgs {
 			args.git = false;
 		} else if (arg === "--mcp") {
 			args.mcp = true;
+		} else if (arg === "--skills") {
+			args.skills = true;
 		} else {
 			throw new ArgsError(`Unknown flag: ${arg}`);
 		}

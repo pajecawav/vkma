@@ -6,6 +6,7 @@
 		"dev": "vite",
 		"build": "tsc --noEmit && vite build",
 		"preview": "vite preview",
+		"skills:sync": "npx --yes skills@1.12.1 sync --include \"@vkma.dev/*\" -a codex -a opencode -y --no-remote --no-cleanup --no-frozen-lockfile",
 		"deploy": "vkma-deploy",
 		"tunnel": "vkma-tunnel --port 5173"
 	},

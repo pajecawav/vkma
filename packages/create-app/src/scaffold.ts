@@ -27,6 +27,7 @@ export interface ScaffoldResult {
 	/** Human-readable project title (the raw directory name). */
 	appTitle: string;
 	mcpConfig: "written" | "existing" | undefined;
+	vkmaPackages: string[];
 }
 
 /** Directory name → npm package name (lowercase, scoped-safe characters only). */
@@ -94,21 +95,31 @@ export async function scaffoldProject(
 		presetTitle: preset.title,
 	});
 
-	await writeProjectInstructions(absolute, vkuiVersion !== undefined);
+	await writeProjectInstructions(absolute, dependencies);
 	const mcpConfig = mcp ? await writeMcpConfig(absolute, vkuiVersion) : undefined;
-	return { targetDir: absolute, appName, appTitle, mcpConfig };
+	const vkmaPackages = Object.keys({ ...dependencies, ...devDependencies }).filter(name =>
+		name.startsWith("@vkma.dev/"),
+	);
+	return { targetDir: absolute, appName, appTitle, mcpConfig, vkmaPackages };
 }
 
-async function writeProjectInstructions(targetDir: string, hasVkui: boolean): Promise<void> {
+async function writeProjectInstructions(
+	targetDir: string,
+	dependencies: Record<string, string>,
+): Promise<void> {
 	let contents = `# AGENTS.md
 
 ## Documentation
 
 - **VK platform:** For registration, launch, or publishing, follow the guide for this project's platform: [VK Mini Apps — Getting started](https://dev.vk.ru/ru/mini-apps/getting-started) or [VK Games — Getting started](https://dev.vk.ru/ru/games/getting-started).
 - **VK API and Bridge:** Use \`vk-dev-mcp\` when available to check method parameters, client support and permissions on dev.vk.ru.
-- **Project stack:** Adapt VK examples and skills to the installed \`@vkma.dev/*\` packages. Before changing bridge calls, navigation, debugging, or deployment, find the relevant package guide in the [vkma.dev documentation index](https://vkma.dev/llms.txt).
+- **Project stack:** Adapt VK examples and skills to the installed \`@vkma.dev/*\` packages. Before changing bridge calls, debugging, or deployment, find the relevant package guide in the [vkma.dev documentation index](https://vkma.dev/llms.txt).
 `;
-	if (hasVkui) {
+	if (dependencies["@vkma.dev/router"]) {
+		contents += `- **Navigation:** Use \`vkma-router\` for setup and tabs, \`vkma-router-panels\` for screens, data and links, \`vkma-router-overlays\` for modals and popouts, \`vkma-router-history\` for deep links, Back and swipes, or \`vkma-router-migration\` for upgrades. If unregistered, read \`node_modules/@vkma.dev/router/skills/<name>/SKILL.md\` directly. If absent, consult the [router guide](https://vkma.dev/en/router/) and check the installed types.
+`;
+	}
+	if (dependencies["@vkontakte/vkui"]) {
 		contents += `- **VKUI:** Before using or changing VKUI components, read \`node_modules/@vkontakte/vkui/docs/llms.txt\` if present. Otherwise, check the installed version and use \`https://vkui.io/<installed-version>/llms.txt\`.
 `;
 	}
@@ -188,7 +199,12 @@ async function substituteTokens(
 	const entries = await readdir(dir, { withFileTypes: true });
 	for (const entry of entries) {
 		// Existing config and instructions belong to the project.
-		if (entry.name === MCP_CONFIG || entry.name === PROJECT_INSTRUCTIONS) {
+		if (
+			entry.name === MCP_CONFIG ||
+			entry.name === PROJECT_INSTRUCTIONS ||
+			entry.name === ".agents" ||
+			entry.name === "skills-lock.json"
+		) {
 			continue;
 		}
 		const path = join(dir, entry.name);

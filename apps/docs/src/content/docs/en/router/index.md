@@ -100,6 +100,7 @@ Open the app inside VK and test navigation to an item and back. By default, scre
 
 ## Next
 
+- [Set up the router skills in Codex and OpenCode](/en/mcp/#vkma-router)
 - [Concepts and choosing imports](/en/router/concepts/)
 - [Panels, data and links](/en/router/views-and-panels/)
 - [Modals and popouts](/en/router/modals-and-popouts/)

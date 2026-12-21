@@ -10,6 +10,7 @@ describe("parseArgs", () => {
 			install: true,
 			git: true,
 			mcp: false,
+			skills: false,
 			help: false,
 			version: false,
 		});
@@ -32,8 +33,10 @@ describe("parseArgs", () => {
 		expect(args.git).toBe(false);
 	});
 
-	it("opts in to the project MCP config", () => {
-		expect(parseArgs(["--mcp"]).mcp).toBe(true);
+	it("opts in to MCP and bundled skills independently", () => {
+		expect(parseArgs(["--mcp"])).toMatchObject({ mcp: true, skills: false });
+		expect(parseArgs(["--skills"])).toMatchObject({ mcp: false, skills: true });
+		expect(parseArgs(["--mcp", "--skills"])).toMatchObject({ mcp: true, skills: true });
 	});
 
 	it("help aliases", () => {

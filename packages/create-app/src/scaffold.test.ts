@@ -47,6 +47,18 @@ describe("scaffoldProject", () => {
 			expect(instructions).toContain("https://vkma.dev/llms.txt");
 			expect(instructions).toContain("https://dev.vk.ru/ru/mini-apps/getting-started");
 			expect(instructions).toContain("https://dev.vk.ru/ru/games/getting-started");
+			if (preset.id === "router") {
+				expect(instructions).toContain(
+					"node_modules/@vkma.dev/router/skills/<name>/SKILL.md",
+				);
+				for (const name of await readdir(
+					new URL("../../router/skills/", import.meta.url),
+				)) {
+					expect(instructions).toContain(`\`${name}\``);
+				}
+			} else {
+				expect(instructions).not.toContain("vkma-router");
+			}
 			if (preset.id === "base" || preset.id === "game") {
 				expect(instructions).not.toContain("node_modules/@vkontakte/vkui");
 			} else {
@@ -63,6 +75,11 @@ describe("scaffoldProject", () => {
 			expect(pkg.engines.node).toBe(">=22.18.0");
 			expect(pkg.scripts["deploy"]).toBe("vkma-deploy");
 			expect(pkg.scripts["tunnel"]).toBe("vkma-tunnel --port 5173");
+			expect(pkg.scripts["skills:sync"]).toContain('--include "@vkma.dev/*"');
+			expect(result.vkmaPackages).toContain("@vkma.dev/bridge");
+			expect(result.vkmaPackages).toContain("@vkma.dev/devtools");
+			expect(result.vkmaPackages.includes("@vkma.dev/router")).toBe(preset.id === "router");
+			expect(result.vkmaPackages).not.toContain("@tanstack/react-router");
 
 			// base stack present in every preset, caret-ranged
 			for (const name of [
@@ -188,7 +205,7 @@ describe("scaffoldProject", () => {
 		});
 	});
 
-	it("preserves an existing MCP config and AGENTS.md even if they contain template tokens", async () => {
+	it("preserves existing MCP and agent files even if they contain template tokens", async () => {
 		const target = join(root, "existing-mcp");
 		await mkdir(target);
 		const path = join(target, ".mcp.json");
@@ -197,12 +214,16 @@ describe("scaffoldProject", () => {
 		const instructions = "# Project instructions for {{appName}}\n";
 		await writeFile(path, existing);
 		await writeFile(instructionsPath, instructions);
+		const skill = join(target, ".agents", "skills", "custom");
+		await mkdir(skill, { recursive: true });
+		await writeFile(join(skill, "SKILL.md"), instructions);
 
 		const result = await scaffoldProject(target, getPreset("vkui")!, { mcp: true });
 
 		expect(result.mcpConfig).toBe("existing");
 		expect(await readFile(path, "utf8")).toBe(existing);
 		expect(await readFile(instructionsPath, "utf8")).toBe(instructions);
+		expect(await readFile(join(skill, "SKILL.md"), "utf8")).toBe(instructions);
 	});
 
 	it("uses the VKUI entry point with its config provider", async () => {
