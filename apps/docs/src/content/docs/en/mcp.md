@@ -160,6 +160,19 @@ Every preset includes [`@vkma.dev/bridge`](/en/bridge/), including `game`.
 
 > Use `vkma-bridge-storage`. Check what happens if a player beats their high score before `VKWebAppStorageGet` returns. Repeat with a failed read: the game should preserve the unknown record.
 
+## vkma-devtools
+
+Every preset includes [`@vkma.dev/devtools`](/en/devtools/) in `devDependencies`. [Linking skills](#skills-from-npm-packages) does not enable access to the running app.
+
+| Skill               | When to use it                                                                                                                   |
+| ------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
+| `vkma-devtools`     | Set up [Vite](/en/devtools/vite/) or [Rsbuild](/en/devtools/rsbuild/), find a phone in Clients or troubleshoot an empty Timeline |
+| `vkma-devtools-mcp` | Connect [local MCP](/en/devtools/mcp/), match a request to its response and wait for the next user action                        |
+
+After connecting devtools MCP, try:
+
+> Use `vkma-devtools-mcp`. Find the last `VKWebAppStorageSet` in the game on my phone. Check whether the host replied and compare the key with `VKWebAppStorageGet` in the code. Don't repeat the write or show the saved value.
+
 ## vkma-router
 
 The [`@vkma.dev/router`](/en/router/) npm package includes five skills for the installed router version. They work without MCP or VK ID sign-in.

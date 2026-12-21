@@ -55,6 +55,7 @@ Enable [MCP](/en/devtools/mcp/) to access the data from an AI agent. It is off b
 
 ## Next
 
+- [Devtools skills for Codex and OpenCode](/en/mcp/#vkma-devtools)
 - [Configuring the Vite plugin](/en/devtools/vite/)
 - [Configuring the Rsbuild adapter](/en/devtools/rsbuild/)
 - [Using the panel](/en/devtools/panel/)

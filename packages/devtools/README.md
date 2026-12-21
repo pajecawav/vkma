@@ -140,6 +140,22 @@ server and removes only the temporary directory owned by that run.
 the tap package) and mount the panel yourself via `initDevframe`, see
 the `vkmaDevframe` export.
 
+## Agent skills
+
+This package ships two [skills for Codex and OpenCode](https://vkma.dev/en/mcp/#vkma-devtools):
+
+- `vkma-devtools` — set up Vite or Rsbuild and troubleshoot panel, client and timeline issues.
+- `vkma-devtools-mcp` — connect an agent, inspect a request and wait for a reproduction.
+
+Accept the `create-app` skills prompt or pass `--skills`. In an existing
+app, run `npm run skills:sync` if available, or use Node.js 22.20+:
+
+```sh
+npx skills sync --include '@vkma.dev/devtools' -a codex -a opencode
+```
+
+Linking skills does not enable the [MCP endpoint](https://vkma.dev/en/devtools/mcp/).
+
 ## License
 
 MIT.

@@ -16,7 +16,7 @@
 	"devDependencies": {
 		"@devframes/vite": "1.2.6",
 		"@vkma.dev/deploy": "0.3.1",
-		"@vkma.dev/devtools": "0.2.2",
+		"@vkma.dev/devtools": "0.3.0",
 		"@vkma.dev/tunnel": "0.1.0",
 		"devframe": "1.2.6",
 		"typescript": "7.0.2",

@@ -115,6 +115,7 @@ async function writeProjectInstructions(
 - **VK API and Bridge:** Use \`vk-dev-mcp\` when available to check method parameters, client support and permissions on dev.vk.ru.
 - **Project stack:** Adapt VK examples to the installed \`@vkma.dev/*\` packages. For unregistered skills, read \`node_modules/@vkma.dev/<package>/skills/<name>/SKILL.md\`. If absent, check the installed types and the relevant guide in the [vkma.dev documentation index](https://vkma.dev/llms.txt).
 - **Bridge:** Use \`vkma-bridge\` for initialization, launch parameters and calls, \`vkma-bridge-storage\` for progress and preferences, or \`vkma-bridge-events\` for subscriptions, tracing and custom events.
+- **Debugging:** Use \`vkma-devtools\` for panel setup, clients and timeline issues, or \`vkma-devtools-mcp\` to connect an agent and inspect live traffic. Devtools MCP is opt-in. Execute calls the real bridge.
 `;
 	if (dependencies["@vkma.dev/router"]) {
 		contents += `- **Navigation:** Use \`vkma-router\` for setup and tabs, \`vkma-router-panels\` for screens, data and links, \`vkma-router-overlays\` for modals and popouts, \`vkma-router-history\` for deep links, Back and swipes, or \`vkma-router-migration\` for upgrades. See the [router guide](https://vkma.dev/en/router/).

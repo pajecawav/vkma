@@ -50,7 +50,7 @@ describe("scaffoldProject", () => {
 			expect(instructions).toContain(
 				"node_modules/@vkma.dev/<package>/skills/<name>/SKILL.md",
 			);
-			for (const pkg of ["bridge", "router"]) {
+			for (const pkg of ["bridge", "devtools", "router"]) {
 				if (pkg === "router" && preset.id !== "router") {
 					expect(instructions).not.toContain("vkma-router");
 					continue;

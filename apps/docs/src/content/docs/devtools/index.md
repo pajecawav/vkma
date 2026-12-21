@@ -55,6 +55,7 @@ export default {
 
 ## Дальше
 
+- [Скиллы devtools для Codex и OpenCode](/mcp/#vkma-devtools)
 - [Настройка плагина Vite](/devtools/vite/)
 - [Настройка адаптера Rsbuild](/devtools/rsbuild/)
 - [Работа с панелью](/devtools/panel/)

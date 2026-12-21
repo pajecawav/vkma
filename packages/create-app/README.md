@@ -85,7 +85,8 @@ Run `npm run skills:sync` after a deferred install (`--no-install`), after
 cloning a project or to pick up new skills. The script uses `npx` and requires
 Node.js 22.20+. It links skills from installed `@vkma.dev/*` packages, including
 dev dependencies, into `.agents/skills/`. Every preset points agents to the
-[Bridge skills](https://vkma.dev/en/mcp/#vkma-bridge). The `router` preset also maps navigation
+[Bridge](https://vkma.dev/en/mcp/#vkma-bridge) and
+[devtools](https://vkma.dev/en/mcp/#vkma-devtools) skills. The `router` preset also maps navigation
 tasks to the [five router skills](https://vkma.dev/en/mcp/#vkma-router) in `AGENTS.md`.
 
 ## Keeping templates fresh
