@@ -214,6 +214,12 @@ After [linking the skills](#skills-from-npm-packages), the agent can pick one ba
 
 The starter uses `post/$id` for posts. On a fresh link the router reconstructs history in panel order and skips the post: it has `authorId` but no post `id`. If both parameters were named `id`, the router would use the author ID as the post ID.
 
+## vkma-api-schema
+
+Install [`@vkma.dev/api-schema`](/en/api-schema/) separately, then [sync the skills](#skills-from-npm-packages) again. Use `vkma-api-schema` to [look up types by method name](/en/api-schema/types/) and [validate responses with Zod or Valibot](/en/api-schema/validators/).
+
+> Use `vkma-api-schema`. Type the parameters and response for `apps.getCatalog`. Check whether our client unwraps `response` and find out why the validator rejects a response with an empty list.
+
 ## Review a game for VK Games
 
 [VK’s Game SDK integration instructions](https://github.com/VKCOM/vk-dev-agent-kit/blob/master/packages/dev-skills/vk-mini-apps-sdk-integration/references/games.md) cover game-specific checks, from saving progress to handling audio when minimized. Start with a player action:

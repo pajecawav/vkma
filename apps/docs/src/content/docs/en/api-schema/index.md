@@ -58,6 +58,7 @@ The package does not send VK API requests. Use its types and schemas with your o
 - [Parameter and response types](/en/api-schema/types/)
 - [Validating data with Zod and Valibot](/en/api-schema/validators/)
 - [Choosing a VK API version](/en/api-schema/versioning/)
+- [Agent skill for VK API types and validation](/en/mcp/#vkma-api-schema)
 
 ## Links
 

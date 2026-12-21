@@ -76,6 +76,17 @@ Naming follows [VKCOM/api-schema-typescript](https://github.com/VKCOM/api-schema
 
 The minor segment encodes the VK API version: package `0.5199.x` is generated from API `5.199`. `API_VERSION` is exported from the root entry.
 
+## Agent skills
+
+The [vkma-api-schema skill for Codex and OpenCode](https://vkma.dev/en/mcp/#vkma-api-schema)
+covers typed method lookup, API versions and response validation with Zod or Valibot.
+
+After adding this package, run `npm run skills:sync` if available, or use Node.js 22.20+:
+
+```sh
+npx skills sync --include '@vkma.dev/api-schema' -a codex -a opencode
+```
+
 ## License
 
 MIT.

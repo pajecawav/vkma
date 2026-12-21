@@ -58,6 +58,7 @@ parse(BaseObjectSchema, { id: 1, title: "app" });
 - [Типы параметров и ответов](/api-schema/types/)
 - [Проверка данных через Zod и Valibot](/api-schema/validators/)
 - [Выбор версии VK API](/api-schema/versioning/)
+- [Скилл для типизации и проверки ответов VK API](/mcp/#vkma-api-schema)
 
 ## Ссылки
 
