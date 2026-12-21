@@ -105,3 +105,8 @@ Keep local and global IDs distinct.
   Share, then the post. Switching between top-level siblings should skip the old sheet.
 - Cover a modal with a popout. Sheet dismissal is blocked; Back or
   `nav.hidePopout()` should remove only the popout and preserve the sheet's props.
+
+## References
+
+- [Modals and popouts](https://vkma.dev/en/router/modals-and-popouts.md) — compare declarations, surface props and the order of closing overlapping layers.
+- [Router history](https://vkma.dev/en/router/history.md) — trace how the visible address reaches the VK host.

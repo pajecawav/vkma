@@ -84,3 +84,10 @@ in render duplicates host messages.
 
 Check the URL and Back destination after a cold launch, a push and a host
 jump. Report which gesture checks ran on a VK device and which used fakes.
+
+## References
+
+- [Router history and the host](https://vkma.dev/en/router/history.md) — compare history modes, sync wiring and per-panel gesture settings.
+- [VKWebAppSetLocation](https://dev.vk.ru/ru/bridge/VKWebAppSetLocation) — check the outgoing location and `replace_state` against VK's contract.
+- [VKWebAppChangeFragment](https://dev.vk.ru/ru/bridge/VKWebAppChangeFragment) and [VKWebAppLocationChanged](https://dev.vk.ru/ru/bridge/VKWebAppLocationChanged) — inspect incoming navigation events.
+- [VKWebAppSetSwipeSettings](https://dev.vk.ru/ru/bridge/VKWebAppSetSwipeSettings) — check native swipe support separately from VKUI panel gestures.

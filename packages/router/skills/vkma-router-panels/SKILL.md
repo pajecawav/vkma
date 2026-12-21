@@ -106,3 +106,8 @@ Run the app's typecheck or build. Navigate from a post to the author and back:
 the outgoing title should remain visible until the transition ends. Open
 `#/author/7?tab=posts` in a fresh tab, then try an invalid tab. Confirm the
 fallback and Back destination separately from the warm path.
+
+## References
+
+- [Views and panels](https://vkma.dev/en/router/views-and-panels.md) — trace types from a view declaration through loader data to a navigation call.
+- [Router concepts](https://vkma.dev/en/router/concepts.md) — check which data hooks keep the outgoing panel readable during Back.

@@ -77,3 +77,8 @@ Build the app. Replay each saved link in a fresh tab, compare the selected
 view, panel, search and overlay stack, then walk Back. Repeat from the UI.
 Check unknown URLs and `/` after returning from a modal. Report device coverage
 for panel swipe and native exit separately.
+
+## References
+
+- [Migration guide](https://vkma.dev/en/router/migration.md) — look up replacements for legacy routes, hooks and overlays, or go to “Upgrading from router 0.2” for index IDs and swipe controls.
+- [Router history](https://vkma.dev/en/router/history.md) — match the old public link format to the new history configuration.

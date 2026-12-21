@@ -93,3 +93,9 @@ on an unknown URL can leave a lazy panel loading forever.
 
 Run the app's build. Open `/` and a deep link into another tab, compare mobile
 and desktop selection, then try an unknown path. Expect the not-found screen.
+
+## References
+
+- [Router setup](https://vkma.dev/en/router.md) — compare the entry point, providers and router creation with a complete example.
+- [Router concepts](https://vkma.dev/en/router/concepts.md) — choose a package entry point and check panel lifetimes during navigation.
+- [VKWebAppInit](https://dev.vk.ru/ru/bridge/VKWebAppInit) — check VK's startup requirements before wiring host navigation.
