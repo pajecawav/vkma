@@ -3,8 +3,6 @@ import { defineOxlintConfig } from "@pajecawav/tools";
 export default defineOxlintConfig({
 	plugins: ["react"],
 	ignorePatterns: [
-		"**/dist",
-		"**/coverage",
 		"**/.astro",
 		"**/web-ext-artifacts",
 		"**/packages/api-schema/schema",
