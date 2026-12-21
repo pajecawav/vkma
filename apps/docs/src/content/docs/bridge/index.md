@@ -73,6 +73,7 @@ const offEvent = bridge.onEvent(event => console.log(event.kind, event.payload))
 
 ## Дальше
 
+- [Скиллы Bridge для Codex и OpenCode](/mcp/#vkma-bridge)
 - [События, подписки и обработка ошибок](/bridge/events/)
 - [Таймауты и отмена запросов](/bridge/send-options/)
 - [Создание отдельных экземпляров](/bridge/instances/)

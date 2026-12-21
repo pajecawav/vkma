@@ -11,7 +11,7 @@
 		"tunnel": "vkma-tunnel --port 5173"
 	},
 	"dependencies": {
-		"@vkma.dev/bridge": "0.2.2"
+		"@vkma.dev/bridge": "0.3.0"
 	},
 	"devDependencies": {
 		"@devframes/vite": "1.2.6",

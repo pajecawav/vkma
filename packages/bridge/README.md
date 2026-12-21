@@ -44,7 +44,7 @@ const bridge = createVKBridge("1.0.0");
 Everything lives on the instance, no extra imports:
 
 ```ts
-// Every outgoing send / incoming event, always on, replayed to late subscribers
+// Live traffic only. Read the last 500 events separately with bridge.tap.drain().
 const off = bridge.onSend(event => log(event.name, event.payload));
 const off2 = bridge.onEvent(event => log(event.name, event.ok));
 
@@ -60,12 +60,14 @@ The page-wide default instance also publishes the devtools handle on `globalThis
 All payload types and the three catalogue maps are re-exported here. To teach the bridge your own (or your proxy backend's) events, extend the schema package, and `send`, `subscribe` and every consumer of the types pick it up:
 
 ```ts
+import "@vkma.dev/bridge-schema";
+
 declare module "@vkma.dev/bridge-schema" {
     interface RequestPropsMap {
         VKWebAppMyCustomMethod: { foo: string };
     }
     interface ReceiveDataMap {
-        VKWebAppMyCustomMethodResult: { bar: number };
+        VKWebAppMyCustomMethod: { bar: number };
     }
     interface ReceiveEventMap {
         VKWebAppMyCustomMethod: {
@@ -81,6 +83,21 @@ The rules live in [`@vkma.dev/bridge-schema`](https://github.com/pajecawav/vkma/
 ## Transports
 
 Web (iframe `postMessage` with the `vk-connect` envelope), Android WebView, iOS WebView and React Native WebView, with receive-side `message` / `VKWebAppEvent` listeners to match. The web transport is covered by the automated suite; the mobile WebView transports follow the platform host contracts.
+
+## Agent skills
+
+This package ships three [skills for Codex and OpenCode](https://vkma.dev/en/mcp/#vkma-bridge):
+
+- `vkma-bridge` — initialization, migration, launch params and bounded calls.
+- `vkma-bridge-storage` — game progress, settings and lost saves.
+- `vkma-bridge-events` — host events, tap diagnostics and custom method types.
+
+Accept the `create-app` skills prompt or pass `--skills`. In an existing
+app, run `npm run skills:sync` if available, or use Node.js 22.20+:
+
+```sh
+npx skills sync --include '@vkma.dev/bridge' -a codex -a opencode
+```
 
 ## License
 

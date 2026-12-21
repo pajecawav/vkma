@@ -113,10 +113,11 @@ async function writeProjectInstructions(
 
 - **VK platform:** For registration, launch, or publishing, follow the guide for this project's platform: [VK Mini Apps — Getting started](https://dev.vk.ru/ru/mini-apps/getting-started) or [VK Games — Getting started](https://dev.vk.ru/ru/games/getting-started).
 - **VK API and Bridge:** Use \`vk-dev-mcp\` when available to check method parameters, client support and permissions on dev.vk.ru.
-- **Project stack:** Adapt VK examples and skills to the installed \`@vkma.dev/*\` packages. Before changing bridge calls, debugging, or deployment, find the relevant package guide in the [vkma.dev documentation index](https://vkma.dev/llms.txt).
+- **Project stack:** Adapt VK examples to the installed \`@vkma.dev/*\` packages. For unregistered skills, read \`node_modules/@vkma.dev/<package>/skills/<name>/SKILL.md\`. If absent, check the installed types and the relevant guide in the [vkma.dev documentation index](https://vkma.dev/llms.txt).
+- **Bridge:** Use \`vkma-bridge\` for initialization, launch parameters and calls, \`vkma-bridge-storage\` for progress and preferences, or \`vkma-bridge-events\` for subscriptions, tracing and custom events.
 `;
 	if (dependencies["@vkma.dev/router"]) {
-		contents += `- **Navigation:** Use \`vkma-router\` for setup and tabs, \`vkma-router-panels\` for screens, data and links, \`vkma-router-overlays\` for modals and popouts, \`vkma-router-history\` for deep links, Back and swipes, or \`vkma-router-migration\` for upgrades. If unregistered, read \`node_modules/@vkma.dev/router/skills/<name>/SKILL.md\` directly. If absent, consult the [router guide](https://vkma.dev/en/router/) and check the installed types.
+		contents += `- **Navigation:** Use \`vkma-router\` for setup and tabs, \`vkma-router-panels\` for screens, data and links, \`vkma-router-overlays\` for modals and popouts, \`vkma-router-history\` for deep links, Back and swipes, or \`vkma-router-migration\` for upgrades. See the [router guide](https://vkma.dev/en/router/).
 `;
 	}
 	if (dependencies["@vkontakte/vkui"]) {

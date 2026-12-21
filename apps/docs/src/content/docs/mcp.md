@@ -17,7 +17,7 @@ sidebar:
 
 ## Новый проект с create-app
 
-Для генератора нужен Node.js 22.18 или новее, а для автоматического подключения скиллов — 22.20 или новее с `npx`. Создайте проект с двумя серверами документации и [скиллами роутера](#vkma-router):
+Для генератора нужен Node.js 22.18 или новее, а для автоматического подключения скиллов — 22.20 или новее с `npx`. Создайте проект с двумя серверами документации и [скиллами из npm-пакетов](#скиллы-из-npm-пакетов):
 
 ```sh
 npm create @vkma.dev/app my-app -- --preset router --mcp --skills
@@ -132,6 +132,34 @@ npx skills add https://github.com/VKCOM/vk-dev-agent-kit
 npx skills add https://vkui.io
 ```
 
+## Скиллы из npm-пакетов
+
+Скиллы поставляются в npm-пакетах `@vkma.dev/*` и соответствуют установленным версиям. Для подключения не нужны MCP и вход через VK ID. Если при создании проекта вы выбрали `--skills` и установили зависимости, скиллы уже подключены.
+
+В существующем проекте установите зависимости и выберите один способ подключения для [Codex](https://developers.openai.com/codex/skills/) и [OpenCode](https://opencode.ai/docs/skills/):
+
+- **В проекте со скриптом `skills:sync`** выполните `npm run skills:sync`.
+- **[pnpm 12.11 и новее](https://pnpm.io/agent-skills).** Выполните `pnpm approve`, разрешите скиллы нужных пакетов и выберите каталог `.agents/skills`, если pnpm предложит его настроить.
+- **[Skills CLI](https://github.com/vercel-labs/skills/blob/main/docs/commands.md#skills-sync)** (Node.js 22.20 и новее). Из корня приложения выполните:
+
+```sh
+npx skills sync --include '@vkma.dev/*' -a codex -a opencode
+```
+
+Для одного пакета замените `@vkma.dev/*` на его имя, например `@vkma.dev/bridge`. Проверьте ссылки в `.agents/skills/`. Генератор также записывает подсказки в `AGENTS.md`: даже без регистрации агент может прочитать `node_modules/@vkma.dev/<пакет>/skills/<имя>/SKILL.md`. Если каталога `skills` нет, проверьте версию пакета в lock-файле и обновите зависимость.
+
+## vkma-bridge
+
+Пакет [`@vkma.dev/bridge`](/bridge/) входит во все пресеты, включая `game`.
+
+| Скилл                 | Когда использовать                                                                                                                            |
+| --------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| `vkma-bridge`         | Подключить мост, проверить `VKWebAppInit`, параметры запуска и [таймауты запросов](/bridge/send-options/)                                     |
+| `vkma-bridge-storage` | Сохранить настройки или рекорд в VK Storage, разобраться, почему [игра теряет прогресс](#как-проверить-игру-для-vk-games)                     |
+| `vkma-bridge-events`  | Обработать [события хоста](/bridge/events/), найти дубли в [журнале](/bridge/tap/) или [типизировать свои события](/bridge-schema/extending/) |
+
+> Используй `vkma-bridge-storage`. Проверь, что произойдёт, если игрок побьёт рекорд до ответа `VKWebAppStorageGet`. Повтори проверку с ошибкой чтения: игра не должна затереть неизвестный рекорд.
+
 ## vkma-router
 
 В npm-пакете [`@vkma.dev/router`](/router/) есть пять скиллов для установленной версии роутера. Они работают без MCP и входа через VK ID.
@@ -144,19 +172,7 @@ npx skills add https://vkui.io
 | `vkma-router-history`   | [Проверить глубокие ссылки](/router/history/), синхронизацию с VK, кнопку «Назад» и свайпы                   |
 | `vkma-router-migration` | [Перейти с `@vkontakte/vk-mini-apps-router`](/router/migration/) или обновить роутер с версии 0.2            |
 
-В пресете `router` генератор подсказывает агенту в `AGENTS.md`, какой скилл выбрать для задачи. Даже без регистрации агент может прочитать `node_modules/@vkma.dev/router/skills/<имя>/SKILL.md` напрямую. Если каталога `skills` нет, проверьте версию роутера в lock-файле и обновите зависимость.
-
-Если вы уже выбрали `--skills`, скиллы подключены. В существующем проекте после установки зависимостей выберите один способ, чтобы скиллы появились в списке [Codex](https://developers.openai.com/codex/skills/) и [OpenCode](https://opencode.ai/docs/skills/):
-
-- **В проекте со скриптом `skills:sync`** выполните `npm run skills:sync`.
-- **[pnpm 12.11 и новее](https://pnpm.io/agent-skills).** Выполните `pnpm approve`, разрешите скиллы из `@vkma.dev/router` и выберите каталог `.agents/skills`, если pnpm предложит его настроить.
-- **[Skills CLI](https://github.com/vercel-labs/skills/blob/main/docs/commands.md#skills-sync)** (Node.js 22.20 и новее). Из корня приложения выполните:
-
-```sh
-npx skills sync --include '@vkma.dev/router' -a codex -a opencode
-```
-
-В `.agents/skills/` появятся ссылки на скиллы из установленного пакета. Агент может выбрать скилл по описанию задачи. Чтобы указать его явно, введите `$vkma-router-panels` в Codex CLI или `@vkma-router-panels` в OpenCode. Попробуйте на проекте с пресетом `router`:
+После [подключения](#скиллы-из-npm-пакетов) агент может выбрать скилл по описанию задачи. Чтобы указать его явно, введите `$vkma-router-panels` в Codex CLI или `@vkma-router-panels` в OpenCode. Попробуйте на проекте с пресетом `router`:
 
 > Добавь в ленту панель `author/$authorId` и ссылку на неё из записи. При переходе из записи кнопка «Назад» должна вернуть к этой записи, а при открытии `#/author/7` в новой вкладке — в ленту. Проверь оба сценария.
 

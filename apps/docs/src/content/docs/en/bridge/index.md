@@ -73,6 +73,7 @@ The bridge works in iframes, Android WebView, iOS WebView and React Native. No t
 
 ## Next
 
+- [Bridge skills for Codex and OpenCode](/en/mcp/#vkma-bridge)
 - [Events, subscriptions and error handling](/en/bridge/events/)
 - [Timeouts and cancellation](/en/bridge/send-options/)
 - [Creating separate instances](/en/bridge/instances/)

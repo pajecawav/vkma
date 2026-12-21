@@ -17,7 +17,7 @@ For an existing [HTML5 game](/en/publish-vk-html5-game/), keep your engine. Add 
 
 ## Start a new project with create-app
 
-The generator requires Node.js 22.18 or later. Automatic skill setup needs Node.js 22.20 or later with `npx`. Create a project with both documentation servers and the [router skills](#vkma-router):
+The generator requires Node.js 22.18 or later. Automatic skill setup needs Node.js 22.20 or later with `npx`. Create a project with both documentation servers and [skills from npm packages](#skills-from-npm-packages):
 
 ```sh
 npm create @vkma.dev/app my-app -- --preset router --mcp --skills
@@ -132,6 +132,34 @@ VKUI offers [separate skills](https://vkui.io/overview/agents/#skills) for insta
 npx skills add https://vkui.io
 ```
 
+## Skills from npm packages
+
+The `@vkma.dev/*` npm packages ship skills matching their installed versions. Linking them requires neither MCP nor VK ID sign-in. If you used `--skills` and installed dependencies when creating the project, the skills are already linked.
+
+In an existing project, install dependencies and choose one method for [Codex](https://developers.openai.com/codex/skills/) and [OpenCode](https://opencode.ai/docs/skills/):
+
+- **If your project has a `skills:sync` script**, run `npm run skills:sync`.
+- **[pnpm 12.11 or later](https://pnpm.io/agent-skills).** Run `pnpm approve`, approve skills from the packages you need and select `.agents/skills` if prompted for a directory.
+- **[Skills CLI](https://github.com/vercel-labs/skills/blob/main/docs/commands.md#skills-sync)** (Node.js 22.20 or later). Run this from your app root:
+
+```sh
+npx skills sync --include '@vkma.dev/*' -a codex -a opencode
+```
+
+For just one package, replace `@vkma.dev/*` with its name, such as `@vkma.dev/bridge`. Check the links in `.agents/skills/`. The generator also maps tasks to skills in `AGENTS.md`: even without registration, agents can read `node_modules/@vkma.dev/<package>/skills/<name>/SKILL.md`. If the `skills` directory is missing, check the installed version in your lockfile and update the package.
+
+## vkma-bridge
+
+Every preset includes [`@vkma.dev/bridge`](/en/bridge/), including `game`.
+
+| Skill                 | When to use it                                                                                                                                 |
+| --------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| `vkma-bridge`         | Set up the bridge, check `VKWebAppInit`, launch parameters and [request timeouts](/en/bridge/send-options/)                                    |
+| `vkma-bridge-storage` | Persist settings or a high score with VK Storage, or investigate [lost game progress](#review-a-game-for-vk-games)                             |
+| `vkma-bridge-events`  | Handle [host events](/en/bridge/events/), trace duplicates in the [log](/en/bridge/tap/) or [type custom events](/en/bridge-schema/extending/) |
+
+> Use `vkma-bridge-storage`. Check what happens if a player beats their high score before `VKWebAppStorageGet` returns. Repeat with a failed read: the game should preserve the unknown record.
+
 ## vkma-router
 
 The [`@vkma.dev/router`](/en/router/) npm package includes five skills for the installed router version. They work without MCP or VK ID sign-in.
@@ -144,19 +172,7 @@ The [`@vkma.dev/router`](/en/router/) npm package includes five skills for the i
 | `vkma-router-history`   | [Check deep links](/en/router/history/), VK host sync, Back and swipe gestures                    |
 | `vkma-router-migration` | [Migrate from `@vkontakte/vk-mini-apps-router`](/en/router/migration/) or upgrade from router 0.2 |
 
-The `router` preset maps tasks to skills in `AGENTS.md`. Even without registration, agents can read `node_modules/@vkma.dev/router/skills/<name>/SKILL.md` directly. If the `skills` directory is missing, check the router version in your lockfile and update the dependency.
-
-If you already used `--skills`, the skills are linked. To list them in [Codex](https://developers.openai.com/codex/skills/) and [OpenCode](https://opencode.ai/docs/skills/) in an existing project, install dependencies and choose one method:
-
-- **If your project has a `skills:sync` script**, run `npm run skills:sync`.
-- **[pnpm 12.11 or later](https://pnpm.io/agent-skills).** Run `pnpm approve`, approve the skills from `@vkma.dev/router` and select `.agents/skills` if prompted for a directory.
-- **[Skills CLI](https://github.com/vercel-labs/skills/blob/main/docs/commands.md#skills-sync)** (Node.js 22.20 or later). Run this from your app root:
-
-```sh
-npx skills sync --include '@vkma.dev/router' -a codex -a opencode
-```
-
-The links in `.agents/skills/` point to the installed package. The agent can pick a skill based on the task. To choose one explicitly, enter `$vkma-router-panels` in Codex CLI or `@vkma-router-panels` in OpenCode. Try this in a project created with the `router` preset:
+After [linking the skills](#skills-from-npm-packages), the agent can pick one based on the task. To choose one explicitly, enter `$vkma-router-panels` in Codex CLI or `@vkma-router-panels` in OpenCode. Try this in a project created with the `router` preset:
 
 > Add an `author/$authorId` panel to the feed and link to it from a post. Back should return to that post when following the link, but to the feed when opening `#/author/7` in a fresh tab. Check both cases.
 

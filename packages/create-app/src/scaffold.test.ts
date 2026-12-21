@@ -47,17 +47,19 @@ describe("scaffoldProject", () => {
 			expect(instructions).toContain("https://vkma.dev/llms.txt");
 			expect(instructions).toContain("https://dev.vk.ru/ru/mini-apps/getting-started");
 			expect(instructions).toContain("https://dev.vk.ru/ru/games/getting-started");
-			if (preset.id === "router") {
-				expect(instructions).toContain(
-					"node_modules/@vkma.dev/router/skills/<name>/SKILL.md",
-				);
+			expect(instructions).toContain(
+				"node_modules/@vkma.dev/<package>/skills/<name>/SKILL.md",
+			);
+			for (const pkg of ["bridge", "router"]) {
+				if (pkg === "router" && preset.id !== "router") {
+					expect(instructions).not.toContain("vkma-router");
+					continue;
+				}
 				for (const name of await readdir(
-					new URL("../../router/skills/", import.meta.url),
+					new URL(`../../${pkg}/skills/`, import.meta.url),
 				)) {
 					expect(instructions).toContain(`\`${name}\``);
 				}
-			} else {
-				expect(instructions).not.toContain("vkma-router");
 			}
 			if (preset.id === "base" || preset.id === "game") {
 				expect(instructions).not.toContain("node_modules/@vkontakte/vkui");
