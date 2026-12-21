@@ -15,6 +15,30 @@ npm install @vkma.dev/router @tanstack/react-router
 # peers: @tanstack/react-router ^1.170, @vkontakte/vkui ^8 (optional), react ^18 | ^19
 ```
 
+## Agent skills
+
+The package ships five skills matched to the installed router version:
+
+- `vkma-router` — setup, integration layers, tabs and custom shells.
+- `vkma-router-panels` — typed links, loaders, search and transitions.
+- `vkma-router-overlays` — modal routes, nested sheets and popouts.
+- `vkma-router-history` — deep links, Bridge sync, Back and swipe gestures.
+- `vkma-router-migration` — switching from `@vkontakte/vk-mini-apps-router` or upgrading from 0.2.
+
+With `@vkma.dev/create-app`, accept the skills prompt or pass `--skills`.
+Run `npm run skills:sync` to restore links after cloning. In other projects,
+link the router skills into `.agents/skills/` for Codex and OpenCode from
+your app root (Node.js 22.20+):
+
+```sh
+npx skills sync --include '@vkma.dev/router' -a codex -a opencode
+```
+
+With pnpm 12.11+, you can instead use `pnpm approve` and select the router's
+skills and `.agents/skills` directory. Agents can also read
+`node_modules/@vkma.dev/router/skills/<name>/SKILL.md` directly.
+See the [setup and example prompt](https://vkma.dev/en/mcp/#vkma-router).
+
 ## Use
 
 Declare a view hub, its panels and overlays, then mount the router:
@@ -51,6 +75,7 @@ export const app = createApp({
 
 export const router = createRouter({
     routeTree: app.routeTree,
+    routeMasks: app.routeMasks,
     history: createVkHistory({ mode: "hash" }).history, // or "hash-param"
     defaultNotFoundComponent: NotFound,
 });
@@ -78,7 +103,7 @@ createRoot(document.getElementById("root")!).render(
 );
 ```
 
-In components, navigate with typed handles, for example `const navigator = useNavigator(); navigator.push(profileSettingsPanel)`. Render router links out of any component with `createVkLink(TabbarItem)`.
+In components, navigate with typed handles, for example `const navigator = useNavigator(); navigator.push(profileSettingsPanel, {})`. Render router links out of any component with `createVkLink(TabbarItem)`.
 
 ## Native exit vs panel swipe
 

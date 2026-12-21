@@ -102,6 +102,7 @@ createRoot(document.getElementById("root")!).render(
 
 ## Дальше
 
+- [Подключить скиллы роутера в Codex и OpenCode](/mcp/#vkma-router)
 - [Основные понятия и выбор импортов](/router/concepts/)
 - [Панели, данные и ссылки](/router/views-and-panels/)
 - [Модальные окна и popout](/router/modals-and-popouts/)

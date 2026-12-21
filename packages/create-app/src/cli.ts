@@ -37,6 +37,7 @@ Flags:
   --no-install    Skip installing dependencies
   --no-git        Skip git init
   --mcp           Add VK Dev MCP to .mcp.json, plus VKUI MCP for vkui and router
+  --skills        Link bundled @vkma.dev skills for Codex and OpenCode after install
   -V, --version   Print the version
   -h, --help      Print this help`;
 
@@ -191,6 +192,7 @@ async function main(): Promise<number> {
 	}
 
 	// --- install ------------------------------------------------------------
+	let installed = false;
 	if (args.install) {
 		let doInstall = true;
 		if (interactive) {
@@ -206,9 +208,36 @@ async function main(): Promise<number> {
 		if (doInstall) {
 			const { command, args: installArgs } = installCommand(pm);
 			p.log.step(`Running ${command} ${installArgs.join(" ")}…`);
-			const result = spawnSync(command, installArgs, { cwd: targetDir, stdio: "inherit" });
-			if (result.status !== 0) {
+			const install = spawnSync(command, installArgs, { cwd: targetDir, stdio: "inherit" });
+			installed = install.status === 0;
+			if (!installed) {
 				p.log.warn(`Install failed — run \`${command} install\` inside the project later.`);
+			}
+		}
+	}
+
+	// Only offer skills shipped by the versions actually installed for this preset.
+	let syncLater = args.skills && !installed;
+	if (installed && (interactive || args.skills)) {
+		const sources = result.vkmaPackages.filter(name =>
+			existsSync(resolve(targetDir, "node_modules", name, "skills")),
+		);
+		if (sources.length === 0) {
+			if (args.skills) {
+				p.log.info("No bundled skills found in the installed @vkma.dev packages.");
+			}
+		} else {
+			const sync =
+				args.skills ||
+				(await p.confirm({
+					message: `Link skills from ${sources.join(", ")} for Codex and OpenCode?`,
+					initialValue: true,
+				}));
+			if (p.isCancel(sync)) {
+				return cancel();
+			}
+			if (sync) {
+				syncLater = !syncSkills(pm, targetDir);
 			}
 		}
 	}
@@ -238,9 +267,16 @@ async function main(): Promise<number> {
 	}
 
 	// --- next steps ------------------------------------------------------------
+	const steps = [`cd ${targetDir}`];
+	if (!installed) {
+		steps.push(`${pm} install`);
+	}
+	if (syncLater) {
+		steps.push(runCommand(pm, "skills:sync"));
+	}
+	steps.push(runCommand(pm, "dev"));
 	p.log.message(`Next steps:
-  cd ${targetDir}
-  ${args.install ? "" : `${pm} install\n  `}${runCommand(pm, "dev")}
+  ${steps.join("\n  ")}
 
 Deploy: set your appId in vkma-deploy.config.ts, authorize once with
   npx vkma-deploy login
@@ -252,6 +288,21 @@ Tunnel: @vkma.dev/tunnel is wired in but off — enable it explicitly, either
 
 	p.outro("Done — happy hacking!");
 	return 0;
+}
+
+function syncSkills(pm: PackageManager, targetDir: string): boolean {
+	const [major, minor] = process.versions.node.split(".");
+	if (major === "22" && Number(minor) < 20) {
+		p.log.warn("Skills CLI needs Node.js 22.20 or newer. Upgrade before syncing.");
+		return false;
+	}
+	p.log.step(`Running ${runCommand(pm, "skills:sync")}…`);
+	const sync = spawnSync(pm, ["run", "skills:sync"], { cwd: targetDir, stdio: "inherit" });
+	if (sync.status !== 0) {
+		p.log.warn("Skill sync failed. You can retry it in the project.");
+		return false;
+	}
+	return true;
 }
 
 async function isEmptyDir(dir: string): Promise<boolean> {

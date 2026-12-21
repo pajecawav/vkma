@@ -53,6 +53,7 @@ Flags:
   --no-install    Skip installing dependencies
   --no-git        Skip git init
   --mcp           Add VK Dev MCP to .mcp.json, plus VKUI MCP for vkui and router
+  --skills        Link bundled @vkma.dev skills for Codex and OpenCode after install
   -V, --version   Print the version
   -h, --help      Print this help
 ```
@@ -71,6 +72,20 @@ starts with `mcp: false` and the generated README explains how to connect it.
 Your MCP client starts the servers. Sign in with VK ID through your agent to read
 VK documentation. See [VK Mini Apps MCP and skills](https://vkma.dev/en/mcp/)
 for client setup, skill installation and a test prompt.
+
+After installation, if any direct `@vkma.dev/*` dependencies ship skills, the
+generator offers to link them for Codex and OpenCode (default: Yes). Pass
+`--skills` to opt in without the prompt. This is independent of `--mcp`.
+
+```sh
+npm create @vkma.dev/app my-app -- --preset router --skills
+```
+
+Run `npm run skills:sync` after a deferred install (`--no-install`), after
+cloning a project or to pick up new skills. The script uses `npx` and requires
+Node.js 22.20+. It links skills from installed `@vkma.dev/*` packages, including
+dev dependencies, into `.agents/skills/`. The `router` preset also maps navigation
+tasks to the [five router skills](https://vkma.dev/en/mcp/#vkma-router) in `AGENTS.md`.
 
 ## Keeping templates fresh
 
