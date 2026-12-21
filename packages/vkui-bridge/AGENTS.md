@@ -55,8 +55,8 @@ in English.
    alone** (`.catch(error => console.error(error))`): outside the
    sandbox the request is expected to fail, and the failure stays
    container-internal.
-4. **Zero runtime dependencies**, peers only (`bridge ^0.2.0`, `vkui
-   ^8.0.0`, `react ^18 || ^19`). Adding one is an explicit user
+4. **Zero runtime dependencies**, peers only (see `peerDependencies`
+   in `package.json`). Adding one is an explicit user
    decision.
 5. Node >= 22 (`engines` is a decision, not a lookup).
 

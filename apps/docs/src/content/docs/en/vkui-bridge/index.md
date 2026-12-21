@@ -15,7 +15,7 @@ npm install @vkma.dev/vkui-bridge
 # or: pnpm add / yarn add / bun add
 ```
 
-The package works with [`@vkma.dev/bridge`](/en/bridge/) version `^0.2.0`, VKUI 8 and React 18 or 19. The [create-app](/en/create-app/) `vkui` and `router` presets already include the provider.
+The package works with [`@vkma.dev/bridge`](/en/bridge/) version `^0.3.0`, VKUI 8 and React 18 or 19. The [create-app](/en/create-app/) `vkui` and `router` presets already include the provider.
 
 ## Use
 
@@ -62,6 +62,7 @@ Theme, inset and adaptivity handling follows [`@vkontakte/vk-bridge-react`](http
 
 - [Provider settings](/en/vkui-bridge/provider/)
 - [Hooks and their return values](/en/vkui-bridge/hooks/)
+- [Agent skill for connecting VKUI to Bridge](/en/mcp/#vkma-vkui-bridge)
 
 ## Links
 

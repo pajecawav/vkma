@@ -190,6 +190,12 @@ npx skills sync --include '@vkma.dev/*' -a codex -a opencode
 
 > Используй `vkma-tunnel`. По HTTPS вижу свежую сборку на телефоне, а внутри VK открывается старая. Проверь порт и профиль туннеля, подскажи, какой адрес сверить в кабинете VK.
 
+## vkma-vkui-bridge
+
+В пресетах `vkui` и `router` уже подключён [`@vkma.dev/vkui-bridge`](/vkui-bridge/). Скилл `vkma-vkui-bridge` поможет настроить [провайдер](/vkui-bridge/provider/), перейти с хуков `@vkontakte/vk-bridge-react` и проверить тему, безопасные отступы и адаптивность.
+
+> Используй `vkma-vkui-bridge`. После смены темы в VK приложение остаётся светлым. Сравни начальные настройки и `VKWebAppUpdateConfig`, проверь, не задана ли тема явно в провайдере.
+
 ## vkma-router
 
 В npm-пакете [`@vkma.dev/router`](/router/) есть пять скиллов для установленной версии роутера. Они работают без MCP и входа через VK ID.

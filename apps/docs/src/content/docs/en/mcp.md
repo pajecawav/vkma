@@ -190,6 +190,12 @@ Every preset includes [`@vkma.dev/tunnel`](/en/tunnel/). Use `vkma-tunnel` to op
 
 > Use `vkma-tunnel`. The HTTPS link shows my latest build on my phone, but VK opens an older one. Check the port and profile and tell me which URL to check in the VK dashboard.
 
+## vkma-vkui-bridge
+
+The `vkui` and `router` presets already use [`@vkma.dev/vkui-bridge`](/en/vkui-bridge/). Use `vkma-vkui-bridge` to configure the [provider](/en/vkui-bridge/provider/), migrate from `@vkontakte/vk-bridge-react` hooks or check the theme, safe-area insets and adaptivity.
+
+> Use `vkma-vkui-bridge`. My app stays light after I change the theme in VK. Compare the initial settings with `VKWebAppUpdateConfig` and check for a theme override in the provider.
+
 ## vkma-router
 
 The [`@vkma.dev/router`](/en/router/) npm package includes five skills for the installed router version. They work without MCP or VK ID sign-in.

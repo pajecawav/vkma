@@ -15,7 +15,7 @@ npm install @vkma.dev/vkui-bridge
 # или: pnpm add / yarn add / bun add
 ```
 
-Пакет работает с [`@vkma.dev/bridge`](/bridge/) версии `^0.2.0`, VKUI 8 и React 18 или 19. В пресетах `vkui` и `router` генератора [create-app](/create-app/) провайдер уже подключён.
+Пакет работает с [`@vkma.dev/bridge`](/bridge/) версии `^0.3.0`, VKUI 8 и React 18 или 19. В пресетах `vkui` и `router` генератора [create-app](/create-app/) провайдер уже подключён.
 
 ## Использование
 
@@ -62,6 +62,7 @@ createRoot(document.getElementById("root")!).render(
 
 - [Настройки провайдера](/vkui-bridge/provider/)
 - [Хуки и их возвращаемые значения](/vkui-bridge/hooks/)
+- [Скилл для настройки VKUI через Bridge](/mcp/#vkma-vkui-bridge)
 
 ## Ссылки
 

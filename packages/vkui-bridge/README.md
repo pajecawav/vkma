@@ -14,7 +14,7 @@ npm install @vkma.dev/vkui-bridge
 # or: pnpm add / yarn add / bun add
 ```
 
-Peers: `@vkma.dev/bridge ^0.2.0`, `@vkontakte/vkui ^8.0.0`, `react ^18 | ^19`.
+Peers: `@vkma.dev/bridge ^0.3.0`, `@vkontakte/vkui ^8.0.0`, `react ^18 | ^19`.
 
 ## Use
 
@@ -73,6 +73,19 @@ The resolvers behind the hooks are exported for tests and non-React consumers.
 - `transformVKBridgeAdaptivity(adaptivity)`: the bridge verdict to `AdaptivityProps`
 
 Types: `BridgeConfigData`, `BridgeAdaptivity`, `VKBridgeConfigProviderProps`.
+
+## Agent skills
+
+The [vkma-vkui-bridge skill for Codex and OpenCode](https://vkma.dev/en/mcp/#vkma-vkui-bridge)
+covers provider setup, hook migration, theme changes, insets and adaptivity.
+
+Accept the `create-app` skills prompt in the `vkui` or `router` preset or
+pass `--skills`. In an existing app, run `npm run skills:sync` if available,
+or use Node.js 22.20+:
+
+```sh
+npx skills sync --include '@vkma.dev/vkui-bridge' -a codex -a opencode
+```
 
 ## License
 
