@@ -92,6 +92,7 @@ To stop providing access, stop the tunnel. To change a stable OpenTunnel address
 - [Cloudflare Tunnel setup](/en/tunnel/cloudflared/)
 - [CLI commands](/en/tunnel/cli/)
 - [Node API](/en/tunnel/node-api/)
+- [Agent skill for testing on a phone](/en/mcp/#vkma-tunnel)
 
 ## Links
 

@@ -92,6 +92,7 @@ Quick Tunnel подходит для разовой проверки. Для а�
 - [Настройка Cloudflare Tunnel](/tunnel/cloudflared/)
 - [Команды CLI](/tunnel/cli/)
 - [Node API](/tunnel/node-api/)
+- [Скилл для проверки приложения на телефоне](/mcp/#vkma-tunnel)
 
 ## Ссылки
 

@@ -184,6 +184,12 @@ Every preset includes [`@vkma.dev/deploy`](/en/deploy/) in `devDependencies`. Up
 
 > Use `vkma-deploy-ci`. Check that the release will switch only production URLs and keep the development tunnel address. Show the plan with `--dry-run` without uploading the build.
 
+## vkma-tunnel
+
+Every preset includes [`@vkma.dev/tunnel`](/en/tunnel/). Use `vkma-tunnel` to open a local build on a phone over HTTPS, configure the Vite plugin or CLI, or troubleshoot [Vite 403 errors](/en/tunnel/config/).
+
+> Use `vkma-tunnel`. The HTTPS link shows my latest build on my phone, but VK opens an older one. Check the port and profile and tell me which URL to check in the VK dashboard.
+
 ## vkma-router
 
 The [`@vkma.dev/router`](/en/router/) npm package includes five skills for the installed router version. They work without MCP or VK ID sign-in.

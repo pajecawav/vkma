@@ -150,6 +150,18 @@ For editor autocomplete, add `"$schema": "https://unpkg.com/@vkma.dev/tunnel/sch
 - The package stores identities in `$XDG_DATA_HOME/vkma/tunnel/<profile>.json` with mode `0600`. Delete the file or run `reset` to drop one. The old URL then stops working, and the next run creates a new one.
 - To self-host, run your own opentunnel server and point `opentunnel.api` (or `OPENTUNNEL_API`) at it.
 
+## Agent skills
+
+The [vkma-tunnel skill for Codex and OpenCode](https://vkma.dev/en/mcp/#vkma-tunnel)
+covers Vite and CLI setup, testing inside VK and troubleshooting routes and 403 errors.
+
+Accept the `create-app` skills prompt or pass `--skills`. In an existing
+app, run `npm run skills:sync` if available, or use Node.js 22.20+:
+
+```sh
+npx skills sync --include '@vkma.dev/tunnel' -a codex -a opencode
+```
+
 ## Notes
 
 - A tunnel URL is public. Anyone who has it reaches your dev server. opentunnel has no authentication. If a URL leaks, run `reset`.
