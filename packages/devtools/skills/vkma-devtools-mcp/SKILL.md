@@ -104,3 +104,8 @@ Report the client, method, send sequence, observed outcome and relevant
 app code. Keep personal data and free-text secrets out of the report.
 After a fix, repeat the same user action with a fresh watermark and
 compare the app's visible result with the paired response.
+
+## References
+
+- [Devtools MCP reference](https://vkma.dev/en/devtools/mcp.md) — check tool inputs, cursor rules, outcome codes and redaction limits against the connected server's tool schemas.
+- [VK Bridge event index](https://dev.vk.ru/ru/bridge/overview) and [VK error codes](https://dev.vk.ru/ru/bridge/getting-started) — look up the observed method and `error_type` before suggesting a fix.

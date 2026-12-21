@@ -78,3 +78,9 @@ Verify one interaction in the standalone panel and the same page's floating
 panel. Record the method and outcome before reloading: a reload clears that
 client's history. Share field names or sanitized examples only. Copy URL
 includes the original launch credentials even when the card blurs them.
+
+## References
+
+- [Vite](https://vkma.dev/en/devtools/vite.md) and [Rsbuild](https://vkma.dev/en/devtools/rsbuild.md) — check adapter options, remote access and socket setup.
+- [Panel guide](https://vkma.dev/en/devtools/panel.md) — check timeline filters, client selection and the scope of Execute.
+- [VK Bridge event index](https://dev.vk.ru/ru/bridge/overview) — compare the observed request and response with the method's documented payloads and supported platforms.
