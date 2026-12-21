@@ -1,5 +1,5 @@
 import bridge from "@vkma.dev/bridge";
-import type { VKBridgeEvent } from "@vkma.dev/bridge";
+import type { VKBridgeSubscribeHandler } from "@vkma.dev/bridge";
 import type { ColorSchemeType, SafeAreaInsets } from "@vkontakte/vkui";
 import { useEffect, useLayoutEffect, useState } from "react";
 import {
@@ -30,7 +30,7 @@ export function useBridgeAppearance(): ColorSchemeType | undefined {
 				setAppearance(next);
 			}
 		};
-		const handleBridgeEvent = (event: VKBridgeEvent): void => {
+		const handleBridgeEvent: VKBridgeSubscribeHandler = event => {
 			const data = event.detail.data as BridgeConfigData;
 			if (
 				event.detail.type !== "VKWebAppUpdateConfig" ||
@@ -60,7 +60,7 @@ export function useBridgeAppearance(): ColorSchemeType | undefined {
 export function useBridgeInsets(): SafeAreaInsets | undefined {
 	const [insets, setInsets] = useState<SafeAreaInsets | null>(null);
 	useIsomorphicLayoutEffect(() => {
-		const handleBridgeEvent = (event: VKBridgeEvent): void => {
+		const handleBridgeEvent: VKBridgeSubscribeHandler = event => {
 			const insets = resolveInsets(event);
 			if (insets !== null) {
 				setInsets(insets);
@@ -88,7 +88,7 @@ export function useBridgeAdaptivity(): BridgeAdaptivity {
 			}
 			setBridgeAdaptivity(resolveAdaptivity(data));
 		};
-		const handleBridgeEvent = (event: VKBridgeEvent): void => {
+		const handleBridgeEvent: VKBridgeSubscribeHandler = event => {
 			const data = event.detail.data as BridgeConfigData;
 			if (event.detail.type !== "VKWebAppUpdateConfig") {
 				return;

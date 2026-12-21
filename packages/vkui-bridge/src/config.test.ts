@@ -1,9 +1,8 @@
-import type { VKBridgeEvent } from "@vkma.dev/bridge";
 import { describe, expect, it } from "vitest";
 import { resolveAdaptivity, resolveAppearance, resolveInsets } from "./config.ts";
 
-const event = (type: string, data: unknown): VKBridgeEvent =>
-	({ detail: { type, data } }) as VKBridgeEvent;
+const event = (type: string, data: unknown) =>
+	({ detail: { type, data } }) as Parameters<typeof resolveInsets>[0];
 
 describe("resolveAppearance", () => {
 	it("prefers the modern appearance field", () => {

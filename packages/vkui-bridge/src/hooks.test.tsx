@@ -1,4 +1,4 @@
-import type { VKBridgeEvent } from "@vkma.dev/bridge";
+import type { VKBridgeSubscribeHandler } from "@vkma.dev/bridge";
 import { createElement } from "react";
 import { act } from "react";
 import { createRoot } from "react-dom/client";
@@ -6,7 +6,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { useBridgeAdaptivity, useBridgeAppearance, useBridgeInsets } from "./hooks.ts";
 
 const state = vi.hoisted(() => ({
-	listeners: [] as Array<(event: VKBridgeEvent) => void>,
+	listeners: [] as VKBridgeSubscribeHandler[],
 	isEmbedded: true,
 	sendResults: new Map<string, unknown>(),
 	sends: [] as string[],
@@ -14,7 +14,7 @@ const state = vi.hoisted(() => ({
 
 vi.mock("@vkma.dev/bridge", () => ({
 	default: {
-		subscribe: (listener: (event: VKBridgeEvent) => void) => {
+		subscribe: (listener: VKBridgeSubscribeHandler) => {
 			state.listeners.push(listener);
 			return () => {
 				state.listeners = state.listeners.filter(other => other !== listener);
@@ -32,7 +32,7 @@ vi.mock("@vkma.dev/bridge", () => ({
 const emit = (type: string, data: unknown): void => {
 	act(() => {
 		for (const listener of state.listeners) {
-			listener({ detail: { type, data } } as VKBridgeEvent);
+			listener({ detail: { type, data } } as Parameters<VKBridgeSubscribeHandler>[0]);
 		}
 	});
 };

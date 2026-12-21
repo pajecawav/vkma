@@ -1,4 +1,4 @@
-import type { VKBridgeEvent } from "@vkma.dev/bridge";
+import type { AnyReceiveMethodName, VKBridgeEvent } from "@vkma.dev/bridge";
 import type { ColorSchemeType, SafeAreaInsets } from "@vkontakte/vkui";
 
 /**
@@ -70,7 +70,7 @@ const VIRTUAL_KEYBOARD_HEIGHT = 150;
  * already beyond the keyboard's ceiling is clamped to zero so the layout
  * doesn't absorb the transient keyboard (`useInsets` parity).
  */
-export function resolveInsets(event: VKBridgeEvent): SafeAreaInsets | null {
+export function resolveInsets(event: VKBridgeEvent<AnyReceiveMethodName>): SafeAreaInsets | null {
 	const { type, data } = event.detail;
 	if (type !== "VKWebAppUpdateInsets" && type !== "VKWebAppUpdateConfig") {
 		return null;

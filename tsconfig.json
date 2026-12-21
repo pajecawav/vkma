@@ -11,6 +11,7 @@
 		{ "path": "./packages/create-app" },
 		{ "path": "./packages/protocol" },
 		{ "path": "./packages/router" },
+		{ "path": "./packages/vkui-bridge" },
 		{ "path": "./packages/ui" }
 	]
 }
