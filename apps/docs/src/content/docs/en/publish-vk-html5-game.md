@@ -1,13 +1,15 @@
 ---
-title: "How to test and publish an HTML5 game on VK"
-description: "Build a minimal HTML5 game with VK Bridge, host it over HTTPS, test it in VK Games, and submit it to the catalog."
+title: "How to build and publish an HTML5 game on VK"
+description: "Create a JavaScript game or bring an existing browser game to VK Games. Build a clicker, connect VK Bridge, set up hosting and prepare for review."
 sidebar:
     label: "Publish an HTML5 game"
 ---
 
-This guide covers **VK Games**, the HTML5 games that run inside VK. The separate VK Play distribution platform uses a different publishing process. If you already have a game, add `VKWebAppInit` to its entry point and skip to hosting.
+Build a JavaScript clicker without a game engine, connect VK Bridge and run the game inside VK on desktop and mobile. This guide covers **VK Games**. The separate VK Play platform has its own publishing process.
 
-## 1. Build a minimal game
+If you already have a browser game, keep your engine and build process. Call `VKWebAppInit` in the entry point before loading large assets, as in the example below, then skip to [hosting the game](#2-register-and-host-the-game).
+
+## 1. Build a JavaScript clicker and connect VK Bridge
 
 The score button checks that the HTML and JavaScript loaded. The line below it shows separately whether the [official VK Bridge](https://dev.vk.ru/ru/games/bridge) replied to `VKWebAppInit`. That helps distinguish a broken game build from a failed VK connection.
 
@@ -71,11 +73,19 @@ Open the local address from the terminal. Clicking the button should increase th
 2. Host the contents of `dist/` over public HTTPS. Use [VK Games static hosting](https://dev.vk.ru/ru/games/development/hosting/overview) or your own HTTPS server. Open the URL directly and check that the HTML and assets load.
 3. In [Settings → Placement](https://dev.vk.ru/ru/games/settings/general/placement), set the URL for the platforms you want to support. To test privately, enable development mode and set a separate development URL. Copy the game link from the dashboard and open it as an administrator.
 
-## 3. Test the game and submit it for review
+## 3. Test the game in a browser and on a phone
 
 - **The direct URL works, but the game will not open in VK on the web.** Check the console for iframe restrictions. Your `X-Frame-Options` and `Content-Security-Policy: frame-ancestors` headers must allow the VK host to embed the game.
 - **The game works in a browser but fails on a phone.** Check the mobile platform URL, confirm the certificate is trusted, and make sure all assets load over HTTPS. Open the game link inside the VK mobile client.
 - **There is no response to `VKWebAppInit`.** Make sure you launched the game inside VK. The [VKMA Devtools extension](/en/devtools/extension/) can inspect the actual message exchange on desktop.
+
+## 4. Prepare for VK Games moderation
+
+The sample clicker tests startup. Score a few points and reload the page: the score resets because `score` only lives in memory. Before publishing your own game, check:
+
+- **Saved progress.** Finish a level, close the game and continue on another device with the same account. Sync progress using [VKWebAppStorageSet](https://dev.vk.ru/en/bridge/VKWebAppStorageSet) and [VKWebAppStorageGet](https://dev.vk.ru/en/bridge/VKWebAppStorageGet) or your own server.
+- **Sound when minimized.** Minimize the game while music is playing. The audio should stop. Repeat with music muted: it should stay muted when you return. See [game minimize and restore events](https://dev.vk.ru/en/games/how-to/handle-minimize-and-restore-events).
+- **Mobile controls.** Make sure VK client buttons leave the menu, pause button and other game controls accessible.
 
 Uploading the files and listing the game in the catalog are separate steps. Once the game works, prepare the description, icon, and screenshots, then follow the [VK Games catalog submission process](https://dev.vk.ru/ru/games/catalog/moderation).
 
@@ -84,3 +94,4 @@ Uploading the files and listing the game in the catalog are separate steps. Once
 - Check the launch requirements for each platform in the official [VK Games getting-started guide](https://dev.vk.ru/en/games/getting-started).
 - If the issue only occurs on a phone, check VK Bridge requests and responses with the [remote inspector](/en/devtools/inspector/).
 - If you plan to monetize the game, read [VK Games’ advertising requirements](https://dev.vk.ru/en/games/monetization/ad/overview).
+- [Review your game with VK Dev MCP and official VK skills](/en/mcp/#review-a-game-for-vk-games).

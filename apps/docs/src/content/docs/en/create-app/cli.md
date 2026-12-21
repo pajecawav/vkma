@@ -25,18 +25,21 @@ npm requires `--` before flags. Do not add this separator for pnpm, yarn or bunx
 
 ## Flags
 
-| Flag              | Meaning                                               |
-| ----------------- | ----------------------------------------------------- |
-| `--preset <id>`   | Preset: `base`, `vkui` or `router` (default `router`) |
-| `--pm <id>`       | Package manager: `npm` \| `pnpm` \| `yarn` \| `bun`   |
-| `--no-install`    | Skip installing dependencies after the scaffold       |
-| `--no-git`        | Skip git repository init                              |
-| `-V`, `--version` | Print the version of `@vkma.dev/create-app`           |
-| `-h`, `--help`    | Print help                                            |
+| Flag              | Meaning                                                                   |
+| ----------------- | ------------------------------------------------------------------------- |
+| `--preset <id>`   | Preset: `base`, `vkui` or `router` (default `router`)                     |
+| `--pm <id>`       | Package manager: `npm` \| `pnpm` \| `yarn` \| `bun`                       |
+| `--no-install`    | Skip installing dependencies after the scaffold                           |
+| `--no-git`        | Skip git repository init                                                  |
+| `--mcp`           | Create `.mcp.json` with VK Dev MCP, plus VKUI MCP for `vkui` and `router` |
+| `-V`, `--version` | Print the version of `@vkma.dev/create-app`                               |
+| `-h`, `--help`    | Print help                                                                |
 
 The `--flag=value` form is supported, for example `--preset=base`. An unknown flag or missing required value causes an error.
 
 By default, the generator uses the package manager you launched it with. Pass `--pm` to choose another.
+
+The interactive MCP prompt defaults to **Yes**. In CI, only `--mcp` creates the config. The generator preserves an existing `.mcp.json`. See [MCP and skills for VK Mini Apps](/en/mcp/).
 
 ## Interactive mode
 

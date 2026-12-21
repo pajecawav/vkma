@@ -48,6 +48,8 @@ describe("head", () => {
 			["en/create-vk-mini-app/index.html", "https://vkma.dev/en/create-vk-mini-app/"],
 			["publish-vk-html5-game/index.html", "https://vkma.dev/publish-vk-html5-game/"],
 			["en/publish-vk-html5-game/index.html", "https://vkma.dev/en/publish-vk-html5-game/"],
+			["mcp/index.html", "https://vkma.dev/mcp/"],
+			["en/mcp/index.html", "https://vkma.dev/en/mcp/"],
 		] as const) {
 			const h = head(page(rel));
 			expect(h, rel).toContain(`<link rel="canonical" href="${canonical}">`);
@@ -65,6 +67,8 @@ describe("head", () => {
 			["en/create-vk-mini-app/index.html", "og/en-create-vk-mini-app.png"],
 			["publish-vk-html5-game/index.html", "og/publish-vk-html5-game.png"],
 			["en/publish-vk-html5-game/index.html", "og/en-publish-vk-html5-game.png"],
+			["mcp/index.html", "og/mcp.png"],
+			["en/mcp/index.html", "og/en-mcp.png"],
 		]) {
 			const h = head(page(rel));
 			expect(h, rel).toContain(

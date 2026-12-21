@@ -131,6 +131,7 @@ const LANG: Record<string, string> = {
 	sh: "bash",
 	jsonc: "jsonc",
 	json: "json",
+	toml: "toml",
 	yaml: "yaml",
 	css: "css",
 	js: "javascript",

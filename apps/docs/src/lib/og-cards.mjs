@@ -32,6 +32,22 @@ export const guideCards = new Map([
 			subtitle: "VK Games · From launch to listing",
 		},
 	],
+	[
+		"mcp",
+		{
+			art: "mcp",
+			title: ["VK Mini Apps", "MCP и скиллы"],
+			subtitle: "VK Games · Сохранение прогресса и отладка VK Bridge",
+		},
+	],
+	[
+		"en/mcp",
+		{
+			art: "mcp",
+			title: ["VK Mini Apps", "MCP and skills"],
+			subtitle: "VK Games · Saving progress and debugging VK Bridge",
+		},
+	],
 ]);
 
 /** Path relative to public/ and dist/. */

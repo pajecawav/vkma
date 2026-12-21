@@ -1,12 +1,13 @@
 ---
-title: "VK Mini Apps quick start"
-description: What vkma.dev is, a quick start with create-app, and the package map.
+title: "Build VK Mini Apps and HTML5 games for VK"
+description: "Create a mini app or game for VK, connect VK Bridge, test on a phone and publish your project on VK Mini Apps or VK Games."
 ---
 
-The `@vkma.dev/*` packages help you build and debug VK Mini Apps. Start with a generated project or add the packages you need to an existing app. Each package can be used separately.
+For a mini app, start with a React and Vite template. For VK Games, bring an existing browser game or build a JavaScript clicker. In both cases, [devtools](/en/devtools/) show the VK Bridge requests your project sent and the responses from VK.
 
 - [Build a VK Mini App with React and Vite](/en/create-vk-mini-app/)
-- [Test and publish an HTML5 game on VK](/en/publish-vk-html5-game/)
+- [Build and publish an HTML5 game on VK Games](/en/publish-vk-html5-game/)
+- [Set up MCP and skills for VK Mini Apps and games](/en/mcp/)
 
 ## Quick start
 
@@ -14,7 +15,7 @@ The `@vkma.dev/*` packages help you build and debug VK Mini Apps. Start with a g
 npm create @vkma.dev/app my-app
 ```
 
-Choose a preset in the terminal and confirm dependency installation. The generator also offers to initialize Git. When running without an interactive terminal, pass the options explicitly:
+Choose a mini app preset in the terminal and confirm dependency installation. The generator also offers to initialize Git. When running without an interactive terminal, pass the options explicitly:
 
 ```sh
 npm create @vkma.dev/app my-app -- --preset router

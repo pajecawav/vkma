@@ -21,7 +21,7 @@ For other clients, install the skills separately with Node.js 22.20 or later:
 npx skills add https://github.com/VKCOM/vk-dev-agent-kit
 ```
 
-See [MCP setup and example prompts](https://vkma.dev/en/vk-mini-apps-mcp/).
+See [MCP setup and example prompts](https://vkma.dev/en/mcp/).
 
 ### Local devtools MCP
 

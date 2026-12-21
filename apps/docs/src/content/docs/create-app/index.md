@@ -48,6 +48,7 @@ npm run dev
 - [Выбор пресета](/create-app/presets/)
 - [Флаги CLI и запуск в CI](/create-app/cli/)
 - [Файлы и скрипты проекта](/create-app/structure/)
+- [VK Dev MCP, VKUI MCP и скиллы для ИИ-агентов](/mcp/)
 
 ## Ссылки
 

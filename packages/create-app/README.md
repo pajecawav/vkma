@@ -60,7 +60,7 @@ version differs from the preset's. Devtools MCP is separate: the Vite plugin
 starts with `mcp: false` and the generated README explains how to connect it.
 
 Your MCP client starts the servers. Sign in with VK ID through your agent to read
-VK documentation. See [VK Mini Apps MCP and skills](https://vkma.dev/en/vk-mini-apps-mcp/)
+VK documentation. See [VK Mini Apps MCP and skills](https://vkma.dev/en/mcp/)
 for client setup, skill installation and a test prompt.
 
 ## Keeping templates fresh

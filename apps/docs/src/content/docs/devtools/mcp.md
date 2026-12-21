@@ -56,6 +56,7 @@ vkmaDevtools({
 {
     "mcpServers": {
         "vkma": {
+            "type": "http",
             "url": "http://localhost:5173/__vkma/__mcp",
             "headers": {
                 "Origin": "http://localhost:5173"
@@ -191,6 +192,7 @@ vkmaDevtools({
 
 ## Дальше
 
+- [Как подключить devtools вместе с VK Dev MCP, VKUI MCP и скиллами](/mcp/)
 - [Работа с панелью](/devtools/panel/)
 - [Настройка Vite](/devtools/vite/)
 - [Настройка Rsbuild](/devtools/rsbuild/)

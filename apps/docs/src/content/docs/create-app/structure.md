@@ -16,6 +16,8 @@ my-app/
 ├── vite.config.ts          # react() + vkmaDevtools() + vkmaTunnel()
 ├── vkma-deploy.config.ts   # appId, staticPath, endpoints
 ├── .gitignore
+├── .mcp.json               # серверы документации, если выбран MCP
+├── AGENTS.md               # инструкции для ИИ-агента
 ├── README.md               # как запускать и деплоить
 └── src/
     ├── main.tsx            # VKWebAppInit + провайдеры + роутер
@@ -52,7 +54,7 @@ import { vkmaTunnel } from "@vkma.dev/tunnel/vite";
 import { defineConfig } from "vite";
 
 export default defineConfig({
-    plugins: [react(), vkmaDevtools(), vkmaTunnel({ enabled: false })],
+    plugins: [react(), vkmaDevtools({ mcp: false }), vkmaTunnel({ enabled: false })],
 });
 ```
 

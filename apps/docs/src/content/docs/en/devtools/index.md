@@ -1,6 +1,6 @@
 ---
-title: "Debugging VK Bridge"
-description: "Choose and connect devtools: a dev-server plugin, browser extension or inspector."
+title: "Debugging VK Bridge in VK Mini Apps and games"
+description: "Check HTML5 game or mini app startup and inspect VK Bridge responses on desktop and mobile with the Vite plugin, browser extension or inspector."
 sidebar:
     order: 0
     label: "Overview"
@@ -10,12 +10,12 @@ The devtools panel shows VK Bridge requests, responses and host events. Use it t
 
 ## Choose a connection method
 
-| Where you debug the app                             | What to use                                  |
-| --------------------------------------------------- | -------------------------------------------- |
-| Local Vite project                                  | [Vite plugin](/en/devtools/vite/)            |
-| Local Rsbuild project                               | [Rsbuild adapter](/en/devtools/rsbuild/)     |
-| Mini app on a VK website in Chrome or Firefox       | [Browser extension](/en/devtools/extension/) |
-| Mini app on a phone or a page without the extension | [Inspector](/en/devtools/inspector/)         |
+| Where you debug the app                              | What to use                                  |
+| ---------------------------------------------------- | -------------------------------------------- |
+| Local Vite project                                   | [Vite plugin](/en/devtools/vite/)            |
+| Local Rsbuild project                                | [Rsbuild adapter](/en/devtools/rsbuild/)     |
+| Game or mini app on VK in Chrome or Firefox          | [Browser extension](/en/devtools/extension/) |
+| Game or mini app on a phone or without the extension | [Inspector](/en/devtools/inspector/)         |
 
 The extension and inspector do not need a dev server. The inspector requires running a snippet on the app page.
 

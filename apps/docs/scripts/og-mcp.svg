@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="326" height="236" viewBox="0 0 326 236">
+	<path d="M75 118h65m-65 0h19q14 0 14-14V58q0-20 20-20h12M75 118h19q14 0 14 14v46q0 20 20 20h12" fill="none" stroke="#71aaff" stroke-width="3"/>
+	<g fill="#151d2b" stroke="#6984b3" stroke-width="2">
+		<rect x="7" y="84" width="68" height="68" rx="15"/>
+		<rect x="140" y="11" width="177" height="54" rx="12"/>
+		<rect x="140" y="91" width="177" height="54" rx="12"/>
+		<rect x="140" y="171" width="177" height="54" rx="12"/>
+	</g>
+	<path d="m22 107 12 11-12 11m20 0h16" fill="none" stroke="#e1ebff" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+	<g fill="#71aaff">
+		<circle cx="163" cy="38" r="5"/>
+		<circle cx="163" cy="118" r="5"/>
+		<circle cx="163" cy="198" r="5"/>
+	</g>
+	<g fill="#e1ebff" font-family="monospace" font-size="18">
+		<text x="181" y="44">VK Dev</text>
+		<text x="181" y="124">VKUI</text>
+		<text x="181" y="204">devtools</text>
+	</g>
+</svg>

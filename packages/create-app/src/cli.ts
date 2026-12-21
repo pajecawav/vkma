@@ -185,9 +185,7 @@ async function main(): Promise<number> {
 	}
 	s.stop(`Scaffolded into ${targetDir}`);
 	if (result.mcpConfig === "written") {
-		p.log.info(
-			"VK Dev MCP: sign in with VK ID via your agent. https://vkma.dev/vk-mini-apps-mcp/",
-		);
+		p.log.info("VK Dev MCP: sign in with VK ID via your agent. https://vkma.dev/mcp/");
 	} else if (result.mcpConfig === "existing") {
 		p.log.warn("Kept the existing .mcp.json.");
 	}

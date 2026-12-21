@@ -56,6 +56,7 @@ Add an HTTP server to your MCP client. This local connection example is for clie
 {
     "mcpServers": {
         "vkma": {
+            "type": "http",
             "url": "http://localhost:5173/__vkma/__mcp",
             "headers": {
                 "Origin": "http://localhost:5173"
@@ -191,6 +192,7 @@ Free-text secrets cannot be reliably scrubbed. Redaction cannot be disabled. Tre
 
 ## Next
 
+- [Connect devtools alongside VK Dev MCP, VKUI MCP and skills](/en/mcp/)
 - [Using the panel](/en/devtools/panel/)
 - [Vite setup](/en/devtools/vite/)
 - [Rsbuild setup](/en/devtools/rsbuild/)

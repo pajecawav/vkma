@@ -48,6 +48,7 @@ The `vkui` and `router` presets already connect the [VKUI provider](/en/vkui-bri
 - [Choosing a preset](/en/create-app/presets/)
 - [CLI flags and CI runs](/en/create-app/cli/)
 - [Project files and scripts](/en/create-app/structure/)
+- [VK Dev MCP, VKUI MCP and skills for AI agents](/en/mcp/)
 
 ## Links
 

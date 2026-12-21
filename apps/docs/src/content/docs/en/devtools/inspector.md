@@ -1,19 +1,19 @@
 ---
-title: "Inspector on a phone and in a published app"
-description: "Connect a page to inspect.vkma.dev, inspect VK Bridge events and troubleshoot connection limits."
+title: "How to debug VK games and mini apps on a phone"
+description: "Connect the remote inspector to an HTML5 game or mini app on Android and iOS. Check VKWebAppInit and other VK Bridge events from your computer."
 sidebar:
     order: 6
     label: "Inspector"
 ---
 
-The inspector lets you view VK Bridge traffic and call methods on a page from another device. For example, open the mini app in VK on your phone and the panel on your computer. No dev server or browser extension is needed.
+Open a game or mini app inside VK on your phone and the inspector panel on your computer. Use the panel to inspect VK Bridge requests and responses and call methods on the page. No dev server or browser extension is needed.
 
 ## Connecting a page
 
 1. Open [inspect.vkma.dev](https://inspect.vkma.dev) on your computer and click **Connect**.
 2. Copy the entire generated `<script>` tag. Keep both URL parameters, `id` and `k`.
 3. Add the tag first in `<head>`, before the app scripts.
-4. Open the mini app. Approve its connection in the panel with **Allow** or **Always allow**.
+4. Open the game or mini app inside VK. Approve its connection in the panel with **Allow** or **Always allow**.
 
 The tag's URL looks like this. The panel provides the values for `PANEL_ID` and `PUBLIC_KEY`:
 
@@ -22,6 +22,10 @@ The tag's URL looks like this. The panel provides the values for `PANEL_ID` and 
 ```
 
 Do not construct a URL with just `id`. Without `k`, the inspector will not send data to the panel. Remove the tag from your app after debugging.
+
+## If a game gets stuck on the loading screen
+
+Connect the inspector before the game engine loads. [Open the game from the VK Games dashboard link](/en/publish-vk-html5-game/) and find `VKWebAppInit` in the timeline. If there's no send, check whether the code waits for all textures and sounds to load before initializing the bridge. If the host already responded successfully, check what condition hides the game's loading screen.
 
 ## The console variant
 

@@ -50,5 +50,6 @@ Select which URLs to update, then verify them under **Placement**. If the develo
 ## Next steps
 
 - Add screens and navigation with the [router guide](/en/router/).
+- [Set up MCP and skills](/en/mcp/) so your AI agent can check the code against VK docs and inspect bridge responses.
 - Once the app is ready for users, check VK’s requirements and [submit it to the mini app catalog](https://dev.vk.ru/en/mini-apps/catalog/moderation).
 - If you are building a game, see [testing and publishing an HTML5 game on VK](/en/publish-vk-html5-game/).

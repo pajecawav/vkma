@@ -121,8 +121,8 @@ function structure(locale) {
 function renderLlms(locale) {
 	const summary =
 		locale === "en"
-			? "Tooling for VK Mini Apps: bridge, router, devtools, deploy and API schemas. Every page is also served as markdown at its URL plus `.md`."
-			: "Инструменты для VK Mini Apps: мост, роутер, devtools, деплой и схемы. Каждая страница доступна как markdown по своему URL плюс `.md`.";
+			? "Guides and tools for VK Mini Apps and HTML5 games on VK Games: VK Bridge, debugging and publishing. Every page is also served as markdown at its URL plus `.md`."
+			: "Гайды и инструменты для VK Mini Apps и HTML5-игр в VK Games: VK Bridge, отладка и публикация. Каждая страница доступна как markdown по своему URL плюс `.md`.";
 	// Subpages link by their short sidebar label — the "## package" section
 	// heading carries the context, the SEO title would only parrot the
 	// description. Package indexes keep their full overview title. llms-full

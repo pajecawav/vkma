@@ -105,6 +105,7 @@ describe("llms.txt", () => {
 			const locale = llms.startsWith("en/") ? "en/" : "";
 			expect(content, llms).toContain(`https://vkma.dev/${locale}create-vk-mini-app.md`);
 			expect(content, llms).toContain(`https://vkma.dev/${locale}publish-vk-html5-game.md`);
+			expect(content, llms).toContain(`https://vkma.dev/${locale}mcp.md`);
 		}
 	});
 

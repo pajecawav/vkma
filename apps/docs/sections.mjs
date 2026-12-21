@@ -11,7 +11,7 @@ export const SITE = "https://vkma.dev";
 export const START = {
 	label: "Быстрый старт",
 	translations: { en: "Quick start" },
-	guides: ["create-vk-mini-app", "publish-vk-html5-game"],
+	guides: ["create-vk-mini-app", "publish-vk-html5-game", "mcp"],
 };
 
 export const PACKAGES = [
