@@ -591,16 +591,15 @@ export function createApp(options: AppOptions | AppDefinitionOptions): any {
 	// identity. The router matches `from` at navigation time and stores
 	// the real location in history.state.__tempLocation, so the raw modal
 	// path still deep-links and the mask survives reload)
-	const routeMasks = pendingMasks.map(
-		mask =>
-			createRouteMask({
-				routeTree: rootRoute as never,
-				from: mask.from,
-				to: mask.to,
-				// modal routes are children of their panel, so the params ($id, …)
-				// are shared, forward them to the displayed location wholesale
-				params: true,
-			} as never) as RouteMask<any>,
+	const routeMasks = pendingMasks.map(mask =>
+		createRouteMask<AnyRoute, string, string>({
+			routeTree: rootRoute,
+			from: mask.from,
+			to: mask.to,
+			// modal routes are children of their panel, so the params ($id, …)
+			// are shared, forward them to the displayed location wholesale
+			params: true,
+		}),
 	);
 
 	for (const {

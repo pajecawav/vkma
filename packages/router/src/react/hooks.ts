@@ -108,9 +108,8 @@ export interface ModalRef<TProps = unknown> {
  */
 export function useModalProps<TProps>(ref: ModalRef<TProps>): TProps | undefined;
 export function useModalProps<T = unknown>(): T | undefined;
-export function useModalProps(_ref?: ModalRef): unknown {
+export function useModalProps(): unknown {
 	// the handle is a TYPE-LEVEL anchor only: the props ride history.state
-	void _ref;
 	const modal = useRouterState({ select: state => readModalState(state.location.state) });
 	const scoped = useContext(ModalPropsContext);
 	const unscoped = useLastWhileUndefined(modal?.props);

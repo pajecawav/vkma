@@ -35,6 +35,13 @@ export const SIGNALING: Pick<PeerOptions, "host" | "secure" | "port"> = {
 	port: 443,
 };
 
+/** Both peers use the same broker and STUN policy, with PeerJS logging off by default. */
+export function peerOptions(): PeerOptions {
+	// PeerJS declares an options class but ships no public constructor.
+	// oxlint-disable-next-line typescript/no-unsafe-class-instance-assignment
+	return { ...SIGNALING, config: { iceServers: ICE_SERVERS } };
+}
+
 /** Collector heartbeat, also the host's online TTL clock (15 s). */
 export const HEARTBEAT_MS = 5_000;
 /** Event batch cadence (the devtools collector's flush rhythm). */

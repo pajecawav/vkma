@@ -12,7 +12,7 @@
 import { isHostingUrl } from "../api/destination.ts";
 import { PLATFORM_LABELS } from "../constants.ts";
 import type { DeployResult } from "../deploy/flow.ts";
-import type { DeployError } from "../errors.ts";
+import { isDeployError } from "../errors.ts";
 import type { Redactor } from "../redact.ts";
 import { paint as paintText, type ColorName } from "./color.ts";
 
@@ -443,10 +443,7 @@ export class CliLogger {
 	public fail(error: unknown, verbose: boolean): void {
 		this.spinnerStop();
 		if (this.mode === "json") {
-			const payload =
-				error instanceof Error && typeof (error as DeployError).toJSON === "function"
-					? (error as DeployError).toJSON()
-					: { message: String(error) };
+			const payload = isDeployError(error) ? error.toJSON() : { message: String(error) };
 			this.emit({
 				level: "error",
 				event: "error",
@@ -455,9 +452,8 @@ export class CliLogger {
 			});
 			return;
 		}
-		const deployError = error as DeployError;
 		const hint =
-			deployError instanceof Error && deployError.kind === "aborted"
+			isDeployError(error) && error.kind === "aborted"
 				? "canceled"
 				: error instanceof Error
 					? error.message
@@ -473,12 +469,9 @@ export class CliLogger {
 				),
 			);
 		}
-		if (verbose && deployError instanceof Error && deployError.details !== undefined) {
+		if (verbose && isDeployError(error) && error.details !== undefined) {
 			this.writeErr(
-				this.paint(
-					JSON.stringify(this.redactor.redact(deployError.details), null, 2),
-					"dim",
-				),
+				this.paint(JSON.stringify(this.redactor.redact(error.details), null, 2), "dim"),
 			);
 		}
 	}

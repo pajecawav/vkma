@@ -519,14 +519,14 @@ if (dialog) {
 		$$("[data-search]").forEach(button => button.addEventListener("click", open));
 		input.addEventListener("input", () => void run(input.value));
 		list.addEventListener("click", event => {
-			const item = (event.target as Element).closest(".sd-r") as HTMLElement | null;
+			const item = (event.target as Element).closest<HTMLElement>(".sd-r");
 			const url = item?.dataset.url;
 			if (url) {
 				location.href = url;
 			}
 		});
 		list.addEventListener("pointermove", event => {
-			const item = (event.target as Element).closest(".sd-r") as HTMLElement | null;
+			const item = (event.target as Element).closest<HTMLElement>(".sd-r");
 			if (!item) {
 				return;
 			}

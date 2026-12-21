@@ -4,6 +4,7 @@ export default defineOxfmtConfig({
 	ignorePatterns: [
 		"NOTES.md",
 		"**/.astro",
+		"**/*.astro",
 		"**/web-ext-artifacts",
 		"**/packages/api-schema/schema",
 		"**/packages/api-schema/src/generated",

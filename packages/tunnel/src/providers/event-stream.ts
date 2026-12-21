@@ -39,7 +39,7 @@ export function createEventStream(
 	};
 
 	async function* merged(): AsyncGenerator<TunnelEvent> {
-		while (!cancelled) {
+		for (;;) {
 			while (pendingCount > 0) {
 				const event = queue[read] as TunnelEvent;
 				queue[read] = undefined;
@@ -47,7 +47,7 @@ export function createEventStream(
 				pendingCount -= 1;
 				yield event;
 			}
-			if (finished) {
+			if (finished || cancelled) {
 				return;
 			}
 			await new Promise<void>(resolve => {

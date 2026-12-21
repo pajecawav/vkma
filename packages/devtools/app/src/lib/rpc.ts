@@ -177,8 +177,9 @@ export function useVkma(embeddedClientId?: string): VkmaConnection {
 			// explicit close every reconnect() leaks the previous WebSocket.
 			liveClient?.close?.();
 		};
-		// eslint-disable-next-line react-hooks/exhaustive-deps
-	}, [nonce]);
+		// Reconnect deliberately starts a new session even when the scope is unchanged.
+		// oxlint-disable-next-line react/exhaustive-effect-dependencies
+	}, [nonce, embeddedClientId]);
 
 	const requestAuthCode = useCallback(async () => {
 		await rpcRef.current?.requestAuthCode();

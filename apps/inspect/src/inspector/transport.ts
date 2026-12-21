@@ -1,7 +1,7 @@
 import Peer from "peerjs";
 import type { DataConnection } from "peerjs";
 import { channelBinding } from "../shared/channel-binding.ts";
-import { ICE_SERVERS, RECONNECT_MAX_MS, RECONNECT_MIN_MS, SIGNALING } from "../shared/config.ts";
+import { peerOptions, RECONNECT_MAX_MS, RECONNECT_MIN_MS } from "../shared/config.ts";
 import type { HostMessage, InspectorMessage } from "../shared/protocol.ts";
 
 /**
@@ -80,11 +80,7 @@ export class InspectorTransport {
 		const previous = this.peer;
 		this.peer = undefined;
 		previous?.destroy();
-		const peer = new Peer({
-			debug: 0,
-			...SIGNALING,
-			config: { iceServers: ICE_SERVERS },
-		});
+		const peer = new Peer(peerOptions());
 		this.peer = peer;
 
 		peer.on("open", () => {

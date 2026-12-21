@@ -273,7 +273,7 @@ export function mountFab({ base, getClientId, position }: FabOptions): FabHandle
 			};
 			invert(button, first.button);
 			invert(panel, first.panel);
-			void host.offsetWidth;
+			host.getBoundingClientRect(); // Flush the inversion before restoring transitions.
 
 			// Play: restore transitions (computed styles unchanged so far,
 			// nothing fires yet), then in the NEXT frame release the

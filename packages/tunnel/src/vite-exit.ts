@@ -31,7 +31,7 @@ export interface ExitGuardOptions {
  * have (128 + signal number). Listeners are additive in Node — nothing
  * is overridden — but the default "die on SIGINT" only applies while no
  * listener exists, which is why the handler must exit by itself. A
- * second copy of the same signal exits at once.
+ * repeated signal exits at once, except for the Vite CLI's SIGINT echo.
  *
  * For an embedded Vite, leave existing listeners in charge. The Vite CLI
  * can have a passive signal-exit listener that simply re-sends the signal;
@@ -53,7 +53,11 @@ export function installExitGuard(
 		const code = 128 + os.constants.signals[signal];
 		const handler = (): void => {
 			if (exiting) {
-				exit(code);
+				// Vite 8.4 releases its command lock and re-sends SIGINT to
+				// itself. Let the bounded close finish before leaving.
+				if (!options.viteCli || signal !== "SIGINT") {
+					exit(code);
+				}
 				return;
 			}
 			exiting = true;

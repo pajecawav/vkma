@@ -41,8 +41,7 @@
  *   route for a ghost session — the `route_conflict` takeover storm the
  *   next start has to fight through. Vite awaits the `closeServer` /
  *   `closePreviewServer` hooks (`q`, SIGTERM, stdin closing) but
- *   registers no SIGINT/SIGHUP handler: Ctrl+C or a closed terminal
- *   kills the process outright, so the plugin owns those two signals
+ *   skips them on SIGINT/SIGHUP, so the plugin owns those two signals
  *   while a tunnel is live.
  */
 

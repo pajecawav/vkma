@@ -1,7 +1,7 @@
 import Peer from "peerjs";
 import type { DataConnection } from "peerjs";
 import { channelBinding } from "../shared/channel-binding.ts";
-import { ICE_SERVERS, RECONNECT_MAX_MS, RECONNECT_MIN_MS, SIGNALING } from "../shared/config.ts";
+import { peerOptions, RECONNECT_MAX_MS, RECONNECT_MIN_MS } from "../shared/config.ts";
 import type { HostMessage } from "../shared/protocol.ts";
 
 /**
@@ -51,11 +51,7 @@ export class InspectPeer {
 		this.stopPeer();
 		this.setStatus({ state: "starting" });
 		this.reconnectDelay = RECONNECT_MIN_MS;
-		const peer = new Peer(id, {
-			debug: 0,
-			...SIGNALING,
-			config: { iceServers: ICE_SERVERS },
-		});
+		const peer = new Peer(id, peerOptions());
 		this.peer = peer;
 
 		peer.on("open", () => {

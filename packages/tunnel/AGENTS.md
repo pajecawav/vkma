@@ -190,7 +190,7 @@ tells a well-meant change from a breaking one.
    keeps the route bound to the closed session, and the next run gets
    `route_conflict` errors until it takes the route over.
 
-    The plugin closes the tunnel on every Vite exit path (verified on 8.3.8
+    The plugin closes the tunnel on every Vite exit path (verified on 8.4.4
     for dev and preview, SIGINT and SIGTERM):
     - `closeServer` and `closePreviewServer` return the close promise, capped
       at `EXIT_CLOSE_CAP_MS` (1.5 s) or at the handle's `closeTimeoutMs` when
@@ -213,9 +213,9 @@ tells a well-meant change from a breaking one.
       closes the tunnel and exits with 128 + signal. Node's signal listeners
       are additive, and the default "die on SIGINT" applies only while no
       listener exists, so the handler has to exit by itself. For embedded
-      Vite it leaves existing listeners in charge. The Vite CLI can have a
-      passive `signal-exit` listener that re-sends SIGINT without closing
-      the server; the CLI guard must still install and await tunnel close.
+      Vite it leaves existing listeners in charge. Vite 8.4's CLI releases
+      its command lock and re-sends SIGINT to itself. The guard must stay
+      installed and wait for the bounded close through that second signal.
 
 6. **Vite snapshots `allowedHosts` at startup.** Vite >= 5.4.12 answers
    foreign Host headers with 403, and dev, preview and the HMR WebSocket

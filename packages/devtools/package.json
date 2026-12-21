@@ -69,11 +69,11 @@
 		"test:watch": "vitest watch"
 	},
 	"peerDependencies": {
-		"@devframes/vite": "^1.2.6",
+		"@devframes/vite": "catalog:",
 		"@rsbuild/core": ">=1.0.0",
 		"@vkma.dev/bridge": ">=0.0.0",
 		"@vitejs/devtools-kit": ">=0.8.0",
-		"devframe": "^1.2.6",
+		"devframe": "catalog:",
 		"vite": "^7.0.0 || ^8.0.0"
 	},
 	"peerDependenciesMeta": {

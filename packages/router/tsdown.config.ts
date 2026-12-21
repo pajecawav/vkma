@@ -13,5 +13,7 @@ export default defineConfig({
 	sourcemap: true,
 	clean: true,
 	fixedExtension: false,
-	external: ["@vkontakte/vkui", "@tanstack/react-router", "react", "react/jsx-runtime"],
+	deps: {
+		neverBundle: ["@vkontakte/vkui", "@tanstack/react-router", "react", "react/jsx-runtime"],
+	},
 });

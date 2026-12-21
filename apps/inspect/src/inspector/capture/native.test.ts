@@ -113,8 +113,8 @@ describe("installNativeCapture", () => {
 		installNativeCapture(() => {});
 
 		const bridge = android();
-		void bridge["hasOwnProperty"];
-		void bridge["toString"];
+		expect(bridge["hasOwnProperty"]).toBeTypeOf("function");
+		expect(bridge["toString"]).toBeTypeOf("function");
 
 		expect(Object.keys(bridge)).toEqual(["VKWebAppInit"]);
 		expect(Object.prototype.hasOwnProperty.call(bridge, "hasOwnProperty")).toBe(false);
