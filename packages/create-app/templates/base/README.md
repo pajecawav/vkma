@@ -11,6 +11,36 @@ npm run dev     # or pnpm dev / yarn dev / bun run dev
 
 The dev server also serves the [vkma.dev devtools](https://github.com/pajecawav/vkma/tree/master/packages/devtools#readme) panel at `/__vkma/` — a live timeline of every bridge event, connected clients and interactive `send`.
 
+## MCP and VK Mini Apps skills
+
+If you enabled MCP, connect your agent to the servers in `.mcp.json`. Ask it to sign in with VK ID to read VK documentation. VK Dev MCP also provides official skills to clients that support Skills over MCP.
+
+For other clients, install the skills separately with Node.js 22.20 or later:
+
+```sh
+npx skills add https://github.com/VKCOM/vk-dev-agent-kit
+```
+
+See [MCP setup and example prompts](https://vkma.dev/en/vk-mini-apps-mcp/).
+
+### Local devtools MCP
+
+Agent access to the live bridge is off by default. For local debugging without a tunnel, set `mcp: true` in `vite.config.ts`, start `npm run dev`, and merge this entry into your MCP client config. Match both ports to Vite's port.
+
+```json
+{
+    "mcpServers": {
+        "vkma": {
+            "type": "http",
+            "url": "http://localhost:5173/__vkma/__mcp",
+            "headers": { "Origin": "http://localhost:5173" }
+        }
+    }
+}
+```
+
+Before starting a public tunnel, turn devtools MCP off or [configure token authentication](https://vkma.dev/en/devtools/mcp/#trust-modes).
+
 ## Tunnel
 
 [`@vkma.dev/tunnel`](https://github.com/pajecawav/vkma/tree/master/packages/tunnel#readme) gives the dev server a public HTTPS address with a stable per-project URL — open the app on a phone or wire the address into the VK app settings, without deploying. It is wired in but **off by default**; enable it one way:

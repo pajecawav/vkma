@@ -66,9 +66,6 @@ export async function scaffoldProject(
 			? await readFragment(join(TEMPLATES_DIR, preset.overlay, "package.json"))
 			: undefined;
 	const vkuiVersion = overlayFragment?.dependencies?.["@vkontakte/vkui"];
-	if (mcp && vkuiVersion === undefined) {
-		throw new Error("VKUI MCP requires a preset with @vkontakte/vkui.");
-	}
 
 	await mkdir(absolute, { recursive: true });
 
@@ -94,8 +91,7 @@ export async function scaffoldProject(
 	});
 
 	await writeProjectInstructions(absolute, vkuiVersion !== undefined);
-	const mcpConfig =
-		mcp && vkuiVersion !== undefined ? await writeMcpConfig(absolute, vkuiVersion) : undefined;
+	const mcpConfig = mcp ? await writeMcpConfig(absolute, vkuiVersion) : undefined;
 	return { targetDir: absolute, appName, appTitle, mcpConfig };
 }
 
@@ -105,7 +101,8 @@ async function writeProjectInstructions(targetDir: string, hasVkui: boolean): Pr
 ## Documentation
 
 - **VK platform:** For registration, launch, or publishing, follow the guide for this project's platform: [VK Mini Apps — Getting started](https://dev.vk.ru/ru/mini-apps/getting-started) or [VK Games — Getting started](https://dev.vk.ru/ru/games/getting-started).
-- **vkma.dev packages:** Before changing bridge calls, navigation, debugging, or deployment, find the relevant package guide in the [vkma.dev documentation index](https://vkma.dev/llms.txt).
+- **VK API and Bridge:** Use \`vk-dev-mcp\` when available to check method parameters, client support and permissions on dev.vk.ru.
+- **Project stack:** Adapt VK examples and skills to the installed \`@vkma.dev/*\` packages. Before changing bridge calls, navigation, debugging, or deployment, find the relevant package guide in the [vkma.dev documentation index](https://vkma.dev/llms.txt).
 `;
 	if (hasVkui) {
 		contents += `- **VKUI:** Before using or changing VKUI components, read \`node_modules/@vkontakte/vkui/docs/llms.txt\` if present. Otherwise, check the installed version and use \`https://vkui.io/<installed-version>/llms.txt\`.
@@ -114,15 +111,24 @@ async function writeProjectInstructions(targetDir: string, hasVkui: boolean): Pr
 	await writeNewFile(join(targetDir, PROJECT_INSTRUCTIONS), contents);
 }
 
-function writeMcpConfig(targetDir: string, vkuiVersion: string): Promise<"written" | "existing"> {
+function writeMcpConfig(targetDir: string, vkuiVersion?: string): Promise<"written" | "existing"> {
+	const vkui =
+		vkuiVersion === undefined
+			? undefined
+			: {
+					type: "stdio",
+					command: "npx",
+					args: ["-y", "@vkontakte/vkui-mcp@1.1.0"],
+					env: { VKUI_VERSION: vkuiVersion },
+				};
 	const config = {
 		mcpServers: {
-			vkui: {
+			"vk-dev-mcp": {
 				type: "stdio",
 				command: "npx",
-				args: ["-y", "@vkontakte/vkui-mcp@1.1.0"],
-				env: { VKUI_VERSION: vkuiVersion },
+				args: ["-y", "@vkontakte/dev-mcp@latest", "serve"],
 			},
+			vkui,
 		},
 	};
 	return writeNewFile(join(targetDir, MCP_CONFIG), `${JSON.stringify(config, null, "\t")}\n`);

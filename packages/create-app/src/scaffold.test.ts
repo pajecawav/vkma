@@ -138,33 +138,35 @@ describe("scaffoldProject", () => {
 		}
 	});
 
-	it.each(["vkui", "router"])("writes the opted-in MCP config for %s", async id => {
-		const target = join(root, `mcp-${id}`);
-		await scaffoldProject(target, getPreset(id)!, { mcp: true });
+	it.each(PRESETS)("writes the opted-in MCP config for $id", async preset => {
+		const target = join(root, `mcp-${preset.id}`);
+		const result = await scaffoldProject(target, preset, { mcp: true });
+		expect(result.mcpConfig).toBe("written");
+
+		const { mcpServers } = JSON.parse(await readFile(join(target, ".mcp.json"), "utf8")) as {
+			mcpServers: Record<string, unknown>;
+		};
+		expect(mcpServers["vk-dev-mcp"]).toEqual({
+			type: "stdio",
+			command: "npx",
+			args: ["-y", "@vkontakte/dev-mcp@latest", "serve"],
+		});
+		expect(mcpServers).not.toHaveProperty("vkma");
+		if (preset.id === "base") {
+			expect(Object.keys(mcpServers)).toEqual(["vk-dev-mcp"]);
+			return;
+		}
 
 		const pkg = JSON.parse(
 			await readFile(join(target, "package.json"), "utf8"),
 		) as GeneratedPackageJson;
 		const vkuiVersion = pkg.dependencies["@vkontakte/vkui"]?.replace(/^[~^]/, "");
-		const config = JSON.parse(await readFile(join(target, ".mcp.json"), "utf8")) as unknown;
-		expect(config).toEqual({
-			mcpServers: {
-				vkui: {
-					type: "stdio",
-					command: "npx",
-					args: ["-y", expect.stringMatching(/^@vkontakte\/vkui-mcp@\d+\.\d+\.\d+$/)],
-					env: { VKUI_VERSION: vkuiVersion },
-				},
-			},
+		expect(mcpServers["vkui"]).toEqual({
+			type: "stdio",
+			command: "npx",
+			args: ["-y", expect.stringMatching(/^@vkontakte\/vkui-mcp@\d+\.\d+\.\d+$/)],
+			env: { VKUI_VERSION: vkuiVersion },
 		});
-	});
-
-	it("rejects MCP for base before writing files", async () => {
-		const target = join(root, "mcp-base");
-		await expect(scaffoldProject(target, getPreset("base")!, { mcp: true })).rejects.toThrow(
-			"VKUI MCP requires a preset with @vkontakte/vkui.",
-		);
-		expect(existsSync(target)).toBe(false);
 	});
 
 	it("preserves an existing MCP config and AGENTS.md even if they contain template tokens", async () => {

@@ -8,7 +8,8 @@ import { defineConfig } from "vite";
 export default defineConfig({
 	plugins: [
 		react(),
-		vkmaDevtools(),
+		// Agent access to the live bridge is separate from the documentation MCP servers.
+		vkmaDevtools({ mcp: false }),
 		// Public HTTPS tunnel to this dev server: open the app on a phone or
 		// point the VK app settings at it without deploying. Switched off on
 		// purpose — opt in with `enabled: true` (starts with the dev server),

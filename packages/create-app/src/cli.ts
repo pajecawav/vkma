@@ -36,7 +36,7 @@ Flags:
                   invoking command by default)
   --no-install    Skip installing dependencies
   --no-git        Skip git init
-  --mcp           Create .mcp.json with VKUI MCP (vkui and router only)
+  --mcp           Add VK Dev MCP to .mcp.json, plus VKUI MCP for vkui and router
   -V, --version   Print the version
   -h, --help      Print this help`;
 
@@ -127,12 +127,6 @@ async function main(): Promise<number> {
 		}
 	}
 
-	const supportsMcp = preset.id === "vkui" || preset.id === "router";
-	if (args.mcp && !supportsMcp) {
-		p.log.error("--mcp is available only for the vkui and router presets.");
-		return 1;
-	}
-
 	// --- package manager ---------------------------------------------------
 	let pm = args.pm !== undefined && isPackageManager(args.pm) ? args.pm : undefined;
 	if (args.pm !== undefined && pm === undefined) {
@@ -164,9 +158,12 @@ async function main(): Promise<number> {
 	}
 
 	let mcp = args.mcp;
-	if (supportsMcp && interactive && !mcp) {
+	if (interactive && !mcp) {
 		const answer = await p.confirm({
-			message: "Add VKUI MCP to .mcp.json?",
+			message:
+				preset.id === "base"
+					? "Add VK Dev MCP to .mcp.json?"
+					: "Add VK Dev and VKUI MCP servers to .mcp.json?",
 			initialValue: true,
 		});
 		if (p.isCancel(answer)) {
@@ -187,7 +184,11 @@ async function main(): Promise<number> {
 		return 1;
 	}
 	s.stop(`Scaffolded into ${targetDir}`);
-	if (result.mcpConfig === "existing") {
+	if (result.mcpConfig === "written") {
+		p.log.info(
+			"VK Dev MCP: sign in with VK ID via your agent. https://vkma.dev/vk-mini-apps-mcp/",
+		);
+	} else if (result.mcpConfig === "existing") {
 		p.log.warn("Kept the existing .mcp.json.");
 	}
 

@@ -43,17 +43,25 @@ Flags:
                   (detected from the invoking command by default)
   --no-install    Skip installing dependencies
   --no-git        Skip git init
-  --mcp           Create .mcp.json with VKUI MCP (vkui and router only)
+  --mcp           Add VK Dev MCP to .mcp.json, plus VKUI MCP for vkui and router
   -V, --version   Print the version
   -h, --help      Print this help
 ```
 
 Interactive when attached to a TTY; fully flag-driven otherwise (CI-friendly).
 
-For `vkui` and `router`, the interactive VKUI MCP prompt defaults to Yes.
-In non-interactive runs, pass `--mcp` to create a project-root `.mcp.json`.
-The MCP client starts the server when it connects. The config starts with the
-preset's VKUI version; adjust `VKUI_VERSION` if your installed version differs.
+## MCP and skills
+
+Accept the MCP prompt (default: Yes) or pass `--mcp` in non-interactive runs.
+The generator creates `.mcp.json` in the project root and preserves any existing file.
+Every preset gets VK Dev MCP for VK API and Bridge documentation. The `vkui` and
+`router` presets also get VKUI MCP; adjust `VKUI_VERSION` if your installed
+version differs from the preset's. Devtools MCP is separate: the Vite plugin
+starts with `mcp: false` and the generated README explains how to connect it.
+
+Your MCP client starts the servers. Sign in with VK ID through your agent to read
+VK documentation. See [VK Mini Apps MCP and skills](https://vkma.dev/en/vk-mini-apps-mcp/)
+for client setup, skill installation and a test prompt.
 
 ## Keeping templates fresh
 
