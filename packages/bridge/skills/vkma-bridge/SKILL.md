@@ -75,3 +75,15 @@ Build the production app. Check a fresh launch inside VK for one Init before
 the feature call, then exercise a host rejection and a standalone launch.
 Verify that each path leaves loading state and that a cancelled screen
 cannot replace a newer result.
+
+## References
+
+Use VK's pages for host behavior. If a page won't load, search the exact
+event name with VK Dev MCP (`vk_docs_search`, then `vk_docs_get_page`).
+Keep the app's `@vkma.dev/bridge` imports when adapting VK examples.
+
+- [VK Bridge event index](https://dev.vk.ru/ru/bridge/overview) — find a method by task and check its client compatibility, parameters and responses.
+- [VKWebAppInit](https://dev.vk.ru/ru/bridge/VKWebAppInit) and [getting started](https://dev.vk.ru/ru/bridge/getting-started) — initialization order, result handling and host error codes.
+- [Launch parameters](https://dev.vk.ru/ru/development/launch/launch-params) and [VKWebAppGetLaunchParams](https://dev.vk.ru/ru/bridge/VKWebAppGetLaunchParams) — distinguish URL fields from the host response.
+- [VKWebAppGetUserInfo](https://dev.vk.ru/ru/bridge/VKWebAppGetUserInfo) — profile fields for the example above.
+- [vkma.dev send options](https://vkma.dev/en/bridge/send-options.md) — local timeout and cancellation behavior specific to this package.

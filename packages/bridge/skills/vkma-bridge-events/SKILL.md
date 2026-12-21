@@ -25,6 +25,8 @@ export function watchVisibility(setHostHidden: (hidden: boolean) => void) {
 
 Call the returned function on teardown; in React return it from the effect.
 For a game, pause idempotently on either host hide or document hide.
+Listen for `visibilitychange` in browsers: VK's hide and restore events
+are for its Android and iOS apps.
 Only accept input once both are visible. In the clicker starter the next
 tap resumes the remaining time **and scores**. Restore alone doesn't start
 the timer. For `VKWebAppUpdateConfig`, check whether `@vkma.dev/vkui-bridge`
@@ -96,3 +98,10 @@ request ID in both success and failure replies.
 Mount, dispose and remount a listener, then trigger one event. Expect one
 update. For tracing, attach after a send and before its reply: expect one
 send and one paired response, including when a second observer attaches.
+
+## References
+
+- [VK Bridge event index](https://dev.vk.ru/ru/bridge/overview) — open the method page for the exact result and failure names. Don't derive them by appending `Result` or `Failed`; compare the installed `ReceiveEventMap`.
+- [VKWebAppViewHide](https://dev.vk.ru/ru/bridge/VKWebAppViewHide), [VKWebAppViewRestore](https://dev.vk.ru/ru/bridge/VKWebAppViewRestore) and [background mode](https://dev.vk.ru/ru/development/frontend/background-mode) — check platform support and suspended delivery.
+- [VKWebAppGetConfig](https://dev.vk.ru/ru/bridge/VKWebAppGetConfig) and [VKWebAppUpdateConfig](https://dev.vk.ru/ru/bridge/VKWebAppUpdateConfig) — compare the initial snapshot with later updates.
+- For package-specific behavior, see the [tap log](https://vkma.dev/en/bridge/tap.md) and [catalogue augmentation](https://vkma.dev/en/bridge-schema/extending.md).

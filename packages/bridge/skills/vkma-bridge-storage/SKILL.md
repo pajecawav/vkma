@@ -53,8 +53,10 @@ export async function writeBest(score: number) {
 
 `StorageGet` takes a list and returns key/value pairs. Distinguish an
 empty value from a failed read or an unexpected response. For structured
-progress, validate decoded fields and format version before migrating;
-keep unreadable saves intact.
+progress, check the serialized length before writing: VK can truncate
+long values. Validate decoded fields and format version before migrating;
+keep unreadable saves intact. Sending `value: ""` **deletes the key**.
+Use `"0"` for a zero score.
 
 ## Resolve races at the caller
 
@@ -73,3 +75,12 @@ write and subsequent read use the same key. Delay the initial read past
 a round, try both a higher and lower stored score, then reject the read:
 no write should follow that rejection. Test a failed write and a standalone
 reload separately. Report which checks used a real VK host.
+
+## References
+
+Check the relevant VK page directly or through VK Dev MCP:
+
+- [VKWebAppStorageGet](https://dev.vk.ru/ru/bridge/VKWebAppStorageGet) — requested keys, returned pairs and read failures.
+- [VKWebAppStorageSet](https://dev.vk.ru/ru/bridge/VKWebAppStorageSet) — key format, value limits, deletion, quotas and write errors.
+- [VKWebAppStorageGetKeys](https://dev.vk.ru/ru/bridge/VKWebAppStorageGetKeys) — page through stored names with `count` and `offset` when investigating a key mismatch.
+- [Background mode](https://dev.vk.ru/ru/development/frontend/background-mode) — VK can suspend Bridge calls. Save at checkpoints rather than relying on a final write after hide.
