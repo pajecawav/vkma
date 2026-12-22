@@ -1,5 +1,17 @@
 # @vkma.dev/devtools-extension
 
+## 0.2.7
+
+### Patch Changes
+
+- Updated dependencies [d6513b0]
+- Updated dependencies [9974517]
+- Updated dependencies [e9d5b2f]
+- Updated dependencies [a303211]
+- Updated dependencies [7537807]
+    - @vkma.dev/bridge@0.3.1
+    - @vkma.dev/devtools@0.4.0
+
 ## 0.2.6
 
 ### Patch Changes

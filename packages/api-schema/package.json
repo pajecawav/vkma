@@ -1,6 +1,6 @@
 {
 	"name": "@vkma.dev/api-schema",
-	"version": "0.5199.0",
+	"version": "0.5199.1",
 	"description": "Generated TypeScript types, zod and valibot schemas for the VK API",
 	"type": "module",
 	"license": "MIT",

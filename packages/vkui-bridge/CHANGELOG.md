@@ -1,5 +1,14 @@
 # @vkma.dev/vkui-bridge
 
+## 0.1.2
+
+### Patch Changes
+
+- cf6c0e8: Ship an agent skill for VKUI provider setup, hook migration and host settings.
+- 707a292: Fix the Bridge event type in the public resolveInsets declaration.
+- Updated dependencies [d6513b0]
+    - @vkma.dev/bridge@0.3.1
+
 ## 0.1.1
 
 ### Patch Changes

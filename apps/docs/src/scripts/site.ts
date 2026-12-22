@@ -107,7 +107,7 @@ window.addEventListener("afterprint", () => {
 
 const mac = /Mac|iPhone|iPad|iPod/.test(navigator.userAgent);
 $$("[data-kbd]").forEach(kbd => {
-	kbd.textContent = mac ? "⌘K" : "Ctrl K";
+	kbd.textContent = `${mac ? "⌘" : "Ctrl"} K`;
 });
 
 /* ----------------------------------------------------------------- copy */

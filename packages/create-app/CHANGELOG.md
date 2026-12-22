@@ -1,5 +1,19 @@
 # @vkma.dev/create-app
 
+## 0.6.0
+
+### Minor Changes
+
+- 6a71ed4: Offer bundled @vkma.dev skills for Codex and OpenCode through a prompt, `--skills` and `skills:sync`.
+
+### Patch Changes
+
+- d6513b0: Ship Bridge skills for initialization, storage and events and include them in every starter.
+- 7a2c84a: Point starter agents to the bundled deployment, tunnel and VKUI Bridge skills.
+- 6accb4e: Resize the content viewport when the on-screen keyboard opens in new apps and games.
+- 9974517: Ship devtools skills for panel setup and MCP debugging in every starter.
+- 7537807: Refresh starter and deployment dependencies and align devtools with Devframe 1.5.
+
 ## 0.5.0
 
 ### Minor Changes

@@ -1,5 +1,11 @@
 # @vkma.dev/router
 
+## 0.3.1
+
+### Patch Changes
+
+- 6a71ed4: Ship five agent skills for router setup, panels, overlays, history and migration.
+
 ## 0.3.0
 
 ### Minor Changes

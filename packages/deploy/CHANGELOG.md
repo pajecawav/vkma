@@ -1,5 +1,12 @@
 # @vkma.dev/deploy
 
+## 0.3.6
+
+### Patch Changes
+
+- 0c90b33: Ship agent skills for local deployment and CI releases to VK hosting.
+- 7537807: Refresh starter and deployment dependencies and align devtools with Devframe 1.5.
+
 ## 0.3.5
 
 ### Patch Changes

@@ -1,5 +1,11 @@
 # @vkma.dev/bridge
 
+## 0.3.1
+
+### Patch Changes
+
+- d6513b0: Ship Bridge skills for initialization, storage and events and include them in every starter.
+
 ## 0.3.0
 
 ### Minor Changes

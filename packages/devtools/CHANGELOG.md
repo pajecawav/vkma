@@ -1,5 +1,19 @@
 # @vkma.dev/devtools
 
+## 0.4.0
+
+### Minor Changes
+
+- e9d5b2f: Copy the filtered Bridge timeline as JSON with paired responses and masked credentials.
+- a303211: Add read-only MCP diagnostic prompts, Bridge contracts and client log resources.
+
+### Patch Changes
+
+- 9974517: Ship devtools skills for panel setup and MCP debugging in every starter.
+- 7537807: Refresh starter and deployment dependencies and align devtools with Devframe 1.5.
+- Updated dependencies [d6513b0]
+    - @vkma.dev/bridge@0.3.1
+
 ## 0.3.0
 
 ### Minor Changes

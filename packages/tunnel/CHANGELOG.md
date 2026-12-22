@@ -1,5 +1,12 @@
 # @vkma.dev/tunnel
 
+## 0.1.2
+
+### Patch Changes
+
+- 7e345ab: Ship an agent skill for testing local builds inside VK over HTTPS.
+- 7537807: Update OpenTunnel and finish tunnel cleanup when Vite 8.4 re-sends Ctrl+C.
+
 ## 0.1.1
 
 ### Patch Changes

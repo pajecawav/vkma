@@ -1,6 +1,6 @@
 {
 	"name": "@vkma.dev/create-app",
-	"version": "0.5.0",
+	"version": "0.6.0",
 	"description": "Scaffold a VK Mini App or VK Game: Vite + @vkma.dev bridge, devtools and deploy — base, VKUI, router and game presets",
 	"type": "module",
 	"license": "MIT",
