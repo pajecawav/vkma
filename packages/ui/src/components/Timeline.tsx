@@ -8,7 +8,9 @@ import {
 	resolveIgnoredNames,
 } from "../lib/ignored-events.ts";
 import { compileNameFilter } from "../lib/name-filter.ts";
+import { type TimelineGroup, timelineJson } from "../lib/timeline-copy.ts";
 import { ClientSelect } from "./ClientSelect.tsx";
+import { CopyButton } from "./CopyButton.tsx";
 import { RequestGroup, EventRow } from "./EventRow.tsx";
 import { IconButton } from "./IconButton.tsx";
 import { EyeOffIcon, PauseIcon, PlayIcon, Settings2Icon, TrashIcon } from "./icons.tsx";
@@ -22,13 +24,6 @@ const FILTER_TABS: { id: EventFilter; label: string }[] = [
 	{ id: "requests", label: "Requests" },
 	{ id: "events", label: "Events" },
 ];
-
-interface Group {
-	/** The leading row: a request, or a standalone event. */
-	head: WireEvent;
-	/** The paired response, when one arrived. */
-	response?: WireEvent;
-}
 
 /** Everything the timeline needs to run the ignored-events feature. The
  * consumer owns the storage (localStorage / chrome.storage) and hands in
@@ -45,34 +40,22 @@ export interface IgnoredEventsControl {
  * that the next matching response (same client, same tap id) joins;
  * anything else stands alone as an event row.
  */
-function buildGroups(events: WireEvent[], filter: EventFilter): Group[] {
-	const pendingResponses = new Map<string, WireEvent>();
-	const groups: Group[] = [];
+function buildGroups(events: WireEvent[], filter: EventFilter): TimelineGroup[] {
+	const pendingResponses = new Map<string, TimelineGroup>();
+	const groups: TimelineGroup[] = [];
 
 	for (const event of events) {
 		if (event.kind === "send") {
-			groups.push({ head: event });
-			pendingResponses.set(`${event.clientId}:${event.id}`, event);
+			const group = { head: event };
+			groups.push(group);
+			pendingResponses.set(`${event.clientId}:${event.id}`, group);
 			continue;
 		}
 		if (event.kind === "response") {
 			const key = `${event.clientId}:${event.reqId}`;
-			const request = pendingResponses.get(key);
-			if (request !== undefined) {
-				// attach to the request's group: groups are pushed in order and
-				// the request created the most recent unmatched group with this
-				// client, so scan back (rarely more than a few).
-				for (let i = groups.length - 1; i >= 0; i--) {
-					const group = groups[i];
-					if (
-						group !== undefined &&
-						group.head.id === request.id &&
-						group.head.clientId === request.clientId
-					) {
-						group.response = event;
-						break;
-					}
-				}
+			const group = pendingResponses.get(key);
+			if (group !== undefined) {
+				group.response = event;
 				pendingResponses.delete(key);
 				continue;
 			}
@@ -134,17 +117,10 @@ export function Timeline({
 		const base = events.filter(event => event.seq > clearSeq);
 		const frozen =
 			paused && anchorSeq !== null ? base.filter(event => event.seq <= anchorSeq) : base;
-		const matchesName = compileNameFilter(query);
-		return frozen.filter(event => {
-			if (clientFilter !== "all" && event.clientId !== clientFilter) {
-				return false;
-			}
-			if (matchesName !== undefined && !matchesName(event.name)) {
-				return false;
-			}
-			return true;
-		});
-	}, [events, clearSeq, paused, anchorSeq, query, clientFilter]);
+		return clientFilter === "all"
+			? frozen
+			: frozen.filter(event => event.clientId === clientFilter);
+	}, [events, clearSeq, paused, anchorSeq, clientFilter]);
 
 	// The effective hide set, resolved from the settings slice only:
 	// `onChange` lives on the same object and must never reshape the memo.
@@ -162,14 +138,15 @@ export function Timeline({
 		});
 
 	const groups = useMemo(() => {
-		const built = buildGroups(visible, filter);
-		// Ignore on the group head: a hidden request takes its paired
-		// response along, and an unpaired response hides by its own name.
-		if (ignoredSet === undefined) {
-			return built;
-		}
-		return built.filter(group => !ignoredSet.has(group.head.name.toLowerCase()));
-	}, [visible, filter, ignoredSet]);
+		// Match after pairing: even an exact method or response search keeps
+		// both halves together, and ignored requests never leak orphan replies.
+		const matches = compileNameFilter(query);
+		return buildGroups(visible, filter).filter(
+			({ head, response }) =>
+				!ignoredSet?.has(head.name.toLowerCase()) &&
+				(!matches || matches(head.name) || (response && matches(response.name))),
+		);
+	}, [visible, filter, ignoredSet, query]);
 
 	// Newest first: the ledger opens on the latest traffic. The scroll
 	// container starts at the top, so no follow-the-bottom logic is needed.
@@ -204,11 +181,9 @@ export function Timeline({
 	// a stacked variant for narrow ones. Container queries pick the visible
 	// copy; display:none keeps the hidden one out of the a11y tree.
 	// A single row is only used where it fits at natural sizes — the search
-	// never shrinks below its placeholder. Measured, one row needs ~495px
-	// (12 + 160 search + 8 + 171 tabs + 8 + 124 actions + 12), and ~100px
-	// more once the client filter rides along: hence the 512 / 672px switch
-	// points. The stacked rows need 319px; narrower than that, `flex-wrap`
-	// drops the actions onto their own line instead of clipping them.
+	// never shrinks below its placeholder. Budget ~527px for search (160),
+	// tabs (~171), five actions (156), gaps and padding (40), plus up to
+	// 184px with a client selector. Stack below 576 / 768px respectively.
 	// The select also stays rendered while a non-`all` filter is active
 	// even with a single client left. Otherwise the filter would pin the
 	// feed to a departed client with no control to reset it.
@@ -333,6 +308,13 @@ export function Timeline({
 					<PauseIcon width={14} height={14} />
 				)}
 			</IconButton>
+			<CopyButton
+				size="md"
+				label="Copy filtered log as JSON"
+				text={() => timelineJson(ordered)}
+				disabled={ordered.length === 0}
+				className="disabled:pointer-events-none disabled:opacity-40"
+			/>
 			<IconButton label="Clear timeline" onClick={() => setClearSeq(maxSeq)}>
 				<TrashIcon width={14} height={14} />
 			</IconButton>
@@ -343,7 +325,7 @@ export function Timeline({
 		<section className="@container flex min-h-0 min-w-0 flex-1 flex-col" aria-label="Timeline">
 			<div
 				className={`hidden h-11 shrink-0 items-center gap-2 border-b border-neutral-200 px-3 dark:border-neutral-800 ${
-					showClientFilter ? "@2xl:flex" : "@lg:flex"
+					showClientFilter ? "@3xl:flex" : "@xl:flex"
 				}`}
 			>
 				{search("min-w-40 max-w-56 flex-1")}
@@ -353,29 +335,17 @@ export function Timeline({
 			</div>
 			<div
 				className={`flex shrink-0 flex-col gap-1.5 border-b border-neutral-200 px-2 py-1.5 dark:border-neutral-800 ${
-					showClientFilter ? "@2xl:hidden" : "@lg:hidden"
+					showClientFilter ? "@3xl:hidden" : "@xl:hidden"
 				}`}
 			>
-				{showClientFilter ? (
-					<>
-						<div className="flex items-center gap-2">
-							{search("min-w-0 flex-1")}
-							{actions}
-						</div>
-						<div className="flex min-w-0 items-center gap-2">
-							{clientSelect("max-w-40")}
-							{tabs}
-						</div>
-					</>
-				) : (
-					<>
-						{search("min-w-0 flex-1")}
-						<div className="flex flex-wrap items-center gap-2">
-							{tabs}
-							{actions}
-						</div>
-					</>
-				)}
+				<div className="flex items-center gap-2">
+					{search("min-w-0 flex-1")}
+					{actions}
+				</div>
+				<div className="flex min-w-0 items-center gap-2">
+					{showClientFilter && clientSelect("max-w-40")}
+					{tabs}
+				</div>
 			</div>
 
 			<div className="scroll-area relative min-h-0 flex-1 divide-y divide-neutral-100 overflow-y-auto overflow-x-hidden dark:divide-neutral-800/60">

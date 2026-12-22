@@ -71,11 +71,12 @@ event, matching the wire.
   Embedded panels drop the Clients entry.
 - **Timeline** — filter row (search, All/Requests/Events segmented
   control, client switcher once more than one client is connected, pause
-  with the buffered count pinned to its corner, clear) over the ledger:
+  with the buffered count pinned to its corner, copy filtered log, clear) over the ledger:
   request groups with nested responses, standalone event rows, payload
   expands into a JsonTree with copy. The filter row is single only where
   everything fits at its natural size — the search keeps its 160px;
-  narrower, the chrome stacks into two rows.
+  below 576px (768px with a client switcher), actions sit beside search
+  and the selector and tabs move to the second row.
 - **Execute** — target select (hidden in embedded mode), event name input
   with the Base UI Autocomplete popup (bridge catalogue + session-seen
   names; picking a catalogue event prefills Params with its generated

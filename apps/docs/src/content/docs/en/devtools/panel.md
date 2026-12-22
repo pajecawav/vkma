@@ -26,7 +26,12 @@ Above the log sits the filter row:
 - an All / Requests / Events segmented control;
 - a client switcher (appears once more than one client is connected);
 - pause stops displaying new events and shows their count;
+- **Copy filtered log as JSON** copies the entire filtered log, including rows outside the viewport;
 - clear removes current entries while new events keep arriving.
+
+To share a log, pause the timeline, select a client and filter the events. Click the copy button between pause and clear. Each request stays with its response even if only the method name matched the search. Events buffered during the pause stay out of the copy.
+
+This works in Devtools, the extension and the inspector. The log copy masks credential fields such as `access_token` and `sign`. Check free text and personal data before sharing.
 
 ### Hidden events
 

@@ -3,7 +3,8 @@ import type { ClientInfo, WireEvent } from "@vkma.dev/protocol";
 import { act } from "react";
 import type { ReactNode } from "react";
 import { createRoot } from "react-dom/client";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { DEFAULT_IGNORED_SETTINGS } from "../lib/ignored-events.ts";
 import { Timeline } from "./Timeline.tsx";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -107,6 +108,89 @@ describe("Timeline pause", () => {
 	});
 });
 
+it("copies the filtered, paused ledger with complete pairs and no hidden rows or credentials", async () => {
+	const writeText = vi.fn<(text: string) => Promise<void>>().mockResolvedValue(undefined);
+	Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
+	const timeline = (events: WireEvent[]) => (
+		<Timeline
+			events={events}
+			clients={[client]}
+			ignoredEvents={{
+				settings: DEFAULT_IGNORED_SETTINGS,
+				onChange: vi.fn(),
+				suggestions: [],
+			}}
+		/>
+	);
+	const send = {
+		...event(1),
+		kind: "send",
+		direction: "out",
+		name: "VKWebAppStorageGet",
+	} as const;
+	const secret = { key: "access_token", value: "private" };
+	const rows: WireEvent[] = [
+		{ ...send, payload: { keys: ["access_token"] } },
+		{ ...event(2), name: "VKWebAppUpdateConfig" },
+		{
+			...event(3),
+			kind: "response",
+			name: "VKWebAppStorageGetResult",
+			reqId: 1,
+			ok: true,
+			payload: { keys: [secret] },
+		},
+		{ ...event(4), kind: "send", name: "Other" },
+		{ ...event(5), name: "VKWebAppStorageGet" },
+		{
+			...send,
+			id: 6,
+			seq: 6,
+			payload: { sign: "private", url: "https://app.test/?sid=private" },
+		},
+	];
+	const { node, render } = await mount(timeline(rows));
+	const copy = node.querySelector<HTMLButtonElement>('[aria-label="Copy filtered log as JSON"]')!;
+	const field = node.querySelector("input")!;
+	await act(async () => {
+		pauseButton(node)!.click();
+		Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set?.call(
+			field,
+			"StorageGet$|UpdateConfig",
+		);
+		field.dispatchEvent(new Event("input", { bubbles: true }));
+	});
+	await render(timeline([...rows, { ...event(7), kind: "response", reqId: 6, ok: false }]));
+	await act(async () => copy.click());
+	const text = writeText.mock.calls[0]![0];
+	expect(text).not.toContain("private");
+	expect(JSON.parse(text)).toMatchObject([
+		{ seq: 6, method: send.name, params: { sign: "[redacted]" } },
+		{ seq: 5, kind: "event" },
+		{
+			seq: 1,
+			clientId: client.clientId,
+			ts: 1,
+			response: { keys: [{ value: "[redacted]" }] },
+			durationMs: 2,
+			ok: true,
+		},
+	]);
+	expect(JSON.parse(text)[0]).not.toHaveProperty("ok");
+	expect(secret.value).toBe("private");
+	expect(copy.querySelector(".lucide-check")).not.toBeNull();
+	const requests = [...node.querySelectorAll<HTMLButtonElement>('[role="tab"]')].find(
+		tab => tab.textContent === "Requests",
+	)!;
+	await act(async () => requests.click());
+	await act(async () => copy.click());
+	expect(JSON.parse(writeText.mock.calls[1]![0])).toMatchObject([{ seq: 6 }, { seq: 1 }]);
+	await act(async () =>
+		node.querySelector<HTMLButtonElement>('[aria-label="Clear timeline"]')!.click(),
+	);
+	expect(copy.disabled).toBe(true);
+});
+
 describe("Timeline filter chrome", () => {
 	const chrome = (clients: ClientInfo[]) => (
 		<Timeline events={eventsUntil(3)} clients={clients} />
@@ -128,11 +212,11 @@ describe("Timeline filter chrome", () => {
 
 	it("switches to one row only where it fits, later with the client filter", async () => {
 		const one = rows((await mount(chrome([client]))).node);
-		expect(one[0]?.className).toContain("@lg:flex");
-		expect(one[1]?.className).toContain("@lg:hidden");
+		expect(one[0]?.className).toContain("@xl:flex");
+		expect(one[1]?.className).toContain("@xl:hidden");
 
 		const two = rows((await mount(chrome([client, { ...client, clientId: "c-2" }]))).node);
-		expect(two[0]?.className).toContain("@2xl:flex");
-		expect(two[1]?.className).toContain("@2xl:hidden");
+		expect(two[0]?.className).toContain("@3xl:flex");
+		expect(two[1]?.className).toContain("@3xl:hidden");
 	});
 });
