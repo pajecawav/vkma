@@ -35,7 +35,7 @@ my-app/
 
 В `base` интерфейс находится в `src/App.tsx`, стили в `src/App.css`. В `vkui` общая навигация находится в `src/App.tsx`, экраны в `src/views/`.
 
-В [пресете `game`](/create-app/presets/#game) разметка находится в `index.html`, игровой цикл — в `src/main.ts`, инициализация моста и сохранение рекорда — в `src/storage.ts`. В `vite.config.ts` нет `react()`, а `base: "./"` позволяет разместить сборку в подкаталоге.
+В [пресете `game`](/create-app/presets/#game) разметка находится в `index.html`, инициализация моста и игровой цикл — в `src/main.ts`, чтение и сохранение рекорда — в `src/storage.ts`. В `vite.config.ts` нет `react()`, а `base: "./"` позволяет разместить сборку в подкаталоге.
 
 ## Скрипты
 

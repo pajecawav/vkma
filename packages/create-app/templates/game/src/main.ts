@@ -19,17 +19,27 @@ let frame = 0;
 let replayAt = 0;
 let hiddenByVK = false;
 
-// Play immediately. Never overwrite an unknown record if the read failed.
-void loadBest()
-	.then(value => {
-		canSave = true;
-		best = Math.max(best, value);
-		record.textContent = String(best);
-		if (best > value) {
-			return saveBest(best);
+// Start playing immediately, even while VK is connecting.
+void init().catch(error => console.warn("Не удалось синхронизировать рекорд", error));
+
+async function init() {
+	if (!bridge.isStandalone()) {
+		// VKWebAppInit must be the first message sent to VK.
+		const { result } = await bridge.send("VKWebAppInit", undefined, { timeout: 4000 });
+		if (!result) {
+			throw new Error("VKWebAppInit failed");
 		}
-	})
-	.catch(error => console.warn("Не удалось синхронизировать рекорд", error));
+	}
+
+	// Never overwrite an unknown record if the read failed.
+	const saved = await loadBest();
+	canSave = true;
+	best = Math.max(best, saved);
+	record.textContent = String(best);
+	if (best > saved) {
+		await saveBest(best);
+	}
+}
 
 function finish() {
 	deadline = 0;

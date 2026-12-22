@@ -8,11 +8,6 @@ export async function loadBest(): Promise<number> {
 	if (bridge.isStandalone()) {
 		value = localStorage.getItem(key);
 	} else {
-		// Init must be the first message sent to VK.
-		const { result } = await bridge.send("VKWebAppInit", undefined, options);
-		if (!result) {
-			throw new Error("VKWebAppInit failed");
-		}
 		const { keys } = await bridge.send("VKWebAppStorageGet", { keys: [key] }, options);
 		value = keys[0]?.value;
 	}
