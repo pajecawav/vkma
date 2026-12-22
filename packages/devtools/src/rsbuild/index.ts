@@ -2,6 +2,7 @@ import type { RsbuildPlugin } from "@rsbuild/core";
 import { rspack } from "@rsbuild/core";
 import type { McpSetting } from "devframe/types";
 import { vkmaDevframe } from "../node/definition.ts";
+import { vkmaMcp } from "../node/mcp.ts";
 import { injectSnippet } from "../shared/inject-snippet.ts";
 import { TAP_IMPORTERS } from "../shared/tap-importers.ts";
 import { acquireDevframeInstance } from "./instance.ts";
@@ -17,7 +18,7 @@ export interface VkmaRsbuildOptions {
 	 */
 	alias?: boolean;
 	/**
-	 * Expose MCP tools for listing clients, querying events and executing Bridge calls at
+	 * Expose Bridge tools, diagnostic prompts and read-only resources at
 	 * `<base>__mcp` (Streamable-HTTP) for coding agents and MCP Inspector.
 	 * Off by default. `true` requires an allowed Origin and a loopback peer.
 	 * Use an explicit `McpRouteOptions` with `authorization` and `allowedOrigins`
@@ -117,7 +118,7 @@ export function vkmaDevtoolsRsbuild(options: VkmaRsbuildOptions = {}): RsbuildPl
 							base,
 							{
 								allowedOrigins: options.allowedOrigins ?? false,
-								mcp: options.mcp ?? false,
+								mcp: vkmaMcp(options.mcp),
 							},
 						);
 						releaseDevframe = release;

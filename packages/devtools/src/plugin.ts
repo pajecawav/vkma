@@ -5,6 +5,7 @@ import { resolveStaticAssetsSource } from "devframe/utils/remote-assets";
 import { serveStaticNodeMiddleware } from "devframe/utils/serve-static";
 import type { Plugin, PluginOption } from "vite";
 import { vkmaDevframe } from "./node/definition.ts";
+import { vkmaMcp } from "./node/mcp.ts";
 import { injectSnippet } from "./shared/inject-snippet.ts";
 import { TAP_IMPORTERS } from "./shared/tap-importers.ts";
 
@@ -27,7 +28,7 @@ export interface VkmaDevtoolsOptions {
 	 */
 	hub?: boolean;
 	/**
-	 * Expose MCP tools for listing clients, querying events and executing Bridge calls at
+	 * Expose Bridge tools, diagnostic prompts and read-only resources at
 	 * `<base>__mcp` (Streamable-HTTP) for coding agents and MCP Inspector.
 	 * Off by default. `true` requires an allowed Origin and a loopback peer.
 	 * Use an explicit `McpRouteOptions` with `authorization` and `allowedOrigins`
@@ -79,7 +80,7 @@ export function vkmaDevtools(options: VkmaDevtoolsOptions = {}): PluginOption[] 
 			allowedOrigins: options.allowedOrigins ?? false,
 			...options.bridge,
 			// MCP off unless asked for. The option owns the route decision
-			mcp: options.mcp ?? false,
+			mcp: vkmaMcp(options.mcp),
 		}),
 		vkmaCorePlugin(base, options),
 	];

@@ -77,6 +77,10 @@ One line gives the mini app:
   The shared ring retains at most 500 events/~8 MiB: cursors expire, reloads reset,
   and missing activity after history loss is never reported as a successful empty wait.
   No recording, persistence or raw bypass. Embedded scope applies to all tools.
+  Standalone Vite and Rsbuild routes with `mcp: true` or an options object also
+  offer `diagnose-bridge`, `debug-method`, `watch-bridge` and `compare-clients`
+  prompts. Read `vkma://bridge/VKWebAppOpenApp` for a method contract or
+  `vkma://clients/{clientId}/events` for the latest 30 events without payloads.
   See the [complete API and workflow](https://vkma.dev/en/devtools/mcp/).
   In hub mode the hub owns its own aggregate MCP endpoint.
 

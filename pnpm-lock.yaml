@@ -655,6 +655,9 @@ importers:
       '@devframes/agentic':
         specifier: 'catalog:'
         version: 1.5.0(crossws@0.4.17(srvx@1.0.11))(devframe@1.5.0)
+      '@vkma.dev/bridge-schema':
+        specifier: workspace:^
+        version: link:../bridge-schema
     devDependencies:
       '@devframes/vite':
         specifier: 'catalog:'
@@ -683,9 +686,6 @@ importers:
       '@vkma.dev/bridge':
         specifier: workspace:*
         version: link:../bridge
-      '@vkma.dev/bridge-schema':
-        specifier: workspace:*
-        version: link:../bridge-schema
       '@vkma.dev/protocol':
         specifier: workspace:*
         version: link:../protocol

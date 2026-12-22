@@ -1,6 +1,6 @@
 ---
 title: "Devtools MCP: tools for AI agents"
-description: "Search, correlate and wait for VK Bridge events with five focused MCP tools."
+description: "Diagnostic prompts, method schemas and the VK Bridge log over MCP in Vite and Rsbuild."
 sidebar:
     order: 4
     label: "MCP"
@@ -66,9 +66,40 @@ Add an HTTP server to your MCP client. This local connection example is for clie
 }
 ```
 
+## Diagnostic prompts
+
+Standalone Vite and Rsbuild servers expose four prompts with `mcp: true` or an options object. For example, choose `debug-method` and pass `method: VKWebAppOpenApp`. The agent can find the latest call in the log and compare its parameters with the schema.
+
+| Prompt            | Task                                                                |
+| ----------------- | ------------------------------------------------------------------- |
+| `diagnose-bridge` | Find failed calls and group the causes by error code                |
+| `debug-method`    | Check the latest call to one method. Requires the `method` argument |
+| `watch-bridge`    | Wait for you to reproduce an issue and inspect the resulting events |
+| `compare-clients` | Compare the same action on two devices                              |
+
+`prompts/list` returns the available prompts. `prompts/get` returns instructions for the agent without running anything. The workflows use read-only tools. If your client doesn't show prompts, follow the [manual workflow](#debugging-workflow).
+
+## Resources
+
+`resources/list` shows the catalogue and client registry. `resources/templates/list` exposes the URI templates. Pass a URI to `resources/read` to retrieve its contents.
+
+| URI                                               | Contents                                                                         |
+| ------------------------------------------------- | -------------------------------------------------------------------------------- |
+| `vkma://bridge`                                   | Methods and receive-only events from `@vkma.dev/bridge-schema`                   |
+| `vkma://bridge/{method}`                          | Request and receive schemas, response names and a `params` stub where applicable |
+| `vkma://clients`                                  | Redacted clients, `runId`, `sessionId` and `lastSeq`                             |
+| `vkma://clients/{clientId}/events`                | Up to 30 most recent client events in chronological order, without payloads      |
+| `vkma://clients/{clientId}/requests/{requestSeq}` | A send by global `seq`, paired response and nearby events without payloads       |
+
+For example, `vkma://bridge/VKWebAppOpenApp` returns a stub of `{ "app_id": 0 }`. Replace `0` with a real app ID. The catalogue works before an app connects. Receive-only events such as `VKWebAppUpdateConfig` have a data schema and no request parameters.
+
+Log resources read the current session. To pin a session, use `get-request` with `runId` and `sessionId`. If the events resource returns a `cursor`, continue via `query-events` with the same `clientId`, `tail: 30` and that `cursor`.
+
+Your own `mcp.prompts` and `mcp.resourceTemplates` extend the defaults. Your entry wins on an identical prompt name or URI template. With `hub: true` or `mcp: "auto"`, Devframe owns the route and these plugin additions are unavailable.
+
 ## Tools
 
-Pass flat JSON objects without an `{ "arg0": … }` wrapper. Use client listing and event queries instead of the removed `vkma:mcp-state`.
+Pass flat JSON objects without an `{ "arg0": … }` wrapper. Use the names from `tools/list`: Devframe advertises `vkma:mcp-list-clients` as `vkma_mcp-list-clients` and replaces the colon in the other tool names too.
 
 | Tool                       | Purpose                                                  | Required input                               |
 | -------------------------- | -------------------------------------------------------- | -------------------------------------------- |
@@ -96,7 +127,7 @@ The first four tools only read data. Execute can change app state; never automat
 | `limit`          | From 1 to 100 events, default 30                               |
 | `includePayload` | Include event contents, default `false`                        |
 
-`query-events` returns events oldest first. For the next page, pass its `cursor` with the same filters and options.
+`query-events` returns events oldest first. Its optional `tail` (1–100) restricts the search to this client's last N events **before** filtering. For the next page, pass its `cursor` with the same filters and options.
 
 `get-request` takes the send's global `seq` as `requestSeq`, not its local `id`. Pass `runId` and `sessionId` to detect stale targets. `contextBefore` and `contextAfter` set the number of nearby events: default 2, range 0–10. Here, `includePayload` defaults to `true`.
 

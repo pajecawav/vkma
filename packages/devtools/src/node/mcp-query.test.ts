@@ -181,6 +181,22 @@ describe("MCP bounded queries", () => {
 		expect(await waiting).toEqual({ status: "unknown-client" });
 		expect(vi.getTimerCount()).toBe(0);
 	});
+	it("pins the per-client tail before filtering and paging", () => {
+		const { store, mcp } = fixture();
+		store.touchClient(client("b"));
+		store.pushEvents("a", [event(), event(), event({ name: "Other" }), event()]);
+		store.pushEvents("b", [event()]);
+		const input = { clientId: "a", tail: 3, name: "Get", limit: 1 };
+		const { events, cursor } = result(mcp.query(input));
+		expect(events.map(row => row.seq)).toEqual([2]);
+		store.pushEvents("a", [event()]);
+		expect(mcp.query({ ...input, cursor })).toMatchObject({
+			events: [{ seq: 4 }],
+			cursor: null,
+		});
+		expect(() => mcp.query({ ...input, tail: 2, cursor })).toThrow("Cursor does not match");
+		expect(() => mcp.query({ ...input, tail: 0 })).toThrow("Invalid tail");
+	});
 	it("detects same-timestamp session resets and foreign-run cursors", () => {
 		const { store, mcp } = fixture();
 		store.pushEvents("a", [event(), event()]);

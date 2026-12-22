@@ -91,7 +91,8 @@
 		}
 	},
 	"dependencies": {
-		"@devframes/agentic": "catalog:"
+		"@devframes/agentic": "catalog:",
+		"@vkma.dev/bridge-schema": "workspace:^"
 	},
 	"devDependencies": {
 		"@devframes/vite": "catalog:",
@@ -100,7 +101,6 @@
 		"@types/node": "catalog:",
 		"@types/react": "catalog:",
 		"@types/react-dom": "catalog:",
-		"@vkma.dev/bridge-schema": "workspace:*",
 		"@vkma.dev/protocol": "workspace:*",
 		"@vkma.dev/ui": "workspace:*",
 		"@vitejs/devtools-kit": "catalog:",

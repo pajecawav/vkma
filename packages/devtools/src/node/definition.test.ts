@@ -2,6 +2,7 @@ import type { AgentToolInput, DevframeNodeContext } from "devframe";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { ClientInfo, WireEvent } from "../shared/protocol.ts";
 import { vkmaDevframe } from "./definition.ts";
+import { vkmaMcp } from "./mcp.ts";
 
 interface Registration {
 	name: string;
@@ -51,7 +52,7 @@ function setup() {
 	const setSession = (session: object | undefined) => {
 		meta = session;
 	};
-	return { tools, registrations, call, rpc, hello, event, broadcast, setSession };
+	return { tools, registrations, call, rpc, hello, event, broadcast, setSession, context };
 }
 
 describe("actual MCP registrations", () => {
@@ -128,6 +129,43 @@ describe("actual MCP registrations", () => {
 			clientId: "b",
 		});
 		expect(broadcast.mock.calls).toHaveLength(before);
+	});
+	it("keeps live resources scoped and omits payloads even from paired requests", async () => {
+		const { tools, context, rpc, hello, event, setSession } = setup();
+		hello("a");
+		hello("b");
+		rpc("events", {
+			clientId: "a",
+			events: [event, { ...event, id: 2, kind: "response", reqId: 1 }],
+		});
+		setSession({});
+		rpc("subscribe", { clientId: "a" });
+		const options = vkmaMcp(true);
+		if (typeof options !== "object") {
+			throw new Error("Missing MCP route");
+		}
+		const ctx = {
+			...context,
+			agent: { invoke: (id: string, args: unknown) => tools.get(id)!.handler(args) },
+		} as unknown as DevframeNodeContext;
+		const read = async (name: string, params: Record<string, string>) => {
+			const resource = options.resourceTemplates!.find(r => r.name === name)!;
+			const { text } = await resource.read(params, "", ctx);
+			expect(text).not.toContain("sensitive-fixture");
+			expect(text).not.toContain('"payload"');
+			return JSON.parse(text!) as unknown;
+		};
+		expect(await read("clients", {})).toMatchObject({ clients: [{ clientId: "a" }] });
+		expect(await read("client-events", { clientId: "a" })).toMatchObject({
+			events: [{ seq: 1 }, { seq: 2 }],
+		});
+		expect(await read("client-request", { clientId: "a", requestSeq: "1" })).toMatchObject({
+			status: "answered",
+		});
+		expect(await read("client-events", { clientId: "b" })).toEqual({ status: "forbidden" });
+		expect(await read("client-request", { clientId: "b", requestSeq: "1" })).toEqual({
+			status: "forbidden",
+		});
 	});
 	it("executes once, settles the real result and redacts without retrying", async () => {
 		const { call, rpc, hello, broadcast, setSession } = setup();

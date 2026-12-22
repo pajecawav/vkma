@@ -58,7 +58,16 @@ export const mcpSchemas = {
 	list: { type: "object", properties: {}, additionalProperties: false },
 	query: {
 		type: "object",
-		properties: { ...filters, cursor: { type: "string", maxLength: 8192 } },
+		properties: {
+			...filters,
+			tail: {
+				...integer(100),
+				minimum: 1,
+				description:
+					"Search the last N retained rows of this client before applying filters.",
+			},
+			cursor: { type: "string", maxLength: 8192 },
+		},
 		required: ["clientId"],
 		additionalProperties: false,
 	},
@@ -75,6 +84,7 @@ type Input = Record<string, unknown> &
 			| "since"
 			| "until"
 			| "limit"
+			| "tail"
 			| "includePayload"
 			| "runId"
 			| "sessionId"
@@ -455,7 +465,7 @@ export class McpQueries {
 		}
 		const retention = this.store.retentionOf(clientId)!;
 		const fingerprint = JSON.stringify(
-			Object.keys(filters).map(key => [key, value[key] ?? null]),
+			[...Object.keys(filters), "tail"].map(key => [key, value[key] ?? null]),
 		);
 		let upper = this.store.lastSeq;
 		let examined = retention.startSeq;
@@ -476,7 +486,9 @@ export class McpQueries {
 		const retained = this.store
 			.snapshotEvents()
 			.filter(e => e.clientId === clientId && e.seq > retention.startSeq && e.seq <= upper);
-		const rows = retained.filter(e => e.seq > examined);
+		// Window the pinned snapshot, not each page or the moving live tail.
+		const window = typeof value.tail === "number" ? retained.slice(-value.tail) : retained;
+		const rows = window.filter(e => e.seq > examined);
 		const events: Record<string, unknown>[] = [];
 		let used = 0;
 		for (const event of rows) {
