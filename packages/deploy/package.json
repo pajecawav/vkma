@@ -27,7 +27,7 @@
 		"access": "public"
 	},
 	"engines": {
-		"node": ">=22.18"
+		"node": ">=22.24.0"
 	},
 	"sideEffects": false,
 	"main": "./dist/index.js",
@@ -59,7 +59,7 @@
 		"test:watch": "vitest watch"
 	},
 	"dependencies": {
-		"@sinclair/typebox": "^0.34.39",
+		"@sinclair/typebox": "^0.34.52",
 		"fflate": "^0.8.4"
 	},
 	"devDependencies": {

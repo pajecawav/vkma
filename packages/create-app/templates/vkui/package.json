@@ -3,7 +3,7 @@
 	"version": "0.0.0",
 	"private": true,
 	"dependencies": {
-		"@vkma.dev/vkui-bridge": "0.1.1",
+		"@vkma.dev/vkui-bridge": "0.1.2",
 		"@vkontakte/icons": "3.85.0",
 		"@vkontakte/vkui": "8.6.0"
 	}
