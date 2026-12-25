@@ -8,7 +8,7 @@
 		"access": "public"
 	},
 	"engines": {
-		"node": ">=22"
+		"node": ">=26.15.1"
 	},
 	"sideEffects": false,
 	"main": "./dist/index.js",
