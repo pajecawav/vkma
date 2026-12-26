@@ -38,6 +38,7 @@ Rsbuild-адаптер не поддерживает опции `hub` и `bridge
 
 ```ts
 vkmaDevtoolsRsbuild({
+    enabled: true,
     base: "/__vkma/",
     alias: true,
     fabPosition: "bottom-left",
@@ -48,6 +49,7 @@ vkmaDevtoolsRsbuild({
 
 | Опция            | Тип                                               | По умолчанию    | Что делает                                                                                                 |
 | ---------------- | ------------------------------------------------- | --------------- | ---------------------------------------------------------------------------------------------------------- |
+| `enabled`        | `boolean`                                         | `true`          | `false` отключает панель, сбор событий, подмену Bridge, MCP и отдельный WebSocket-сервер                   |
 | `base`           | `string`                                          | `"/__vkma/"`    | Начало адресов панели и MCP-сервера                                                                        |
 | `alias`          | `boolean`                                         | `true`          | Подмена импортов `@vkontakte/vk-bridge`; `false` — если приложение импортирует `@vkma.dev/bridge` напрямую |
 | `fabPosition`    | `"bottom-left"` \| `"bottom"` \| `"bottom-right"` | `"bottom-left"` | Начальное положение плавающей кнопки; выбор из панели запоминается на origin и побеждает                   |

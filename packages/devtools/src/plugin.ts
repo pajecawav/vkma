@@ -10,6 +10,8 @@ import { injectSnippet } from "./shared/inject-snippet.ts";
 import { TAP_IMPORTERS } from "./shared/tap-importers.ts";
 
 export interface VkmaDevtoolsOptions {
+	/** Set to `false` to skip all VKMA plugins, including the hub dock. Default `true`. */
+	enabled?: boolean;
 	/** Mount base for the panel and the RPC bridge. Default `/__vkma/`. */
 	base?: string;
 	/**
@@ -63,6 +65,9 @@ const TAP_PACKAGE = "@vkma.dev/bridge";
  * FAB + collector script injected into the app page.
  */
 export function vkmaDevtools(options: VkmaDevtoolsOptions = {}): PluginOption[] {
+	if (options.enabled === false) {
+		return [];
+	}
 	const base = options.base ?? "/__vkma/";
 
 	if (options.hub) {

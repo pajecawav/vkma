@@ -31,6 +31,10 @@ export default {
 };
 ```
 
+Both adapters are enabled by default. Pass `enabled: false` to `vkmaDevtools`
+or `vkmaDevtoolsRsbuild` to skip the panel, collector, bridge rewrite and MCP
+route. This also skips the VKMA dock in Vite DevTools.
+
 One line gives the mini app:
 
 - **`/__vkma/`.** The panel (SPA + RPC/WebSocket on Vite's own port, like

@@ -34,6 +34,7 @@ The plugin shows bridge traffic in the [panel](/en/devtools/panel/). If the app 
 
 ```ts
 vkmaDevtools({
+    enabled: true,
     base: "/__vkma/",
     alias: true,
     fabPosition: "bottom-left",
@@ -43,17 +44,20 @@ vkmaDevtools({
 });
 ```
 
-| Option           | Type                                              | Default         | What it does                                                                                |
-| ---------------- | ------------------------------------------------- | --------------- | ------------------------------------------------------------------------------------------- |
-| `base`           | `string`                                          | `"/__vkma/"`    | Base for the panel and the [MCP route](/en/devtools/mcp/)                                   |
-| `alias`          | `boolean`                                         | `true`          | Alias `@vkontakte/vk-bridge` → `@vkma.dev/bridge` in the dev build                          |
-| `fabPosition`    | `"bottom-left"` \| `"bottom"` \| `"bottom-right"` | `"bottom-left"` | Initial FAB placement; a placement picked in the panel is remembered per origin and wins    |
-| `mcp`            | `boolean` or an `McpRouteOptions` object          | `false`         | [MCP tools](/en/devtools/mcp/) at `<base>__mcp` for AI agents                               |
-| `allowedOrigins` | `false` or a list of origins                      | `false`         | WebSocket `Origin` check; `false` means any origin (the OTP gate stays the trust boundary)  |
-| `hub`            | `boolean`                                         | `false`         | Mount the panel as a [Vite DevTools](#vite-devtools-dock) dock instead of a standalone page |
-| `bridge`         | object                                            | —               | Extra connection settings for the panel and the dev server. Rarely needed                   |
+| Option           | Type                                              | Default         | What it does                                                                                    |
+| ---------------- | ------------------------------------------------- | --------------- | ----------------------------------------------------------------------------------------------- |
+| `enabled`        | `boolean`                                         | `true`          | `false` disables the panel, collector, Bridge rewrite, MCP route and VKMA dock in Vite DevTools |
+| `base`           | `string`                                          | `"/__vkma/"`    | Base for the panel and the [MCP route](/en/devtools/mcp/)                                       |
+| `alias`          | `boolean`                                         | `true`          | Alias `@vkontakte/vk-bridge` → `@vkma.dev/bridge` in the dev build                              |
+| `fabPosition`    | `"bottom-left"` \| `"bottom"` \| `"bottom-right"` | `"bottom-left"` | Initial FAB placement; a placement picked in the panel is remembered per origin and wins        |
+| `mcp`            | `boolean` or an `McpRouteOptions` object          | `false`         | [MCP tools](/en/devtools/mcp/) at `<base>__mcp` for AI agents                                   |
+| `allowedOrigins` | `false` or a list of origins                      | `false`         | WebSocket `Origin` check; `false` means any origin (the OTP gate stays the trust boundary)      |
+| `hub`            | `boolean`                                         | `false`         | Mount the panel as a [Vite DevTools](#vite-devtools-dock) dock instead of a standalone page     |
+| `bridge`         | object                                            | —               | Extra connection settings for the panel and the dev server. Rarely needed                       |
 
 The button position selected in the panel is saved for the dev server's origin and overrides `fabPosition`.
+
+To disable the plugin for a single run, configure `vkmaDevtools({ enabled: process.env.VKMA_DEVTOOLS !== "0" })`. Then `VKMA_DEVTOOLS=0 pnpm dev` starts the app without the panel or Bridge interception.
 
 ## Importing @vkma.dev/bridge directly
 

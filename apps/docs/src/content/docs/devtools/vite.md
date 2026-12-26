@@ -34,6 +34,7 @@ export default {
 
 ```ts
 vkmaDevtools({
+    enabled: true,
     base: "/__vkma/",
     alias: true,
     fabPosition: "bottom-left",
@@ -45,6 +46,7 @@ vkmaDevtools({
 
 | Опция            | Тип                                               | По умолчанию    | Что делает                                                                                                                        |
 | ---------------- | ------------------------------------------------- | --------------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| `enabled`        | `boolean`                                         | `true`          | `false` отключает весь плагин: панель, сбор событий, подмену Bridge, MCP и вкладку VKMA в Vite DevTools                           |
 | `base`           | `string`                                          | `"/__vkma/"`    | Начало адресов панели и [MCP-сервера](/devtools/mcp/)                                                                             |
 | `alias`          | `boolean`                                         | `true`          | Подмена импортов `@vkontakte/vk-bridge` на `@vkma.dev/bridge` в dev-сборке                                                        |
 | `fabPosition`    | `"bottom-left"` \| `"bottom"` \| `"bottom-right"` | `"bottom-left"` | Начальное положение FAB; выбор, сделанный в панели, запоминается на origin и побеждает это значение                               |
@@ -54,6 +56,8 @@ vkmaDevtools({
 | `bridge`         | объект                                            | —               | Дополнительные настройки соединения панели с dev-сервером. Редко нужно                                                            |
 
 Выбранное в панели положение кнопки сохраняется для адреса dev-сервера и имеет приоритет над `fabPosition`.
+
+Чтобы отключать плагин на время запуска, задайте `vkmaDevtools({ enabled: process.env.VKMA_DEVTOOLS !== "0" })`. Тогда `VKMA_DEVTOOLS=0 pnpm dev` запустит приложение без панели и перехвата вызовов.
 
 ## Прямой импорт @vkma.dev/bridge
 

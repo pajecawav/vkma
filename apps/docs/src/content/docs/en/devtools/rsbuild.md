@@ -38,6 +38,7 @@ The Rsbuild adapter does not support `hub` or `bridge`. When connecting from a p
 
 ```ts
 vkmaDevtoolsRsbuild({
+    enabled: true,
     base: "/__vkma/",
     alias: true,
     fabPosition: "bottom-left",
@@ -48,6 +49,7 @@ vkmaDevtoolsRsbuild({
 
 | Option           | Type                                              | Default         | What it does                                                                                     |
 | ---------------- | ------------------------------------------------- | --------------- | ------------------------------------------------------------------------------------------------ |
+| `enabled`        | `boolean`                                         | `true`          | `false` disables the panel, collector, Bridge rewrite, MCP route and separate WebSocket server   |
 | `base`           | `string`                                          | `"/__vkma/"`    | Base for the panel, the RPC bridge and the MCP route                                             |
 | `alias`          | `boolean`                                         | `true`          | Rewrite `@vkontakte/vk-bridge` imports; `false` when the app imports `@vkma.dev/bridge` directly |
 | `fabPosition`    | `"bottom-left"` \| `"bottom"` \| `"bottom-right"` | `"bottom-left"` | Initial FAB placement; a placement picked in the panel is remembered per origin and wins         |

@@ -8,6 +8,8 @@ import { TAP_IMPORTERS } from "../shared/tap-importers.ts";
 import { acquireDevframeInstance } from "./instance.ts";
 
 export interface VkmaRsbuildOptions {
+	/** Set to `false` to skip all VKMA hooks, including the WS side-car. Default `true`. */
+	enabled?: boolean;
 	/** Mount base for the panel and the RPC bridge. Default `/__vkma/`. */
 	base?: string;
 	/**
@@ -56,6 +58,9 @@ export function vkmaDevtoolsRsbuild(options: VkmaRsbuildOptions = {}): RsbuildPl
 	return {
 		name: "vkma-devtools",
 		setup(api) {
+			if (options.enabled === false) {
+				return;
+			}
 			const dev = api.context.action === "dev";
 			let releaseDevframe: (() => void) | undefined;
 			api.onCloseDevServer(() => {
