@@ -5,7 +5,7 @@
 # CVE-2024-37890, a DoS on many HTTP headers that reaches a WebSocket
 # broker. The same package here, on a current Node, taking today's
 # patched transitive dependencies.
-FROM node:26-alpine
+FROM node:26.15.1-alpine
 ARG PEER_VERSION=1.0.2
 RUN npm install --global --ignore-scripts "peer@${PEER_VERSION}" \
   && npm cache clean --force

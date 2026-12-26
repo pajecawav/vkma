@@ -1,4 +1,12 @@
 {
 	"$schema": "https://docs.renovatebot.com/renovate-schema.json",
-	"extends": ["github>pajecawav/renovate-config"]
+	"extends": ["github>pajecawav/renovate-config"],
+	"packageRules": [
+		{
+			"description": "Keep consumer compatibility ranges independent of the versions used in CI.",
+			"matchManagers": ["npm"],
+			"matchDepTypes": ["engines", "peerDependencies"],
+			"enabled": false
+		}
+	]
 }

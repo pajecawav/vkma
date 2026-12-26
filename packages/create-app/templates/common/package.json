@@ -6,20 +6,20 @@
 		"dev": "vite",
 		"build": "tsc --noEmit && vite build",
 		"preview": "vite preview",
-		"skills:sync": "npx --yes skills@1.12.1 sync --include \"@vkma.dev/*\" -a codex -a opencode -y --no-remote --no-cleanup --no-frozen-lockfile",
+		"skills:sync": "npx --yes skills@1.12.2 sync --include \"@vkma.dev/*\" -a codex -a opencode -y --no-remote --no-cleanup --no-frozen-lockfile",
 		"deploy": "vkma-deploy",
 		"tunnel": "vkma-tunnel --port 5173"
 	},
 	"dependencies": {
-		"@vkma.dev/bridge": "0.3.0"
+		"@vkma.dev/bridge": "0.3.1"
 	},
 	"devDependencies": {
-		"@devframes/vite": "1.5.0",
-		"@vkma.dev/deploy": "0.3.5",
-		"@vkma.dev/devtools": "0.3.0",
-		"@vkma.dev/tunnel": "0.1.1",
-		"devframe": "1.5.0",
+		"@devframes/vite": "1.6.0",
+		"@vkma.dev/deploy": "0.3.6",
+		"@vkma.dev/devtools": "0.4.0",
+		"@vkma.dev/tunnel": "0.1.2",
+		"devframe": "1.6.0",
 		"typescript": "7.1.2",
-		"vite": "8.4.4"
+		"vite": "8.4.6"
 	}
 }
