@@ -1,0 +1,92 @@
+// @vitest-environment happy-dom
+import bridge from "@vkma.dev/bridge";
+import { afterEach, expect, test, vi } from "vitest";
+import { bootstrapInspector, inspectorUrl } from "./inspector";
+import { loadRemote } from "./presets";
+import { groupEvents, serviceParams } from "./runtime";
+
+afterEach(() => {
+	vi.restoreAllMocks();
+});
+
+test("two same-name calls resolving in reverse keep their own responses and host events", () => {
+	const method = { kind: "send", name: "Custom", direction: "out", ts: 10 } as const;
+	const response = { kind: "response", name: "CustomResult", direction: "in", ts: 20 } as const;
+	const entries = groupEvents([
+		{ ...method, id: 1 },
+		{ ...method, id: 2 },
+		{ ...response, id: 3, reqId: 2, ok: true },
+		{ kind: "event", name: "VKWebAppViewRestore", id: 4, direction: "in", ts: 21 },
+		{ ...response, id: 5, reqId: 1, ok: false },
+	]);
+	expect(entries.map(({ head, reply }) => [head.id, reply?.id])).toEqual([
+		[4, undefined],
+		[2, 3],
+		[1, 5],
+	]);
+});
+
+test("a router echo is internal but a manual SetLocation and its echo stay visible", () => {
+	const send = { kind: "send", name: "VKWebAppSetLocation", direction: "out", ts: 10 } as const;
+	const payload = { location: "?path=%2Flibrary" };
+	const echo = {
+		kind: "event",
+		name: "VKWebAppChangeFragment",
+		direction: "in",
+		payload,
+		ts: 12,
+	} as const;
+	const entries = groupEvents([
+		{ ...send, id: 1, payload: { ...payload, ...serviceParams() } },
+		{ ...echo, id: 2 },
+		{ ...send, id: 3, payload },
+		{ ...echo, id: 4 },
+	]);
+	expect(entries.filter(row => !row.internal).map(row => row.head.id)).toEqual([4, 3]);
+});
+
+test("preset discovery never reads unrelated storage values and tolerates malformed records", async () => {
+	const key = "vkma_sandbox_v1_valid";
+	const other = "vkma_sandbox_v1_corrupt";
+	const call = { name: "Custom", title: "Test", params: { x: 1 } };
+	const send = vi
+		.spyOn(bridge, "send")
+		.mockResolvedValueOnce({ keys: ["token", key, other] })
+		.mockResolvedValueOnce({
+			keys: [
+				{ key: other, value: "{" },
+				{ key, value: JSON.stringify(call) },
+			],
+		});
+	expect(await loadRemote()).toEqual([{ key, ...call }]);
+	expect(send).toHaveBeenLastCalledWith(
+		"VKWebAppStorageGet",
+		expect.objectContaining({ keys: [key, other] }),
+		expect.anything(),
+	);
+});
+
+test("a fresh Inspector link cannot attach a remote panel before local approval", async () => {
+	location.hash = `#id=vkma-inspect-example&k=${"B".repeat(110)}`;
+	expect(await bootstrapInspector()).toBe("confirm");
+	expect(document.querySelector("script")).toBeNull();
+});
+
+test("the approved bootstrap waits for script execution and pins the exact panel and app", async () => {
+	const fragment = `id=vkma-inspect-example&k=${"A".repeat(120)}`;
+	const url = inspectorUrl(fragment);
+	history.replaceState(null, "", `/?vk_app_id=12#${fragment}&call=v1.example`);
+	sessionStorage.setItem("vkma.sandbox.inspector", JSON.stringify(["12", null, url]));
+	const append = vi.spyOn(document.head, "append").mockImplementation(() => {});
+	const ready = bootstrapInspector();
+	const script = append.mock.calls[0][0];
+	if (!(script instanceof HTMLScriptElement)) {
+		throw new Error("Missing collector script");
+	}
+	expect(script.src).toBe(url);
+	script.dispatchEvent(new Event("load"));
+	expect(await ready).toBe("loaded");
+	history.replaceState(null, "", `/?vk_app_id=13#${fragment}`);
+	expect(await bootstrapInspector()).toBe("confirm");
+	expect(append).toHaveBeenCalledTimes(1);
+});

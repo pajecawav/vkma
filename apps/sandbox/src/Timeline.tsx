@@ -1,0 +1,227 @@
+import { redactPayload } from "@vkma.dev/protocol";
+import {
+	formatDuration,
+	formatJson,
+	formatPayloadPreview,
+	formatTime,
+	JsonTree,
+} from "@vkma.dev/ui";
+import {
+	Icon16ArrowRightOutline,
+	Icon16Dropdown,
+	Icon16Chevron,
+	Icon20CopyOutline,
+	Icon16ArrowUturnLeftOutline,
+	Icon16ArrowDownOutline,
+	Icon20ViewOutline,
+	Icon20HideOutline,
+	Icon20Pause,
+	Icon20Play,
+	Icon20Search,
+	Icon20DeleteOutline,
+} from "@vkontakte/icons";
+import {
+	Button,
+	Flex,
+	Input,
+	Placeholder,
+	SegmentedControl,
+	Tappable,
+	Title,
+} from "@vkontakte/vkui";
+import { memo, useState } from "react";
+import type { Call } from "./call";
+import { Tool, WrapTool, type TreeWrap } from "./Controls";
+import { replayCall, type Entry } from "./runtime";
+
+interface TimelineProps {
+	entries: Entry[];
+	treeWrap: TreeWrap;
+	clear: () => void;
+	edit: (call: Call) => void;
+	copy: (text: string) => void;
+}
+
+const Row = memo(function Row({
+	head,
+	reply,
+	internal,
+	wrap,
+	edit,
+	copy,
+}: Pick<TimelineProps, "edit" | "copy"> & Entry & { wrap: boolean }) {
+	const [open, setOpen] = useState(false);
+	const request = head.kind === "send";
+	const Kind = request ? Icon16ArrowRightOutline : Icon16ArrowDownOutline;
+	const Chevron = open ? Icon16Dropdown : Icon16Chevron;
+	const call = replayCall(head);
+	const payload = call?.params ?? head.payload;
+	return (
+		<div className="event" data-open={open}>
+			<Tappable
+				Component="button"
+				className="event-summary"
+				aria-expanded={open}
+				onClick={() => setOpen(!open)}
+			>
+				<span className="event-line">
+					<Chevron className="muted" />
+					<Kind className={request ? "" : "muted"} />
+					<code>{head.name}</code>
+					{internal && <small>служ.</small>}
+					{!open && (
+						<span className="preview">
+							{formatPayloadPreview(redactPayload(payload, "preview"))}
+						</span>
+					)}
+					<time>{formatTime(head.ts).slice(0, 8)}</time>
+				</span>
+				{reply && (
+					<span className="event-line response">
+						<Icon16ArrowUturnLeftOutline />
+						<span className={reply.ok ? "success" : "failure"}>
+							{reply.ok ? "OK" : "Ошибка"}
+						</span>
+						<span>{formatDuration(head.ts, reply.ts)}</span>
+						<span className="preview">{reply.name}</span>
+					</span>
+				)}
+			</Tappable>
+			{open && (
+				<div className="event-body">
+					<div className="json">
+						<JsonTree value={payload} wrap={wrap} />
+					</div>
+					{reply && (
+						<>
+							<code className="response-name">{reply.name}</code>
+							<div className="json">
+								<JsonTree value={reply.payload} wrap={wrap} />
+							</div>
+						</>
+					)}
+					<Flex>
+						{call && (
+							<Button mode="tertiary" size="s" onClick={() => edit(call)}>
+								В редактор
+							</Button>
+						)}
+						<Button
+							mode="tertiary"
+							size="s"
+							onClick={() =>
+								copy(
+									formatJson(
+										redactPayload(reply ? reply.payload : payload, "clipboard"),
+									),
+								)
+							}
+						>
+							Копировать
+						</Button>
+					</Flex>
+				</div>
+			)}
+		</div>
+	);
+});
+
+export function Timeline({ entries, clear, edit, copy, treeWrap }: TimelineProps) {
+	const [paused, setPaused] = useState<Entry[]>();
+	const [query, setQuery] = useState("");
+	const [filter, setFilter] = useState("all");
+	const [showInternal, setShowInternal] = useState(() =>
+		new URLSearchParams(location.hash.replace(/^#\??/, "")).has("debug"),
+	);
+	const snapshot = paused ?? entries;
+	const visible = showInternal ? snapshot : snapshot.filter(entry => !entry.internal);
+	const search = query.trim().toLowerCase();
+	const list = visible.filter(
+		({ head, reply }) =>
+			(filter === "all" || (filter === "requests") === (head.kind === "send")) &&
+			`${head.name} ${reply?.name ?? ""}`.toLowerCase().includes(search),
+	);
+	return (
+		<section className="timeline" aria-label="Журнал событий">
+			<div className="toolbar">
+				<Flex align="center" justify="space-between" noWrap>
+					<Title level="3" weight="2">
+						Журнал <span className="count">{list.length}</span>
+					</Title>
+					<Flex noWrap>
+						<WrapTool {...treeWrap} />
+						<Tool
+							label={showInternal ? "Скрыть служебные" : "Показать служебные"}
+							icon={showInternal ? Icon20ViewOutline : Icon20HideOutline}
+							active={showInternal}
+							onClick={() => setShowInternal(!showInternal)}
+						/>
+						<Tool
+							label={paused ? "Продолжить" : "Пауза"}
+							icon={paused ? Icon20Play : Icon20Pause}
+							active={!!paused}
+							onClick={() => setPaused(paused ? undefined : entries)}
+						/>
+						<Tool
+							label="Скопировать журнал"
+							icon={Icon20CopyOutline}
+							disabled={!list.length}
+							onClick={() => copy(formatJson(redactPayload(list, "clipboard")))}
+						/>
+						<Tool
+							label="Очистить журнал"
+							icon={Icon20DeleteOutline}
+							disabled={!entries.length}
+							onClick={() => {
+								setPaused(undefined);
+								clear();
+							}}
+						/>
+					</Flex>
+				</Flex>
+				<div className="filters">
+					<SegmentedControl
+						aria-label="Тип записи"
+						value={filter}
+						onChange={setFilter}
+						options={[
+							{ value: "all", label: "Все" },
+							{ value: "requests", label: "Запросы" },
+							{ value: "events", label: "События" },
+						]}
+					/>
+					<Input
+						type="search"
+						before={<Icon20Search className="search-icon" />}
+						placeholder="Найти событие"
+						value={query}
+						onChange={e => setQuery(e.target.value)}
+					/>
+				</div>
+				{paused && (
+					<Button mode="tertiary" onClick={() => setPaused(undefined)}>
+						Запись продолжается. Показать новые события
+					</Button>
+				)}
+			</div>
+			<div className="rows">
+				{list.map(entry => (
+					<Row
+						key={entry.head.id}
+						{...entry}
+						wrap={treeWrap.enabled}
+						edit={edit}
+						copy={copy}
+					/>
+				))}
+				{!list.length && (
+					<Placeholder>
+						{visible.length
+							? "Нет совпадений. Проверьте фильтры."
+							: "Здесь появятся вызовы и события VK Bridge."}
+					</Placeholder>
+				)}
+			</div>
+		</section>
+	);
+}

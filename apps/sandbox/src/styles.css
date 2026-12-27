@@ -1,0 +1,243 @@
+:root {
+	--font-mono: ui-monospace, "SFMono-Regular", Consolas, "Liberation Mono", monospace;
+}
+body {
+	margin: 0;
+	background: var(--vkui--color_background_content);
+	color: var(--vkui--color_text_primary);
+	font: 14px/1.45 var(--vkui--font_family_base);
+}
+#root {
+	height: 100dvh;
+}
+.sandbox {
+	--line: 1px solid var(--vkui--color_separator_primary);
+	box-sizing: border-box;
+	height: 100%;
+	max-width: 1540px;
+	margin: auto;
+	padding: var(--vkui_internal--safe_area_inset_top, env(safe-area-inset-top))
+		var(--vkui_internal--safe_area_inset_right, 0)
+		var(--vkui_internal--safe_area_inset_bottom, env(safe-area-inset-bottom))
+		var(--vkui_internal--safe_area_inset_left, 0);
+	display: grid;
+	grid-template: auto minmax(0, 1fr) / minmax(0, 1fr);
+}
+.top {
+	display: grid;
+	grid-template-columns: 1fr minmax(290px, 340px) 1fr;
+	gap: 8px;
+	align-items: center;
+	border-bottom: var(--line);
+	padding: 12px 16px;
+}
+.companion {
+	box-sizing: border-box;
+	border-inline-start: var(--line);
+}
+.editor,
+.library,
+.timeline {
+	box-sizing: border-box;
+	height: 100%;
+}
+.library,
+.timeline {
+	display: flex;
+	flex-direction: column;
+}
+.quick {
+	border-top: var(--line);
+}
+.grow,
+.summary {
+	flex: 1;
+	min-width: 0;
+}
+.rows {
+	flex: 1;
+}
+.editor,
+.rows,
+.json {
+	overflow: auto;
+}
+.editor,
+.toolbar {
+	padding: 16px;
+}
+.sandbox .tool,
+.muted,
+.preview,
+.response,
+.response-name,
+.count,
+.event time,
+.summary code span {
+	color: var(--vkui--color_text_secondary);
+}
+.sandbox .tool[aria-pressed="true"] {
+	color: var(--vkui--color_text_accent_themed);
+}
+.success {
+	color: var(--vkui--color_text_positive);
+}
+.failure {
+	color: var(--vkui--color_text_negative);
+}
+.hint,
+.help {
+	font-size: 12px;
+}
+.method {
+	position: relative;
+	margin-top: 16px;
+}
+.method input,
+.params textarea {
+	font: 14px/1.6 var(--font-mono);
+}
+.params textarea {
+	min-height: clamp(130px, 23vh, 300px);
+}
+.suggestions {
+	position: absolute;
+	top: calc(100% + 4px);
+	width: 100%;
+	max-height: min(320px, 40vh);
+	background: var(--vkui--color_background_content);
+	border-radius: var(--vkui--size_border_radius--regular);
+	box-shadow: var(--vkui--elevation3);
+	overflow: auto;
+	z-index: 3;
+}
+.result {
+	border-top: var(--line);
+	padding-top: 12px;
+}
+.result-actions {
+	margin-inline-start: auto;
+}
+.sandbox code,
+.json pre {
+	font: 13px/1.6 var(--font-mono);
+	overflow-wrap: anywhere;
+}
+.json pre {
+	white-space: pre-wrap;
+	tab-size: 2;
+	margin: 0;
+}
+.response-name {
+	display: block;
+	margin: 6px 0;
+}
+.timeline {
+	container-type: inline-size;
+}
+.filters {
+	display: grid;
+	grid-template-columns: 1fr 0.95fr;
+	align-items: center;
+	gap: 8px;
+	margin-top: 12px;
+}
+.search-icon {
+	margin-left: 10px;
+}
+.toolbar,
+.event {
+	border-bottom: var(--line);
+}
+.event[data-open="true"] {
+	background: var(--vkui--color_background_secondary);
+}
+.event-summary {
+	border: none;
+	background: none;
+	color: inherit;
+	width: 100%;
+	display: block;
+	padding: 9px 16px 9px 8px;
+	text-align: left;
+}
+.event-line {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	font: 12px/1.6 var(--font-mono);
+	min-height: 23px;
+}
+.event-line code {
+	flex-shrink: 0;
+	max-width: 65%;
+}
+.event-line time {
+	margin-left: auto;
+	font-size: 11px;
+}
+.preview {
+	overflow: hidden;
+	white-space: nowrap;
+	text-overflow: ellipsis;
+}
+.event-body {
+	padding: 0 16px 10px 56px;
+}
+.response {
+	padding-left: 24px;
+}
+@container (max-width: 480px) {
+	.filters {
+		grid-template-columns: 100%;
+	}
+	.event-line code {
+		flex-shrink: 1;
+		max-width: none;
+		min-width: 0;
+		font-size: 12px;
+	}
+	.event-line:not(.response) .preview {
+		display: none;
+	}
+	.event-body {
+		padding-left: 16px;
+	}
+}
+@media (max-width: 920px) {
+	.top {
+		grid-template-columns: 1fr auto;
+		padding: 8px 12px;
+	}
+	.top nav {
+		grid-row: 2;
+		grid-column: 1 / -1;
+	}
+	[data-native="true"] .top-actions {
+		padding-right: 90px;
+	}
+}
+@media (max-width: 699px) {
+	.companion,
+	.hint,
+	.summary code span {
+		display: none;
+	}
+	.method input,
+	.params textarea {
+		font-size: 16px;
+	}
+}
+@media (max-width: 520px) {
+	.action-text {
+		display: none;
+	}
+	.sandbox .tool,
+	.top-actions button {
+		width: 40px;
+		min-width: 40px;
+	}
+	.toolbar {
+		padding: 12px;
+	}
+}

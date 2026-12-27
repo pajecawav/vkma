@@ -1,0 +1,35 @@
+{
+	"name": "@vkma.dev/sandbox",
+	"version": "0.0.0",
+	"private": true,
+	"type": "module",
+	"scripts": {
+		"dev": "vite",
+		"build": "tsc --noEmit && vite build",
+		"preview": "vite preview",
+		"test": "vitest run"
+	},
+	"dependencies": {
+		"@base-ui/react": "catalog:",
+		"@tanstack/react-router": "catalog:",
+		"@vkma.dev/bridge": "workspace:*",
+		"@vkma.dev/bridge-schema": "workspace:*",
+		"@vkma.dev/protocol": "workspace:*",
+		"@vkma.dev/router": "workspace:*",
+		"@vkma.dev/ui": "workspace:*",
+		"@vkma.dev/vkui-bridge": "workspace:*",
+		"@vkontakte/icons": "catalog:",
+		"@vkontakte/vkui": "catalog:",
+		"react": "catalog:",
+		"react-dom": "catalog:"
+	},
+	"devDependencies": {
+		"@types/react": "catalog:",
+		"@types/react-dom": "catalog:",
+		"@vitejs/plugin-react": "catalog:",
+		"happy-dom": "catalog:",
+		"typescript": "catalog:",
+		"vite": "catalog:",
+		"vitest": "catalog:"
+	}
+}

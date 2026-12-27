@@ -1,0 +1,38 @@
+import { expect, test } from "vitest";
+import { decodeCall, encodeCall, isShareable, parseCall, withCall } from "./call";
+import { inspectorUrl } from "./inspector";
+
+test("editing a request keeps the Inspector target but a clean share omits it", () => {
+	const call = parseCall("CustomMethod", { v: ["☀️", "тест & ? # /"], request_id: "old" });
+	const encoded = encodeCall(call);
+	const inspector = `id=vkma-inspect-example&k=${"A".repeat(120)}`;
+	const hash = withCall("#" + inspector, encoded);
+	expect(inspectorUrl(hash)).toBe(`https://inspect.vkma.dev/inspector.js?${inspector}`);
+	expect(decodeCall(hash)).toEqual({
+		name: "CustomMethod",
+		params: { v: ["☀️", "тест & ? # /"] },
+	});
+	expect(withCall(hash, "")).toEqual(inspector);
+	expect(inspectorUrl("#call=" + encoded)).toBeUndefined();
+	expect(inspectorUrl("#id=vkma-inspect-example")).toBeUndefined();
+});
+
+test("imports an actual Test Tool hash and rejects bad drafts", () => {
+	expect(
+		decodeCall(
+			"#/JTdCJTIyZXZfaW5wJTIyJTNBJTIyVktXZWJBcHBHZXRDbGllbnRWZXJzaW9uJTIyJTJDJTIyZXZfZF9pbnAlMjIlM0ElMjIlN0IlN0QlMjIlN0Q=",
+		),
+	).toEqual({ name: "VKWebAppGetClientVersion", params: {} });
+	expect(() => decodeCall("#call=v1.%07")).toThrow();
+	expect(() => parseCall("VKWebAppGetConfig", [])).toThrow();
+});
+
+test("the public link excludes credentials in nested API and storage payloads", () => {
+	expect(
+		isShareable(parseCall("VKWebAppCallAPIMethod", { params: { access_token: "private" } })),
+	).toBe(false);
+	expect(isShareable(parseCall("VKWebAppStorageSet", { key: "secret", value: "private" }))).toBe(
+		false,
+	);
+	expect(isShareable(parseCall("VKWebAppStorageGet", { keys: ["theme"] }))).toBe(true);
+});

@@ -7,6 +7,7 @@ import {
 	Switch,
 	WarningIcon,
 } from "@vkma.dev/ui";
+import { useState } from "react";
 import type { InspectConnection } from "./connection.ts";
 
 /**
@@ -27,6 +28,8 @@ export function SetupPanel({
 	const scriptUrl = connection.scriptUrl;
 	const snippet = `<script src="${scriptUrl}"></script>`;
 	const importLine = `import("${scriptUrl}")`;
+	const [appId, setAppId] = useState("");
+	const fragment = scriptUrl.split("?")[1];
 
 	return (
 		<Modal open={open} onOpenChange={onOpenChange} title="Connect a mini app">
@@ -68,6 +71,32 @@ export function SetupPanel({
 					</p>
 					<CopyInput value={importLine} ariaLabel="Console import snippet" />
 				</section>
+
+				{fragment && (
+					<section className="flex flex-col gap-2">
+						<h3 className="text-xs font-semibold text-neutral-900 dark:text-neutral-100">
+							Open Sandbox
+						</h3>
+						<p className="text-xs leading-relaxed text-neutral-500">
+							Enter the ID of a mini app serving sandbox.vkma.dev. Only open this link
+							on your own devices.
+						</p>
+						<input
+							className="h-8 rounded-md border border-neutral-200 bg-white px-2.5 text-xs dark:border-neutral-700 dark:bg-neutral-800"
+							aria-label="Sandbox app ID"
+							placeholder="App ID"
+							inputMode="numeric"
+							value={appId}
+							onChange={event => setAppId(event.target.value.replace(/\D/g, ""))}
+						/>
+						{appId && (
+							<CopyInput
+								value={`https://vk.ru/app${appId}#${fragment}`}
+								ariaLabel="Sandbox link"
+							/>
+						)}
+					</section>
+				)}
 
 				<section className="flex flex-col gap-2">
 					<div className="flex items-center justify-between gap-3">

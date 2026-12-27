@@ -223,9 +223,9 @@ const JsonNode = memo(function JsonNode({ name, value, root }: JsonNodeProps) {
 	);
 });
 
-export function JsonTree({ value }: { value: unknown }): ReactNode {
+export function JsonTree({ value, wrap = false }: { value: unknown; wrap?: boolean }): ReactNode {
 	return (
-		<div className={styles.tree}>
+		<div className={wrap ? `${styles.tree} ${styles.wrap}` : styles.tree}>
 			<JsonNode value={value} root />
 		</div>
 	);

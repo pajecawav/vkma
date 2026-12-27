@@ -1,0 +1,416 @@
+import bridge from "@vkma.dev/bridge";
+import { redactPayload } from "@vkma.dev/protocol";
+import {
+	defineView,
+	Modals,
+	NotFound,
+	useActiveStory,
+	useInflate,
+	useNavigator,
+	type AppHandle,
+} from "@vkma.dev/router/preset";
+import { JsonTree } from "@vkma.dev/ui";
+import { VKMA_LOGO_PATH } from "@vkma.dev/ui/logo-path";
+import { Icon20BugOutline, Icon20ChevronUp, Icon20InfoCircleOutline } from "@vkontakte/icons";
+import {
+	Button,
+	Flex,
+	Input,
+	SegmentedControl,
+	Snackbar,
+	SplitCol,
+	SplitLayout,
+	Title,
+	useConfigProvider,
+} from "@vkontakte/vkui";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { decodeCall, encodeCall, initialCall, isShareable, parseCall, type Call } from "./call";
+import { Sheet } from "./Controls";
+import { describeError, Editor, pretty, Run, type Draft, type Result } from "./Editor";
+import { inspectorUrl, setInspector, type InspectorState } from "./inspector";
+import { Library, PresetContext, presetModal, usePresets } from "./Library";
+import { appId, appUrl, launch, useLocationSync, useTimeline } from "./runtime";
+import { Timeline } from "./Timeline";
+import { Tooltip } from "./Tooltip";
+
+function draftFor(call: Call): Draft {
+	return { name: call.name, text: pretty(call.params), autoFill: call === initialCall };
+}
+function readDraft(hash: string) {
+	try {
+		return { draft: draftFor(decodeCall(hash) ?? initialCall) };
+	} catch {
+		return { draft: draftFor(initialCall), error: "Не удалось прочитать запрос из ссылки" };
+	}
+}
+
+export function LaunchInfo() {
+	return (
+		<Sheet title="Параметры запуска">
+			<div className="json">
+				<JsonTree value={redactPayload(Object.fromEntries(launch), "clipboard")} />
+			</div>
+		</Sheet>
+	);
+}
+
+export function Inspector({ state }: { state: InspectorState }) {
+	const [source, setSource] = useState(() => inspectorUrl(location.hash) ?? "");
+	const [error, setError] = useState("");
+	const url = inspectorUrl(source.split(/#\??|\?/)[1]?.split(/["'<>]/)[0] ?? "");
+	return (
+		<Sheet title="Inspector">
+			{state === "loaded" ? (
+				<>
+					<p>
+						Скрипт загружен. Проверьте соединение и подтвердите доступ в панели
+						Inspector.
+					</p>
+					<Button size="l" onClick={() => setInspector()}>
+						Отключить и перезагрузить
+					</Button>
+				</>
+			) : (
+				<>
+					<p>
+						Откройте{" "}
+						<a href="https://inspect.vkma.dev" target="_blank" rel="noreferrer">
+							inspect.vkma.dev
+						</a>{" "}
+						и вставьте код из Connect.
+					</p>
+					<Input
+						value={source}
+						placeholder="Ссылка или тег <script>"
+						onChange={e => setSource(e.target.value)}
+					/>
+					{url && <code>{new URL(url).searchParams.get("id")}</code>}
+					{state === "error" && (
+						<span className="failure">
+							Не удалось загрузить Inspector. Проверьте сеть и доступ к хранилищу.
+						</span>
+					)}
+					{!url && (source || state === "invalid") && (
+						<span className="failure">Нужны оба параметра: id и k</span>
+					)}
+					<p>
+						Разрешайте доступ только своей панели. Она увидит события и параметры
+						запуска, включая sign и токены, и сможет вызывать методы от вашего имени.
+					</p>
+					{error && <span className="failure">{error}</span>}
+					<Button
+						size="l"
+						disabled={!url}
+						onClick={() => {
+							try {
+								setInspector(url);
+							} catch (reason) {
+								setError(describeError(reason));
+							}
+						}}
+					>
+						Разрешить и перезагрузить
+					</Button>
+				</>
+			)}
+		</Sheet>
+	);
+}
+
+const request = defineView("request");
+const timeline = defineView("timeline");
+const library = defineView("library");
+export const views = [request, timeline, library];
+const pages = {
+	request: request.panel("index", {}),
+	timeline: timeline.panel("timeline", {}),
+	library: library.panel("library", {}),
+};
+type Tab = keyof typeof pages;
+
+export function App({
+	app,
+	inspector,
+	initialHash,
+}: {
+	app: AppHandle;
+	inspector: InspectorState;
+	initialHash: string;
+}) {
+	useInflate(app);
+	const tab = useActiveStory(app);
+	const navigator = useNavigator();
+	const setTab = useCallback(
+		(next: Tab) => {
+			void navigator.replace(pages[next], {});
+		},
+		[navigator],
+	);
+	const { colorScheme } = useConfigProvider();
+	const [initial] = useState(() => readDraft(initialHash));
+	const [draft, setDraft] = useState(initial.draft);
+	const [notice, notify] = useState(
+		initial.error ??
+			(inspector === "error" ? "Inspector недоступен. Песочница работает без него." : ""),
+	);
+	const [activeKey, setActiveKey] = useState<string>();
+	const [delay, setDelay] = useState(0);
+	const [busy, setBusy] = useState("");
+	const [result, setResult] = useState<Result>();
+	const [wrap, setWrap] = useState(false);
+	const treeWrap = { enabled: wrap, toggle: () => setWrap(value => !value) };
+	const cancel = useRef<AbortController | undefined>(undefined);
+	const { entries, clear } = useTimeline();
+	const edit = useCallback(
+		(call?: Call, path?: string) => {
+			if (call) {
+				setActiveKey(undefined);
+				setDraft(draftFor(call));
+				setResult(undefined);
+			}
+			setTab(path === "/timeline" ? "timeline" : path === "/library" ? "library" : "request");
+		},
+		[setTab, setActiveKey],
+	);
+	function pick(call: Call, key?: string) {
+		setActiveKey(key);
+		setDraft(draftFor(call));
+		setResult(undefined);
+		if (matchMedia("(max-width: 699px)").matches) {
+			setTab("request");
+		}
+	}
+	useEffect(() => {
+		document.documentElement.classList.toggle("dark", colorScheme === "dark");
+	}, [colorScheme]);
+	const prompt = useRef(inspector === "confirm" || inspector === "invalid");
+	useEffect(() => {
+		if (prompt.current) {
+			prompt.current = false;
+			void navigator.showGlobalModal("inspector");
+		}
+	}, [navigator]);
+
+	let call: Call | undefined;
+	let error: string | undefined;
+	let shareError: string | undefined;
+	let encoded: string | undefined;
+	try {
+		call = parseCall(draft.name, JSON.parse(draft.text.trim() || "{}"));
+		if (!isShareable(call)) {
+			shareError =
+				"Ссылка отключена: в параметрах есть закрытые данные или URL с параметрами.";
+			encoded = "";
+		} else {
+			encoded = encodeCall(call);
+			if (!encoded) {
+				shareError = "Запрос слишком длинный для ссылки";
+			}
+		}
+	} catch (reason) {
+		error = reason instanceof SyntaxError ? "Проверьте синтаксис JSON" : describeError(reason);
+	}
+	const presets = usePresets(notify, call, activeKey, setActiveKey);
+	const stopSync = useLocationSync(encoded, tab, edit, notify);
+	const copy = useCallback(async (value: string) => {
+		try {
+			await window.navigator.clipboard.writeText(value);
+			notify("Скопировано");
+		} catch {
+			try {
+				await bridge.send("VKWebAppCopyText", { text: value }, { timeout: 4000 });
+				notify("Скопировано");
+			} catch {
+				notify("Нет доступа к буферу обмена");
+			}
+		}
+	}, []);
+	const send = () => {
+		if (!call || cancel.current) {
+			return;
+		}
+		const { name, params } = call;
+		if (name === "VKWebAppSetLocation") {
+			stopSync();
+		}
+		const controller = new AbortController();
+		cancel.current = controller;
+		setResult(undefined);
+		const run = async () => {
+			setBusy("Не ждать");
+			const start = Date.now();
+			try {
+				const data = await bridge.send(name as never, params as never, {
+					timeout: 60000,
+					signal: controller.signal,
+				});
+				setResult({ name, start, end: Date.now(), ok: true, data });
+			} catch (reason) {
+				if (!controller.signal.aborted) {
+					setResult({
+						name,
+						start,
+						end: Date.now(),
+						ok: false,
+						data: reason instanceof Error ? describeError(reason) : reason,
+					});
+				}
+			} finally {
+				if (cancel.current === controller) {
+					cancel.current = undefined;
+					setBusy("");
+				}
+			}
+		};
+		if (delay) {
+			const deadline = Date.now() + delay * 1000;
+			setBusy(`Отмена · ${delay} с`);
+			const timer = setInterval(() => {
+				const seconds = Math.ceil((deadline - Date.now()) / 1000);
+				if (seconds <= 0) {
+					clearInterval(timer);
+					void run();
+				} else {
+					setBusy(`Отмена · ${seconds} с`);
+				}
+			}, 1000);
+			controller.signal.addEventListener("abort", () => clearInterval(timer));
+		} else {
+			void run();
+		}
+	};
+	const run = {
+		busy,
+		call,
+		delay,
+		send,
+		stop: () => {
+			cancel.current?.abort();
+			cancel.current = undefined;
+			setBusy("");
+		},
+	};
+	if (tab !== "request" && tab !== "timeline" && tab !== "library") {
+		return <NotFound />;
+	}
+	// All three workspaces reuse the same editor and log. Keep them mounted
+	// across story changes to retain invalid drafts, filters and scroll positions.
+	return (
+		<main className="sandbox" data-native={bridge.isWebView()}>
+			<header className="top">
+				<Flex align="center" gap={6} noWrap>
+					<svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true">
+						<path fill="currentColor" d={VKMA_LOGO_PATH} />
+					</svg>
+					<Title level="3" weight="1">
+						Sandbox
+					</Title>
+				</Flex>
+				<nav>
+					<SegmentedControl<Tab>
+						aria-label="Разделы"
+						size="l"
+						value={tab}
+						onChange={setTab}
+						options={[
+							{ value: "request", label: "Запрос" },
+							{ value: "timeline", label: "Журнал" },
+							{ value: "library", label: "Пресеты" },
+						]}
+					/>
+				</nav>
+				<Flex className="top-actions" gap={4} align="center" justify="end" noWrap>
+					<Button
+						mode="tertiary"
+						appearance="neutral"
+						aria-label={`Параметры запуска app${appId}`}
+						before={<Icon20InfoCircleOutline />}
+						onClick={() => void navigator.showGlobalModal("info")}
+					>
+						<span className="action-text">app{appId}</span>
+					</Button>
+					<Button
+						mode="outline"
+						aria-label="Inspector"
+						appearance={
+							inspector === "loaded"
+								? "accent"
+								: inspector === "error"
+									? "negative"
+									: "neutral"
+						}
+						before={<Icon20BugOutline />}
+						onClick={() => void navigator.showGlobalModal("inspector")}
+					>
+						<span className="action-text">Inspector</span>
+					</Button>
+				</Flex>
+			</header>
+			<PresetContext.Provider value={presets}>
+				<SplitLayout>
+					<SplitCol width="42%" hidden={tab !== "library"}>
+						<Library entries={entries} edit={pick} />
+					</SplitCol>
+					<SplitCol
+						width={tab === "library" ? "58%" : "42%"}
+						hidden={tab === "timeline"}
+						className={tab === "library" ? "companion" : undefined}
+					>
+						<Editor
+							{...run}
+							treeWrap={treeWrap}
+							draft={draft}
+							change={setDraft}
+							error={error}
+							shareError={shareError}
+							setDelay={setDelay}
+							copy={copy}
+							share={() => void copy(`${appUrl}#call=${encoded}`)}
+							save={() => void navigator.showGlobalModal(presetModal)}
+							result={result}
+						/>
+					</SplitCol>
+					<SplitCol
+						width="58%"
+						hidden={tab === "library"}
+						className={tab === "request" ? "companion" : undefined}
+					>
+						<Timeline
+							entries={entries}
+							clear={clear}
+							edit={edit}
+							copy={copy}
+							treeWrap={treeWrap}
+						/>
+					</SplitCol>
+				</SplitLayout>
+				{tab === "timeline" && (
+					<Flex className="quick" align="center" gap={8} padding={12} noWrap>
+						<Tooltip description="Открыть редактор">
+							<Button
+								className="summary"
+								before={<Icon20ChevronUp />}
+								size="l"
+								mode="secondary"
+								appearance="neutral"
+								align="left"
+								onClick={() => setTab("request")}
+							>
+								<code>
+									{draft.name || "Запрос"} <span>{draft.text}</span>
+								</code>
+							</Button>
+						</Tooltip>
+						<Run {...run} />
+					</Flex>
+				)}
+				<Modals entries={app.modals} />
+			</PresetContext.Provider>
+			{notice && (
+				<Snackbar key={notice} onClosed={() => notify("")}>
+					{notice}
+				</Snackbar>
+			)}
+		</main>
+	);
+}

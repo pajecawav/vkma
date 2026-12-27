@@ -6,3 +6,4 @@ LABEL org.opencontainers.image.revision=$VKMA_REVISION
 COPY Caddyfile /etc/caddy/Caddyfile
 COPY --chmod=u=rwX,go=rX docs/ /srv/vkma/docs/
 COPY --chmod=u=rwX,go=rX inspect/ /srv/vkma/inspect/
+COPY --chmod=u=rwX,go=rX sandbox/ /srv/vkma/sandbox/

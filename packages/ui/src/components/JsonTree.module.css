@@ -42,6 +42,23 @@
 	background: var(--json-hover-background);
 }
 
+.wrap .row {
+	position: relative;
+	display: block;
+	width: fit-content;
+	padding-inline-start: 1rem;
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
+}
+
+.wrap .arrow {
+	position: absolute;
+	inset-inline-start: 0;
+	top: 0;
+	height: 1.7em;
+	align-items: center;
+}
+
 .arrow {
 	display: inline-flex;
 	flex-shrink: 0;
