@@ -54,6 +54,8 @@ import { MessagesSendParamsSchema } from "@vkma.dev/api-schema/zod/messages/meth
 
 ### Method map
 
+For lightweight editor hints, `@vkma.dev/api-schema/catalogue` exports `methodParameters` keyed by dotted method name, then parameter name. For example, `methodParameters["users.get"].fields.items?.enum` lists profile fields. Load this entry on demand; it includes no response schemas or validators.
+
 `MethodMap` (root) types every documented method by its dotted name; `MethodSchemas` (zod/valibot) is the runtime counterpart. `params` is always present, `response` only where the VK schema documents one; methods with several response variants (extended etc.) get a union of them.
 
 ```ts

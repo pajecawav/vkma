@@ -1,13 +1,42 @@
+import { methodParameters } from "@vkma.dev/api-schema/catalogue";
 import { catalogue, stubs } from "@vkma.dev/bridge-schema/catalogue";
 import { expect, test } from "vitest";
 import { requestCode } from "./format.ts";
 import {
 	appendField,
+	apiSchema,
 	completions,
 	methodSchema,
 	schemaHelp,
 	type Completion,
 } from "./params-schema.ts";
+
+test("VK API hints follow the inner method and preserve the Bridge envelope", () => {
+	const options = (marked: string) => {
+		const text = marked.replace("|", "");
+		return completions(apiSchema(text, methodParameters), text, marked.indexOf("|"));
+	};
+	expect(options('{"method":"groups.getBy|"}').map(item => item.label)).toContain(
+		'"groups.getById"',
+	);
+	expect(options('{"method":"users.get","params":{"use|"}}')[0]?.label).toBe("user_ids");
+	expect(
+		options('{"method":"users.get","params":{"fields":"city,pho|"}}').find(
+			item => item.label === '"photo_100"',
+		)?.insert,
+	).toBe('"city,photo_100"');
+	const text = '{"params":{"v":"5.199","access_token":""},"method":"users.get"}';
+	const help = schemaHelp(apiSchema(text, methodParameters), text, false);
+	expect(help.warning).toBeUndefined();
+	const field = help.fields.find(item => item.key === "name_case")!;
+	expect(JSON.parse(replace(text, appendField(text, field, help.nested))).params.name_case).toBe(
+		"Nom",
+	);
+	const invalid = text.replace('"v"', '"name_case":"bad","v"');
+	expect(schemaHelp(apiSchema(invalid, methodParameters), invalid, false).warning).toContain(
+		"$.params.name_case",
+	);
+});
 
 function suggest(method: string, marked: string) {
 	const cursor = marked.indexOf("|");

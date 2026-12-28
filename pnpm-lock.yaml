@@ -894,6 +894,9 @@ importers:
 
   packages/ui:
     dependencies:
+      '@vkma.dev/api-schema':
+        specifier: workspace:*
+        version: link:../api-schema
       '@vkma.dev/bridge-schema':
         specifier: workspace:*
         version: link:../bridge-schema

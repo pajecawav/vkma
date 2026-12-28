@@ -22,6 +22,7 @@
 		"test:watch": "vitest watch"
 	},
 	"dependencies": {
+		"@vkma.dev/api-schema": "workspace:*",
 		"@vkma.dev/bridge-schema": "workspace:*",
 		"jsonc-parser": "catalog:"
 	},

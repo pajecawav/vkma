@@ -18,6 +18,7 @@ import { mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { generate } from "@pajecawav/json2code";
+import type { ApiParameter } from "../src/catalogue.ts";
 import {
 	buildBarrel,
 	EXPORT_SUFFIX,
@@ -56,6 +57,8 @@ async function main(): Promise<void> {
 	const enumEntries = new Map<string, EnumNamesEntry>();
 	let transformedFiles = 0;
 	const methodEntries = new Map<string, MethodMapEntry>();
+	const parameters = new Map<string, Record<string, RawParameter>>();
+	const enums = new Map<string, unknown[]>();
 	const responsesByMethod = new Map<string, string[]>();
 	const methodNamesBySection = new Map<string, ReadonlySet<string>>();
 	let orphanResponseDefs = 0;
@@ -86,6 +89,11 @@ async function main(): Promise<void> {
 				const undNames = new Set<string>();
 				for (const dotted of result.methods) {
 					const und = dotted.replaceAll(".", "_");
+					const defs = doc.definitions as Record<
+						string,
+						{ properties: Record<string, RawParameter> }
+					>;
+					parameters.set(dotted, defs[`${und}_params`]!.properties);
 					undNames.add(und);
 					methodEntries.set(und, {
 						dotted,
@@ -121,6 +129,15 @@ async function main(): Promise<void> {
 				}
 			}
 			for (const [defName, def] of Object.entries(definitions)) {
+				if (
+					stem === "objects" &&
+					def &&
+					typeof def === "object" &&
+					"enum" in def &&
+					Array.isArray(def.enum)
+				) {
+					enums.set(defName, def.enum);
+				}
 				const entry = collectEnumNames(defName, def);
 				if (entry) {
 					enumEntries.set(defName, entry);
@@ -152,6 +169,36 @@ async function main(): Promise<void> {
 
 	const entries = [...enumEntries.values()].toSorted((a, b) =>
 		a.defName.localeCompare(b.defName),
+	);
+	// Only parameter metadata, never the response graph or runtime validators.
+	function metadata({
+		type,
+		description,
+		required,
+		items,
+		$ref,
+		enum: values,
+	}: RawParameter): unknown {
+		const ref = $ref?.split("/").at(-1);
+		return {
+			type,
+			description,
+			required,
+			enum: values ?? (ref && enums.get(ref)),
+			items: items && metadata(items),
+		};
+	}
+	const methods = Object.fromEntries(
+		[...parameters].map(([name, fields]) => [
+			name,
+			Object.fromEntries(
+				Object.entries(fields).map(([key, field]) => [key, metadata(field)]),
+			),
+		]),
+	);
+	await writeFile(
+		path.join(outDir, "catalogue.ts"),
+		`import type { ApiParameter } from "../catalogue.ts";\nexport const methodParameters: Record<string, Record<string, ApiParameter>> = ${JSON.stringify(methods)};\n`,
 	);
 	await writeFile(path.join(outDir, "typescript", "version.ts"), renderVersionModule(apiVersion));
 	await writeFile(
@@ -270,6 +317,11 @@ function isEnoent(error: unknown): boolean {
 /** Render a path relative to the package root, for error messages. */
 function relPath(target: string): string {
 	return path.relative(pkgRoot, target);
+}
+
+interface RawParameter extends ApiParameter {
+	$ref?: string;
+	items?: RawParameter;
 }
 
 await main();

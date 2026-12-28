@@ -1,5 +1,6 @@
 import { safeParse } from "valibot";
 import { describe, expect, expectTypeOf, it } from "vitest";
+import { methodParameters } from "./catalogue.js";
 import type {
 	AppsGetFriendsListExtendedResponse,
 	AppsGetFriendsListResponse,
@@ -11,6 +12,11 @@ import { MethodSchemas as ValibotMethodSchemas } from "./valibot.js";
 import { AppsGetCatalogParamsSchema, MethodSchemas } from "./zod.js";
 
 describe("api-schema", () => {
+	it("lists every method and resolves parameter and array item enums", () => {
+		expect(Object.keys(methodParameters).sort()).toEqual(Object.keys(MethodSchemas).sort());
+		expect(methodParameters["users.get"]?.["fields"]?.items?.enum).toContain("city");
+		expect(methodParameters["users.get"]?.["name_case"]?.enum).toContain("Nom");
+	});
 	it("exports the API version from the schema", () => {
 		expect(API_VERSION).toBe("5.199");
 	});

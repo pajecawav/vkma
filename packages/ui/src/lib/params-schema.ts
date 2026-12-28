@@ -1,3 +1,4 @@
+import type { ApiParameter, methodParameters } from "@vkma.dev/api-schema/catalogue";
 import { catalogue, eventsSchema } from "@vkma.dev/bridge-schema/schema";
 import { findNodeAtLocation, getLocation, parseTree, type JSONPath } from "jsonc-parser";
 
@@ -14,6 +15,56 @@ interface Schema {
 	required?: string[];
 	additionalProperties?: true | Schema;
 	items?: Schema;
+	suggestions?: string[];
+	csv?: boolean;
+}
+
+// The Bridge envelope accepts strings and numbers, even for VK API lists
+// (comma-separated strings) and flags (0/1).
+function apiField(param: ApiParameter): Schema {
+	const description = param.description;
+	if (Array.isArray(param.type)) {
+		return { anyOf: param.type.map(type => apiField({ ...param, type })) };
+	}
+	if (param.type === "array") {
+		return {
+			type: "string",
+			csv: true,
+			suggestions: param.items?.enum?.map(String),
+			description,
+		};
+	}
+	if (param.type === "boolean") {
+		return { type: "number", enum: [0, 1], description };
+	}
+	return { type: param.type, enum: param.enum, description };
+}
+
+export function apiSchema(text: string, methods: typeof methodParameters) {
+	const base = methodSchema("VKWebAppCallAPIMethod")!;
+	const params = child(base, "params") as Schema;
+	const tree = text.length <= 100_000 && parseTree(text);
+	const method: unknown = tree && findNodeAtLocation(tree, ["method"])?.value;
+	const fields =
+		typeof method === "string" && Object.hasOwn(methods, method) ? methods[method] : {};
+	const entries = Object.entries(fields ?? {});
+	return {
+		...base,
+		properties: {
+			method: { type: "string", suggestions: Object.keys(methods) },
+			params: {
+				...params,
+				required: [
+					...(params.required ?? []),
+					...entries.filter(([, field]) => field.required).map(([key]) => key),
+				],
+				properties: {
+					...params.properties,
+					...Object.fromEntries(entries.map(([key, field]) => [key, apiField(field)])),
+				},
+			},
+		},
+	};
 }
 
 const defs = eventsSchema.$defs as Record<string, Schema>;
@@ -59,6 +110,9 @@ function literals(node: Schema): unknown[] {
 }
 
 function describe(node: Schema): string {
+	if (node.csv) {
+		return "string (CSV)";
+	}
 	if (node.items) {
 		return `Array<${branches(node.items).map(describe).join(" | ")}>`;
 	}
@@ -102,6 +156,7 @@ function sample(schema?: Schema | true, depth = 0): unknown {
 		case "array":
 			return [];
 		case "number":
+		case "integer":
 			return 0;
 		case "boolean":
 			return false;
@@ -124,7 +179,9 @@ export function schemaHelp(schema: Schema, text: string, ru: boolean) {
 		const failures = options.map(node => {
 			const values = literals(node);
 			const kind = data === null ? "null" : Array.isArray(data) ? "array" : typeof data;
-			if ((values.length && !values.includes(data)) || (node.type && kind !== node.type)) {
+			const wrongType =
+				node.type === "integer" ? !Number.isInteger(data) : node.type && kind !== node.type;
+			if ((values.length && !values.includes(data)) || wrongType) {
 				return `${path}: ${ru ? "ожидается" : "expected"} ${describe(node)}`;
 			}
 			if (Array.isArray(data) && node.items) {
@@ -161,6 +218,22 @@ export function schemaHelp(schema: Schema, text: string, ru: boolean) {
 		value && typeof value === "object" && !Array.isArray(value)
 			? check(nodes, value, "$")
 			: undefined;
+	if (
+		fields.some(field => field.key === "method" && field.node?.suggestions) &&
+		value &&
+		typeof value === "object" &&
+		"params" in value &&
+		value.params &&
+		typeof value.params === "object" &&
+		!Array.isArray(value.params)
+	) {
+		return {
+			fields: schemaFields(alternatives(schema, ["params"])),
+			warning,
+			value: value.params,
+			nested: true,
+		};
+	}
 	return { fields, warning, value };
 }
 
@@ -194,7 +267,7 @@ export function completions(
 			: undefined;
 	const from = token?.offset ?? cursor - (prefix.match(/[\w-]+$/)?.[0].length ?? 0);
 	const typed = text.slice(from, cursor);
-	const query = explicit && token ? "" : typed.replace(/^"/, "").replace(/"$/, "").toLowerCase();
+	let query = explicit && token ? "" : typed.replace(/^"/, "").replace(/"$/, "").toLowerCase();
 	const end = token ? token.offset + token.length : cursor;
 	const to = typed.startsWith('"') && text[end - 1] !== '"' ? cursor : end;
 	const after = text.slice(to).trimStart();
@@ -207,15 +280,28 @@ export function completions(
 		) {
 			return [];
 		}
-		const values = alternatives(schema, path).flatMap(node =>
-			node.type === "boolean" ? [true, false] : literals(node),
+		const nodes = alternatives(schema, path);
+		const values = nodes.flatMap(
+			node => node.suggestions ?? (node.type === "boolean" ? [true, false] : literals(node)),
 		);
+		const csv = nodes.some(node => node.csv);
+		const prior =
+			csv && typed.startsWith('"') ? typed.slice(1, typed.lastIndexOf(",") + 1) : "";
+		const tail = csv ? text.slice(cursor, to - 1) : "";
+		const rest = tail.includes(",") ? tail.slice(tail.indexOf(",")) : "";
+		if (csv) {
+			query = query.slice(prior.length).trimStart();
+		}
+		const used = new Set((prior + rest).split(",").filter(Boolean));
 		return [...new Set(values)]
-			.filter(value => String(value).toLowerCase().startsWith(query))
+			.filter(
+				value => String(value).toLowerCase().startsWith(query) && !used.has(String(value)),
+			)
 			.map(value => {
-				const insert = JSON.stringify(value);
+				const label = JSON.stringify(value);
+				const insert = csv ? `"${prior}${label.slice(1, -1)}${rest}"` : label;
 				return {
-					label: insert,
+					label,
 					insert,
 					from,
 					to,
@@ -257,18 +343,22 @@ export function completions(
 
 type Field = ReturnType<typeof schemaFields>[number];
 
-export function appendField(text: string, field: Field): Completion {
-	const from = text.lastIndexOf("}");
+export function appendField(text: string, field: Field, nested = false): Completion {
+	const tree = nested && parseTree(text);
+	const params = tree && findNodeAtLocation(tree, ["params"]);
+	const from = params ? params.offset + params.length - 1 : text.lastIndexOf("}");
 	const before = text.slice(0, from).trimEnd();
 	const multiline = text.includes("\n");
 	const empty = before.endsWith("{");
-	const prefix = from === -1 ? "{" : (empty ? "" : ",") + (multiline ? "\n  " : empty ? "" : " ");
+	const indent = nested ? "\n  " : "\n";
+	const prefix =
+		from === -1 ? "{" : (empty ? "" : ",") + (multiline ? indent + "  " : empty ? "" : " ");
 	return insertField(
 		field,
 		from === -1 ? 0 : before.length,
 		from === -1 ? text.length : from,
 		prefix,
-		from === -1 ? "}" : multiline ? "\n" : "",
+		from === -1 ? "}" : multiline ? indent : "",
 	);
 }
 

@@ -30,7 +30,20 @@ export function ParamsEditor({
 		// Neither the catalogue nor the tolerant parser is required to send.
 		void import("../lib/params-schema.ts").then(setAssist).catch(() => {});
 	}, []);
-	const schema = assist?.methodSchema(name);
+	const [methods, setMethods] =
+		useState<typeof import("@vkma.dev/api-schema/catalogue").methodParameters>();
+	const api = name.trim() === "VKWebAppCallAPIMethod";
+	useEffect(() => {
+		if (api && !methods) {
+			void import("@vkma.dev/api-schema/catalogue")
+				.then(data => setMethods(data.methodParameters))
+				.catch(() => {});
+		}
+	}, [api, methods]);
+	const schema = useMemo(
+		() => (api && methods ? assist?.apiSchema(value, methods) : assist?.methodSchema(name)),
+		[api, methods, assist, name, value],
+	);
 	const help = useMemo(
 		() => schema && assist?.schemaHelp(schema, value, ru),
 		[assist, schema, value, ru],
@@ -56,7 +69,7 @@ export function ParamsEditor({
 		// After inserting a placeholder for an enum or boolean, immediately
 		// offer its values, including on touch keyboards without Ctrl+Space.
 		const choices =
-			item.detail && item.end > item.start && assist && schema
+			item.detail && assist && schema
 				? assist.completions(schema, next, item.from + item.start, true)
 				: [];
 		setMenu(choices.length ? { value: next, name, options: choices } : undefined);
@@ -165,7 +178,8 @@ export function ParamsEditor({
 			{help && help.fields.length > 0 && (
 				<details className={styles.fields}>
 					<summary>
-						{ru ? "Поля" : "Fields"} ({help.fields.length}) <span>Ctrl + Space</span>
+						{help.nested ? "params" : ru ? "Поля" : "Fields"} ({help.fields.length}){" "}
+						<span>Ctrl + Space</span>
 					</summary>
 					{help.fields.map(field => (
 						<div key={field.key}>
@@ -176,7 +190,9 @@ export function ParamsEditor({
 							!Object.hasOwn(help.value, field.key) ? (
 								<button
 									type="button"
-									onClick={() => pick(assist.appendField(value, field))}
+									onClick={() =>
+										pick(assist.appendField(value, field, help.nested))
+									}
 								>
 									+ <code>{field.key}</code>
 								</button>

@@ -39,6 +39,10 @@
 			"types": "./dist/index.d.ts",
 			"import": "./dist/index.js"
 		},
+		"./catalogue": {
+			"types": "./dist/catalogue.d.ts",
+			"import": "./dist/catalogue.js"
+		},
 		"./zod": {
 			"types": "./dist/zod.d.ts",
 			"import": "./dist/zod.js"
