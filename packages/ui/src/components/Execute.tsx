@@ -13,6 +13,7 @@ import { ClientSelect } from "./ClientSelect.tsx";
 import { EventNameField } from "./EventNameField.tsx";
 import { CheckIcon, CrossIcon } from "./icons.tsx";
 import { JsonTree } from "./JsonTree.tsx";
+import { ParamsEditor } from "./ParamsEditor.tsx";
 
 type Pending =
 	| { state: "pending" }
@@ -241,23 +242,27 @@ export function Execute({
 							/>
 						</label>
 
-						<label className="flex flex-col gap-1.5">
-							<span className="flex items-center gap-2 text-xs font-medium text-neutral-500">
-								Params
+						<div className="flex flex-col gap-1.5">
+							<div className="flex items-center gap-2 text-xs font-medium text-neutral-500">
+								<label htmlFor="execute-params">Params</label>
 								{paramsError && (
 									<span className="font-normal text-red-500">{paramsError}</span>
 								)}
-							</span>
-							<textarea
+							</div>
+							<ParamsEditor
+								name={name}
 								value={paramsText}
-								onChange={event =>
-									setForm({ ...form, paramsText: event.target.value })
-								}
-								rows={6}
-								spellCheck={false}
-								className="scroll-area rounded-md border border-neutral-200 bg-white p-2.5 font-mono text-xs leading-relaxed dark:border-neutral-800 dark:bg-neutral-900"
-							/>
-						</label>
+								onChange={text => setForm({ ...form, paramsText: text })}
+							>
+								{props => (
+									<textarea
+										{...props}
+										id="execute-params"
+										className="scroll-area rounded-md border border-neutral-200 bg-white p-2.5 font-mono text-xs leading-relaxed dark:border-neutral-800 dark:bg-neutral-900"
+									/>
+								)}
+							</ParamsEditor>
+						</div>
 
 						<div className="flex items-center gap-3">
 							<button

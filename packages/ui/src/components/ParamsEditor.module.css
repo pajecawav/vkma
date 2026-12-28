@@ -1,0 +1,67 @@
+.editor {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: 5px;
+	font-size: 12px;
+	line-height: 1.5;
+	overflow-wrap: anywhere;
+}
+.menu {
+	max-height: 142px;
+	overflow: auto;
+	border: 1px solid color-mix(in srgb, currentColor 18%, transparent);
+	border-radius: 6px;
+}
+.menu button {
+	width: 100%;
+	display: flex;
+	justify-content: space-between;
+	align-items: baseline;
+	gap: 12px;
+	padding: 8px;
+	border: none;
+	background: transparent;
+	color: inherit;
+	text-align: left;
+	cursor: pointer;
+}
+.menu button:hover,
+.menu button[aria-selected="true"] {
+	background: color-mix(in srgb, currentColor 9%, transparent);
+}
+.menu span {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+.menu span,
+.fields {
+	color: color-mix(in srgb, currentColor 75%, transparent);
+}
+.fields summary {
+	cursor: pointer;
+}
+.fields summary span {
+	float: right;
+}
+.fields > div {
+	padding-top: 5px;
+}
+.fields strong {
+	font-weight: 500;
+}
+.fields button {
+	cursor: pointer;
+	background: none;
+	color: inherit;
+	padding: 4px 0;
+	border: none;
+	text-decoration: underline;
+	text-underline-offset: 3px;
+}
+.warning {
+	color: #924807;
+}
+:global(html.dark) .warning {
+	color: #f9bc77;
+}

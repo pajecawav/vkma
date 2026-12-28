@@ -1,6 +1,6 @@
 import { catalogue, stubs } from "@vkma.dev/bridge-schema/catalogue";
 import { redactPayload } from "@vkma.dev/protocol";
-import { formatDuration, formatJson, JsonTree } from "@vkma.dev/ui";
+import { formatDuration, formatJson, JsonTree, ParamsEditor } from "@vkma.dev/ui";
 import {
 	Icon20BookmarkOutline,
 	Icon20BracketsSlashOutline,
@@ -224,18 +224,23 @@ export function Editor(props: EditorProps) {
 					Форматировать
 				</Button>
 			</Flex>
-			<Textarea
-				id="params"
-				className="params"
-				rows={6}
-				grow={false}
+			<ParamsEditor
+				ru
+				name={draft.name}
 				value={draft.text}
-				spellCheck={false}
-				autoCapitalize="none"
-				placeholder="{}"
-				status={error ? "error" : "default"}
-				onChange={e => change({ ...draft, text: e.target.value, autoFill: false })}
-			/>
+				onChange={text => change({ ...draft, text, autoFill: false })}
+			>
+				{field => (
+					<Textarea
+						id="params"
+						className="params"
+						grow={false}
+						placeholder="{}"
+						status={error ? "error" : "default"}
+						slotProps={{ textArea: { ...field } }}
+					/>
+				)}
+			</ParamsEditor>
 			{(error || shareError) && (
 				<div role="status" className={error ? "failure help" : "muted help"}>
 					{error || shareError}

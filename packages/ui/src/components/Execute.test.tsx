@@ -92,6 +92,24 @@ afterEach(() => {
 });
 
 describe("Execute draft", () => {
+	it("allows an experimental payload despite a schema warning, but blocks malformed JSON", async () => {
+		const { node } = await mount(
+			<Execute clients={[client()]} events={[]} execute={execute} />,
+		);
+		await act(async () => {
+			await vi.dynamicImportSettled();
+		});
+		await typeInto(eventField(node)!, "VKWebAppStorageGet");
+		await typeInto(paramsField(node)!, '{"keys":true}');
+		expect(node.textContent).toContain("$.keys: expected Array<string>");
+		await act(async () => {
+			sendButton(node)?.click();
+		});
+		expect(execute).toHaveBeenCalledWith("c-1", "VKWebAppStorageGet", { keys: true });
+		await typeInto(paramsField(node)!, '{"keys":');
+		expect(sendButton(node)?.disabled).toBe(true);
+	});
+
 	it("without a draft the form keeps its own state", async () => {
 		const { node } = await mount(
 			<Execute clients={[client()]} events={[]} execute={execute} />,

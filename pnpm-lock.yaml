@@ -270,6 +270,9 @@ catalogs:
     happy-dom:
       specifier: ^21.0.4
       version: 21.0.4
+    jsonc-parser:
+      specifier: ^3.3.1
+      version: 3.3.1
     lucide-react:
       specifier: ^1.96.0
       version: 1.96.0
@@ -878,6 +881,13 @@ importers:
         version: 5.1.2(@opentelemetry/api@1.9.1)(@types/node@26.6.12)(happy-dom@21.0.4)(vite@8.4.6)
 
   packages/ui:
+    dependencies:
+      '@vkma.dev/bridge-schema':
+        specifier: workspace:*
+        version: link:../bridge-schema
+      jsonc-parser:
+        specifier: 'catalog:'
+        version: 3.3.1
     devDependencies:
       '@base-ui/react':
         specifier: 'catalog:'
