@@ -1,5 +1,14 @@
 import { expect, test } from "vitest";
-import { decodeCall, encodeCall, isShareable, parseCall, withCall } from "./call";
+import {
+	apiMethod,
+	decodeCall,
+	encodeCall,
+	isShareable,
+	parseCall,
+	tokenSlot,
+	withCall,
+	withToken,
+} from "./call";
 import { inspectorUrl } from "./inspector";
 
 test("editing a request keeps the Inspector target but a clean share omits it", () => {
@@ -35,4 +44,21 @@ test("the public link excludes credentials in nested API and storage payloads", 
 		false,
 	);
 	expect(isShareable(parseCall("VKWebAppStorageGet", { keys: ["theme"] }))).toBe(true);
+});
+
+test("session substitution only affects outgoing API params; other credentials still block sharing", () => {
+	const call = parseCall(apiMethod, {
+		method: "users.get",
+		params: { access_token: tokenSlot, v: "5.199" },
+	});
+	const outgoing = withToken(call, "session-only");
+	expect(outgoing.params.params).toEqual({ access_token: "session-only", v: "5.199" });
+	expect(isShareable(outgoing)).toBe(false);
+	expect(isShareable(call)).toBe(true);
+	expect(isShareable(withToken(call, ""))).toBe(true);
+	expect(isShareable(parseCall(apiMethod, { ...call.params, secret: "private" }))).toBe(false);
+	expect(decodeCall(`call=${encodeCall(call)}`)?.params.params).toEqual({
+		access_token: tokenSlot,
+		v: "5.199",
+	});
 });

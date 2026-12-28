@@ -6,6 +6,22 @@ export interface Call {
 }
 
 export const initialCall: Call = { name: "VKWebAppStorageGet", params: { keys: ["theme"] } };
+export const apiMethod = "VKWebAppCallAPIMethod";
+export const authMethod = "VKWebAppGetAuthToken";
+export const tokenSlot = "{{access_token}}";
+
+export function apiParams(call?: Call) {
+	return call?.name === apiMethod && isObject(call.params.params)
+		? call.params.params
+		: undefined;
+}
+
+export function withToken(call: Call, token: string): Call {
+	const params = apiParams(call);
+	return params
+		? { ...call, params: { ...call.params, params: { ...params, access_token: token } } }
+		: call;
+}
 
 export function isObject(value: unknown): value is Record<string, unknown> {
 	return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -24,8 +40,13 @@ export function parseCall(name: unknown, params: unknown): Call {
 }
 
 export function isShareable(call: Call) {
-	const clean = redactPayload(call, "clipboard");
-	return JSON.stringify(clean) === JSON.stringify(call);
+	// Only the documented empty slot and our literal placeholder are public.
+	const params = apiParams(call);
+	if (params && (params.access_token === tokenSlot || params.access_token === "")) {
+		const { access_token: _, ...rest } = params;
+		call = { ...call, params: { ...call.params, params: rest } };
+	}
+	return JSON.stringify(redactPayload(call, "clipboard")) === JSON.stringify(call);
 }
 
 export function encodeCall(call: Call): string {

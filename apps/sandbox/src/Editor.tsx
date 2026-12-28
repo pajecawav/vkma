@@ -26,7 +26,7 @@ import {
 	Title,
 } from "@vkontakte/vkui";
 import { useState } from "react";
-import { isObject, type Call } from "./call";
+import { apiMethod, apiParams, authMethod, isObject, tokenSlot, type Call } from "./call";
 import { Tool, WrapTool, type TreeWrap } from "./Controls";
 import { appId, useMethodSupport } from "./runtime";
 import { Tooltip } from "./Tooltip";
@@ -45,6 +45,18 @@ export interface Result {
 	end: number;
 	ok: boolean;
 	data: unknown;
+	authenticated?: boolean;
+}
+
+function snippet(call: Call, scope?: string) {
+	const params = apiParams(call);
+	if (scope === undefined || params?.access_token !== tokenSlot) {
+		return requestCode(call.name, call.params);
+	}
+	const auth = requestCode(authMethod, { app_id: appId, scope });
+	const { access_token: _, ...publicParams } = params;
+	const args = pretty(redactPayload({ ...call.params, params: publicParams }, "clipboard"));
+	return `const { access_token } = ${auth}\nconst args = ${args};\nawait bridge.send("${apiMethod}", { ...args, params: { ...args.params, access_token } });`;
 }
 
 function Method({ draft, change }: { draft: Draft; change: (draft: Draft) => void }) {
@@ -194,6 +206,11 @@ export interface EditorProps {
 	copy: (value: string) => void;
 	share: () => void;
 	mobile: () => void;
+	tokenScope?: string;
+	getToken: (scope: string) => void;
+	forgetToken: () => void;
+	attachToken: () => void;
+	missingToken: boolean;
 	save: () => void;
 	send: () => void;
 	stop: () => void;
@@ -208,15 +225,16 @@ export function Run({
 	send,
 	stop,
 	call,
+	missingToken,
 	delay,
-}: Pick<EditorProps, "busy" | "send" | "stop" | "call" | "delay">) {
+}: Pick<EditorProps, "busy" | "send" | "stop" | "call" | "delay" | "missingToken">) {
 	return (
 		<Button
 			className="run"
 			size="l"
 			before={busy ? <Icon20SquareFilled /> : <Icon16Play />}
 			onClick={busy ? stop : send}
-			disabled={!call && !busy}
+			disabled={(!call || missingToken) && !busy}
 		>
 			{busy || (delay ? `Через ${delay} с` : "Вызвать")}
 		</Button>
@@ -227,6 +245,9 @@ export function Editor(props: EditorProps) {
 	const { draft, change, error, shareError, call, copy, result, delay, setDelay } = props;
 	const [timing, setTiming] = useState(false);
 	const [tree, setTree] = useState(false);
+	const [scope, setScope] = useState("");
+	const api = apiParams(call);
+	const linked = api?.access_token === tokenSlot;
 	return (
 		<section
 			className="editor"
@@ -248,7 +269,7 @@ export function Editor(props: EditorProps) {
 						label="Скопировать как код"
 						icon={Icon20BracketsSlashOutline}
 						disabled={!call}
-						onClick={() => call && copy(requestCode(call.name, call.params))}
+						onClick={() => call && copy(snippet(call, props.tokenScope))}
 					/>
 				</Flex>
 			</Flex>
@@ -284,6 +305,49 @@ export function Editor(props: EditorProps) {
 				<div role="status" className={error ? "failure help" : "muted help"}>
 					{error || shareError}
 				</div>
+			)}
+			{api && (linked || !api.access_token) && (
+				<Flex gap={6} marginBlockStart={8} align="center">
+					{props.tokenScope !== undefined ? (
+						<>
+							{linked ? (
+								<span className="success">Токен подключён</span>
+							) : (
+								<Button mode="secondary" onClick={props.attachToken}>
+									Использовать токен
+								</Button>
+							)}
+							<Button
+								mode="tertiary"
+								disabled={!!props.busy}
+								onClick={props.forgetToken}
+							>
+								Забыть токен
+							</Button>
+						</>
+					) : (
+						<>
+							<Input
+								className="grow"
+								placeholder="scope"
+								value={scope}
+								onChange={event => setScope(event.target.value)}
+							/>
+							<Button
+								mode="secondary"
+								disabled={!!props.busy}
+								onClick={() => props.getToken(scope)}
+							>
+								Получить токен
+							</Button>
+							{linked && (
+								<span className="failure help">
+									Для подстановки нужен токен этой сессии.
+								</span>
+							)}
+						</>
+					)}
+				</Flex>
 			)}
 			<Flex align="center" justify="space-between" marginBlock={12} gap={6}>
 				<Flex noWrap gap={0}>
@@ -371,6 +435,13 @@ export function Editor(props: EditorProps) {
 				{result ? (
 					<>
 						<code className="response-name">{result.name}</code>
+						{result.authenticated &&
+							props.tokenScope !== undefined &&
+							draft.name !== apiMethod && (
+								<Button mode="secondary" onClick={props.attachToken}>
+									Перейти к API с токеном
+								</Button>
+							)}
 						<div className="json" key={result.start}>
 							{tree ? (
 								<JsonTree value={result.data} wrap={props.treeWrap.enabled} />

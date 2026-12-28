@@ -24,7 +24,20 @@ import {
 	useConfigProvider,
 } from "@vkontakte/vkui";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { decodeCall, encodeCall, initialCall, isShareable, parseCall, type Call } from "./call";
+import {
+	apiMethod,
+	apiParams,
+	authMethod,
+	decodeCall,
+	encodeCall,
+	initialCall,
+	isObject,
+	isShareable,
+	parseCall,
+	tokenSlot,
+	withToken,
+	type Call,
+} from "./call";
 import { Sheet } from "./Controls";
 import { describeError, Editor, pretty, Run, type Draft, type Result } from "./Editor";
 import { inspectorUrl, setInspector, type InspectorState } from "./inspector";
@@ -157,6 +170,7 @@ export function App({
 	const [delay, setDelay] = useState(0);
 	const [busy, setBusy] = useState("");
 	const [result, setResult] = useState<Result>();
+	const [session, setSession] = useState<{ token: string; scope: string }>();
 	const [wrap, setWrap] = useState(false);
 	const treeWrap = { enabled: wrap, toggle: () => setWrap(value => !value) };
 	const cancel = useRef<AbortController | undefined>(undefined);
@@ -225,11 +239,22 @@ export function App({
 			}
 		}
 	}, []);
-	const send = () => {
-		if (!call || cancel.current) {
+	function attachApiToken() {
+		if (call && apiParams(call)) {
+			setDraft(draftFor(withToken(call, tokenSlot)));
+		} else {
+			pick({
+				name: apiMethod,
+				params: { method: "users.get", params: { v: "5.199", access_token: tokenSlot } },
+			});
+		}
+	}
+	const linked = apiParams(call)?.access_token === tokenSlot;
+	const send = (request = call, attach = false) => {
+		if (!request || cancel.current) {
 			return;
 		}
-		const { name, params } = call;
+		const { name, params } = request;
 		if (name === "VKWebAppSetLocation") {
 			stopSync();
 		}
@@ -240,11 +265,31 @@ export function App({
 			setBusy("Не ждать");
 			const start = Date.now();
 			try {
-				const data = await bridge.send(name as never, params as never, {
+				const data: unknown = await bridge.send(name as never, params as never, {
 					timeout: 60000,
 					signal: controller.signal,
 				});
-				setResult({ name, start, end: Date.now(), ok: true, data });
+				const token =
+					name === authMethod &&
+					params.app_id === appId &&
+					isObject(data) &&
+					typeof data.access_token === "string"
+						? data.access_token
+						: undefined;
+				if (token) {
+					setSession({
+						token,
+						scope: typeof params.scope === "string" ? params.scope : "",
+					});
+					if (attach) {
+						setDraft(current =>
+							current === draft && call
+								? draftFor(withToken(call, tokenSlot))
+								: current,
+						);
+					}
+				}
+				setResult({ name, start, end: Date.now(), ok: true, data, authenticated: !!token });
 			} catch (reason) {
 				if (!controller.signal.aborted) {
 					setResult({
@@ -262,7 +307,7 @@ export function App({
 				}
 			}
 		};
-		if (delay) {
+		if (delay && !attach) {
 			const deadline = Date.now() + delay * 1000;
 			setBusy(`Отмена · ${delay} с`);
 			const timer = setInterval(() => {
@@ -282,8 +327,13 @@ export function App({
 	const run = {
 		busy,
 		call,
+		missingToken: linked && !session,
 		delay,
-		send,
+		send: () => {
+			if (call && (!linked || session)) {
+				send(linked && session ? withToken(call, session.token) : call);
+			}
+		},
 		stop: () => {
 			cancel.current?.abort();
 			cancel.current = undefined;
@@ -358,6 +408,17 @@ export function App({
 					>
 						<Editor
 							{...run}
+							tokenScope={session?.scope}
+							attachToken={attachApiToken}
+							getToken={scope =>
+								send({ name: authMethod, params: { app_id: appId, scope } }, true)
+							}
+							forgetToken={() => {
+								setSession(undefined);
+								if (linked && call) {
+									setDraft(draftFor(withToken(call, "")));
+								}
+							}}
 							treeWrap={treeWrap}
 							draft={draft}
 							change={setDraft}
