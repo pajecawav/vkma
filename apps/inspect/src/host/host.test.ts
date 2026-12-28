@@ -450,6 +450,11 @@ describe("InspectHost", () => {
 		host.addChannel(channel);
 		host.handleMessage(channel, hello(info("c1")));
 
+		await expect(host.execute("c1", "Custom", {}, "old-page")).resolves.toEqual({
+			status: "no-client",
+			clientId: "c1",
+		});
+		expect(channel.sent.some(m => m.t === "execute")).toBe(false);
 		const promise = host.execute("c1", "VKWebAppGetUserInfo", { user_id: 1 });
 		const request = channel.sent.find(m => m.t === "execute");
 		expect(request).toMatchObject({

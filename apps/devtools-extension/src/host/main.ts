@@ -172,8 +172,15 @@ const handler = createHandler({
 		}),
 
 		/** Frame collectors receive executes routed to their client. */
-		executeRequests: werpc.procedure.subscription(async function* ({ signal }) {
-			yield* drainable(signal, executeHub, () => []);
+		executeRequests: werpc.procedure.input(z.string()).subscription(async function* ({
+			input,
+			signal,
+		}) {
+			for await (const request of drainable(signal, executeHub, () => [])) {
+				if (request.clientId === input) {
+					yield request;
+				}
+			}
 		}),
 
 		/** Collector registration + heartbeat (same contract as the
@@ -240,7 +247,11 @@ const handler = createHandler({
 		execute: werpc.procedure
 			.input(executeInputSchema)
 			.mutation(async ({ input }): Promise<ExecResult> => {
-				if (!store.getClient(input.clientId)) {
+				const client = store.getClient(input.clientId);
+				if (
+					!client ||
+					(input.sessionId !== undefined && input.sessionId !== client.sessionId)
+				) {
 					return { status: "no-client", clientId: input.clientId };
 				}
 				const { execId, promise } = store.beginExec();

@@ -316,6 +316,7 @@ export const vkmaDevframe = defineDevframe({
 
 		async function runExecute(payload: {
 			clientId: string;
+			sessionId?: string;
 			name: string;
 			params?: Record<string, unknown>;
 		}): Promise<ExecResult> {
@@ -329,7 +330,12 @@ export const vkmaDevframe = defineDevframe({
 				return { status: "forbidden", clientId: payload.clientId } as const;
 			}
 			const owner = execResponders.responderOf(payload.clientId);
-			if (owner === undefined || !store.getClient(payload.clientId)) {
+			const client = store.getClient(payload.clientId);
+			if (
+				owner === undefined ||
+				!client ||
+				(payload.sessionId !== undefined && client.sessionId !== payload.sessionId)
+			) {
 				return { status: "no-client", clientId: payload.clientId } as const;
 			}
 			const { execId, promise } = store.beginExec(owner, payload.clientId);

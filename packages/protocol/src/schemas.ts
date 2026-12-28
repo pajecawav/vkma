@@ -71,6 +71,7 @@ export type HelloClientInfo = z.infer<typeof clientInfoSchema>;
 
 export const executeInputSchema = z.object({
 	clientId: z.string(),
+	sessionId: z.string().max(256).optional(),
 	name: z.string(),
 	params: z.record(z.string(), z.unknown()).optional(),
 });

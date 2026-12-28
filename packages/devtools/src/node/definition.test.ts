@@ -179,6 +179,10 @@ describe("actual MCP registrations", () => {
 			clientId: "missing",
 		});
 		const before = broadcast.mock.calls.length;
+		expect(
+			await rpc("execute", { clientId: "a", name: "Get", sessionId: "stale" }),
+		).toMatchObject({ status: "no-client" });
+		expect(broadcast.mock.calls).toHaveLength(before);
 		const pending = call("execute", { clientId: "a", name: "Get", params: {} });
 		expect(broadcast.mock.calls).toHaveLength(before + 1);
 		const sent = broadcast.mock.calls.at(-1)![0] as {

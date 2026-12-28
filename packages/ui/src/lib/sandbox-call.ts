@@ -1,5 +1,6 @@
 import { API_VERSION } from "@vkma.dev/api-schema";
 import { redactPayload } from "@vkma.dev/protocol";
+import { requestCode } from "./format.ts";
 export { API_VERSION };
 
 export interface Call {
@@ -27,6 +28,21 @@ export function withToken(call: Call, token: string): Call {
 	return params
 		? { ...call, params: { ...call.params, params: { ...params, access_token: token } } }
 		: call;
+}
+
+export function callCode(call: Call, appId: number, scope?: string) {
+	const params = apiParams(call);
+	if (scope === undefined || params?.["access_token"] !== tokenSlot) {
+		return requestCode(call.name, call.params);
+	}
+	const auth = requestCode(authMethod, { app_id: appId, scope });
+	const { access_token: _, ...publicParams } = params;
+	const args = JSON.stringify(
+		redactPayload({ ...call.params, params: publicParams }, "clipboard"),
+		null,
+		2,
+	);
+	return `const { access_token } = ${auth}\nconst args = ${args};\nawait bridge.send("${apiMethod}", { ...args, params: { ...args.params, access_token } });`;
 }
 
 export function isObject(value: unknown): value is Record<string, unknown> {

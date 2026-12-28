@@ -32,6 +32,7 @@ export interface PanelConnection {
 		clientId: string,
 		name: string,
 		params: Record<string, unknown> | undefined,
+		sessionId?: string,
 	) => Promise<ExecResult>;
 	/** Registry hygiene: removes offline clients (live skipped
 	 * server-side). @returns the ids actually removed. */
@@ -258,19 +259,23 @@ export function useVkmaAllTabs(): GlobalConnection {
 		setReattach(n => n + 1);
 	}, []);
 
-	const execute = useCallback<GlobalConnection["execute"]>(async (clientId, name, params) => {
-		for (const feed of feedsRef.current.values()) {
-			if (feed.clients.some(client => client.clientId === clientId)) {
-				// zod infers payload optional; ExecResult keeps it required
-				return (await feed.client.vkma.execute.mutate({
-					clientId,
-					name,
-					params,
-				})) as ExecResult;
+	const execute = useCallback<GlobalConnection["execute"]>(
+		async (clientId, name, params, sessionId) => {
+			for (const feed of feedsRef.current.values()) {
+				if (feed.clients.some(client => client.clientId === clientId)) {
+					// zod infers payload optional; ExecResult keeps it required
+					return (await feed.client.vkma.execute.mutate({
+						clientId,
+						sessionId,
+						name,
+						params,
+					})) as ExecResult;
+				}
 			}
-		}
-		return { status: "no-client", clientId };
-	}, []);
+			return { status: "no-client", clientId };
+		},
+		[],
+	);
 
 	const deleteClients = useCallback<GlobalConnection["deleteClients"]>(async clientIds => {
 		const removed: string[] = [];
@@ -398,15 +403,23 @@ export function useVkmaExtension(tabId: number): ExtensionConnection {
 		// eslint-disable-next-line react/exhaustive-effect-dependencies
 	}, [tabId, nonce]);
 
-	const execute = useCallback<ExtensionConnection["execute"]>(async (clientId, name, params) => {
-		const client = clientRef.current;
-		if (!client) {
-			throw new Error("not connected");
-		}
-		// zod infers `payload?: unknown` (optional) while ExecResult keeps
-		// the devtools wire shape (property always present on ok/error).
-		return (await client.vkma.execute.mutate({ clientId, name, params })) as ExecResult;
-	}, []);
+	const execute = useCallback<ExtensionConnection["execute"]>(
+		async (clientId, name, params, sessionId) => {
+			const client = clientRef.current;
+			if (!client) {
+				throw new Error("not connected");
+			}
+			// zod infers `payload?: unknown` (optional) while ExecResult keeps
+			// the devtools wire shape (property always present on ok/error).
+			return (await client.vkma.execute.mutate({
+				clientId,
+				name,
+				params,
+				sessionId,
+			})) as ExecResult;
+		},
+		[],
+	);
 
 	const deleteClients = useCallback<ExtensionConnection["deleteClients"]>(async clientIds => {
 		const client = clientRef.current;

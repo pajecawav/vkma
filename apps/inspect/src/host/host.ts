@@ -261,9 +261,11 @@ export class InspectHost {
 		clientId: string,
 		name: string,
 		params: Record<string, unknown> | undefined,
+		sessionId?: string,
 	): Promise<ExecResult> {
 		const bound = this.byClient.get(clientId);
-		if (this.store.getClient(clientId) === undefined || bound === undefined) {
+		const client = this.store.getClient(clientId);
+		if (!client || !bound || (sessionId !== undefined && sessionId !== client.sessionId)) {
 			return { status: "no-client", clientId };
 		}
 		// The pending exec remembers the channel it was routed to: an

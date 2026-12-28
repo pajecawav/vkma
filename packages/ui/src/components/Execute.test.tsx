@@ -92,6 +92,96 @@ afterEach(() => {
 });
 
 describe("Execute draft", () => {
+	it("substitutes only at dispatch and drops the token when the target page reloads", async () => {
+		const view = (clientId: string, sessionId: string) => (
+			<Execute
+				clients={[
+					client({ clientId: "c-1", sessionId, appId: "42" }),
+					client({ clientId: "c-2", sessionId: "s-2", appId: "42" }),
+				]}
+				fixedClientId={clientId}
+				events={[]}
+				execute={execute}
+			/>
+		);
+		const { node, render } = await mount(view("c-1", "s-1"));
+		const click = async (label: string) => {
+			const button = [...node.querySelectorAll("button")].find(
+				item => item.textContent === label,
+			)!;
+			await act(async () => {
+				button.click();
+			});
+		};
+		await typeInto(eventField(node)!, "VKWebAppCallAPIMethod");
+		await typeInto(paramsField(node)!, '{"method":"users.get","params":{"v":"5.131"}}');
+		await typeInto(
+			node.querySelector<HTMLInputElement>('[aria-label="Token scope"]')!,
+			"friends",
+		);
+		execute.mockResolvedValueOnce({ status: "ok", payload: { access_token: "session-only" } });
+		await click("Get token");
+		expect(execute).toHaveBeenLastCalledWith(
+			"c-1",
+			"VKWebAppGetAuthToken",
+			{ app_id: 42, scope: "friends" },
+			"s-1",
+		);
+		expect(node.textContent).not.toContain("session-only");
+		expect(paramsField(node)?.value).toContain("{{access_token}}");
+		await click("Send");
+		expect(execute).toHaveBeenLastCalledWith(
+			"c-1",
+			"VKWebAppCallAPIMethod",
+			{ method: "users.get", params: { v: "5.131", access_token: "session-only" } },
+			"s-1",
+		);
+		expect(paramsField(node)?.value).not.toContain("session-only");
+		await render(view("c-2", "s-1"));
+		expect(sendButton(node)?.disabled).toBe(true);
+		await render(view("c-1", "s-1"));
+		expect(sendButton(node)?.disabled).toBe(false);
+		await render(view("c-1", "s-3"));
+		expect(sendButton(node)?.disabled).toBe(true);
+		expect(execute).toHaveBeenCalledTimes(2);
+	});
+
+	it("never installs a cancelled auth response into a persisted draft", async () => {
+		const draft = parseExecuteDraft({
+			v: 1,
+			name: "VKWebAppCallAPIMethod",
+			paramsText: '{"method":"users.get","params":{"access_token":"{{access_token}}"}}',
+		});
+		const save = vi.fn();
+		let resolve!: (result: ExecResult) => void;
+		execute.mockReturnValueOnce(
+			new Promise<ExecResult>(done => {
+				resolve = done;
+			}),
+		);
+		const { node } = await mount(
+			<Execute
+				clients={[client({ appId: "42" })]}
+				events={[]}
+				execute={execute}
+				draft={draft}
+				onDraftChange={save}
+			/>,
+		);
+		const click = (label: string) =>
+			act(() => {
+				[...node.querySelectorAll("button")]
+					.find(item => item.textContent === label)!
+					.click();
+			});
+		click("Get token");
+		click("Cancel");
+		await act(async () => {
+			resolve({ status: "ok", payload: { access_token: "cancelled" } });
+		});
+		expect(save).not.toHaveBeenCalled();
+		expect(sendButton(node)?.disabled).toBe(true);
+	});
 	it("allows an experimental payload despite a schema warning, but blocks malformed JSON", async () => {
 		const { node } = await mount(
 			<Execute clients={[client()]} events={[]} execute={execute} />,

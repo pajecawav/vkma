@@ -1,5 +1,6 @@
 import type { ClientStatus, ExecResult, WireEvent } from "@vkma.dev/protocol";
-import { useMemo, useRef, useState } from "react";
+import { redactPayload } from "@vkma.dev/protocol";
+import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import {
 	EMPTY_EXECUTE_DRAFT,
@@ -7,10 +8,21 @@ import {
 	resolveExecuteTarget,
 	type ExecuteDraft,
 } from "../lib/execute-draft.ts";
-import { requestCode, shortId } from "../lib/format.ts";
+import { shortId } from "../lib/format.ts";
 import { nextParamsText } from "../lib/params-prefill.ts";
-import { apiMethod, apiStub } from "../lib/sandbox-call.ts";
+import {
+	apiMethod,
+	apiParams,
+	apiStub,
+	authMethod,
+	callCode,
+	isObject,
+	tokenSlot,
+	withToken,
+	type Call,
+} from "../lib/sandbox-call.ts";
 import { useCallPaste } from "../lib/use-call-paste.ts";
+import { Button } from "./Button.tsx";
 import { ClientSelect } from "./ClientSelect.tsx";
 import { CopyButton } from "./CopyButton.tsx";
 import { EventNameField } from "./EventNameField.tsx";
@@ -23,6 +35,19 @@ type Pending =
 	| { state: "pending" }
 	| { state: "done"; result: ExecResult }
 	| { state: "cancelled" };
+
+interface SessionToken {
+	clientId: string;
+	sessionId: string;
+	appId: number;
+	value: string;
+	scope: string;
+}
+
+function clientAppId(client?: ClientStatus) {
+	const id = Number(client?.appId ?? client?.launchParams?.["vk_app_id"]);
+	return Number.isSafeInteger(id) && id > 0 ? id : 0;
+}
 
 function resultPanel(result: ExecResult) {
 	switch (result.status) {
@@ -68,6 +93,7 @@ export function Execute({
 		clientId: string,
 		name: string,
 		params: Record<string, unknown> | undefined,
+		sessionId?: string,
 	) => Promise<ExecResult>;
 	/** Catalogue event names to suggest beyond what the session has seen. */
 	suggestedEvents?: readonly string[];
@@ -128,6 +154,28 @@ export function Execute({
 	// a page reload: resolveExecuteTarget then follows it to the same
 	// page's new client before giving up.
 	const activeTarget = fixedClientId ?? resolveExecuteTarget(clients, target, form.targetUrl);
+	const client = clients.find(item => item.clientId === activeTarget);
+	const appId = clientAppId(client);
+	const [scope, setScope] = useState("");
+	// ExecuteDraft is persisted and replicated by some consumers. Only the
+	// placeholder belongs there; credentials live in this panel's memory.
+	const [tokens, setTokens] = useState<SessionToken[]>([]);
+	const live = tokens.filter(item =>
+		clients.some(
+			c =>
+				c.clientId === item.clientId &&
+				c.sessionId === item.sessionId &&
+				clientAppId(c) === item.appId,
+		),
+	);
+	if (live.length !== tokens.length) {
+		setTokens(live);
+	}
+	const session = live.find(item => item.clientId === activeTarget);
+	const latest = useRef({ form, client });
+	useLayoutEffect(() => {
+		latest.current = { form, client };
+	}, [form, client]);
 	const [pending, setPending] = useState<Pending>();
 	// Identifies the in-flight execute: Cancel bumps it, so the abandoned
 	// call's late settlement (real result or the store's 60s timeout) finds
@@ -143,7 +191,12 @@ export function Execute({
 	};
 
 	const pickName = (next: string) => {
-		const stub = next.trim() === apiMethod ? apiStub() : paramsStub?.(next.trim());
+		const stub =
+			next.trim() === apiMethod
+				? apiStub()
+				: next.trim() === authMethod && appId
+					? { app_id: appId, scope: "" }
+					: paramsStub?.(next.trim());
 		// Only the params text the form wrote itself (a catalogue stub) is
 		// replaced on a pick; anything else may be the user's work and
 		// stays. nextParamsText decides against lastAutoFill.
@@ -158,37 +211,88 @@ export function Execute({
 		});
 	};
 
-	const paramsError = useMemo(() => {
+	const { params, paramsError } = useMemo(() => {
 		const text = paramsText.trim();
 		if (text === "") {
-			return undefined;
+			return {};
 		}
 		try {
 			const parsed: unknown = JSON.parse(text);
 			// The wire contract is a params OBJECT. Arrays and scalars would
 			// only die later at the werpc zod boundary, as a generic error.
-			if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
-				return "Params must be a JSON object";
+			if (!isObject(parsed)) {
+				return { paramsError: "Params must be a JSON object" };
 			}
-			return undefined;
+			return { params: parsed };
 		} catch (error) {
-			return error instanceof Error ? error.message : "Invalid JSON";
+			return { paramsError: error instanceof Error ? error.message : "Invalid JSON" };
 		}
 	}, [paramsText]);
 
-	const send = async () => {
-		if (!activeTarget || name.trim() === "" || paramsError) {
+	const call = { name: name.trim(), params: params ?? {} };
+	const api = apiParams(call);
+	const linked = api?.["access_token"] === tokenSlot;
+	function load(request: Call) {
+		setForm({
+			...form,
+			name: request.name,
+			paramsText: JSON.stringify(request.params, null, 2),
+			lastAutoFill: undefined,
+		});
+	}
+	const send = async (acquire = false) => {
+		if (!activeTarget || !call.name || paramsError || (linked && !session && !acquire)) {
 			return;
 		}
+		const request = acquire
+			? { name: authMethod, params: { app_id: appId, scope } }
+			: linked && session
+				? withToken(call, session.value)
+				: { name: call.name, params };
 		const token = ++pendingTokenRef.current;
 		setPending({ state: "pending" });
 		try {
-			const result = await execute(
-				activeTarget,
-				name.trim(),
-				paramsText.trim() === "" ? undefined : JSON.parse(paramsText),
-			);
+			const auth = request.name === authMethod;
+			const result =
+				auth || linked
+					? await execute(activeTarget, request.name, request.params, client?.sessionId)
+					: await execute(activeTarget, request.name, request.params);
 			if (pendingTokenRef.current !== token) {
+				return;
+			}
+			if (auth && result.status === "ok") {
+				const value = isObject(result.payload) && result.payload["access_token"];
+				const current = latest.current;
+				if (
+					client &&
+					appId &&
+					request.params?.["app_id"] === appId &&
+					typeof value === "string" &&
+					value &&
+					current.client?.clientId === activeTarget &&
+					current.client.sessionId === client.sessionId &&
+					clientAppId(current.client) === appId
+				) {
+					const requested = request.params["scope"];
+					const next = {
+						clientId: activeTarget,
+						sessionId: client.sessionId,
+						appId,
+						value,
+						scope: typeof requested === "string" ? requested : "",
+					};
+					setTokens(items => [
+						...items.filter(item => item.clientId !== activeTarget),
+						next,
+					]);
+					if (acquire && current.form === form) {
+						load(withToken(call, tokenSlot));
+					}
+				}
+				setPending({
+					state: "done",
+					result: { status: "ok", payload: redactPayload(result.payload, "clipboard") },
+				});
 				return;
 			}
 			setPending({ state: "done", result });
@@ -273,11 +377,7 @@ export function Execute({
 									onClick={() =>
 										setForm({
 											...form,
-											paramsText: JSON.stringify(
-												JSON.parse(paramsText.trim() || "{}"),
-												null,
-												2,
-											),
+											paramsText: JSON.stringify(call.params, null, 2),
 										})
 									}
 								>
@@ -286,12 +386,7 @@ export function Execute({
 								<CopyButton
 									label="Copy as code"
 									disabled={!name.trim() || !!paramsError}
-									text={() =>
-										requestCode(
-											name.trim(),
-											JSON.parse(paramsText.trim() || "{}"),
-										)
-									}
+									text={() => callCode(call, appId, session?.scope)}
 								/>
 							</div>
 							<ParamsEditor
@@ -307,6 +402,81 @@ export function Execute({
 									/>
 								)}
 							</ParamsEditor>
+							{(api || (call.name === authMethod && session)) && (
+								<div className="flex flex-wrap items-center gap-2 text-xs text-neutral-500">
+									{session ? (
+										<>
+											{linked ? (
+												<span className="text-emerald-700 dark:text-emerald-400">
+													Token attached
+												</span>
+											) : (
+												<Button
+													onClick={() =>
+														load(
+															api
+																? withToken(call, tokenSlot)
+																: {
+																		name: apiMethod,
+																		params: apiStub(
+																			"users.get",
+																			tokenSlot,
+																		),
+																	},
+														)
+													}
+												>
+													{api ? "Use token" : "Call API with token"}
+												</Button>
+											)}
+											<Button
+												variant="ghost"
+												disabled={pending?.state === "pending"}
+												onClick={() => {
+													setTokens(items =>
+														items.filter(item => item !== session),
+													);
+													if (linked) {
+														load(withToken(call, ""));
+													}
+												}}
+											>
+												Forget token
+											</Button>
+										</>
+									) : (
+										(linked || !api?.["access_token"]) &&
+										(appId ? (
+											<>
+												<input
+													aria-label="Token scope"
+													placeholder="scope"
+													value={scope}
+													onChange={event => setScope(event.target.value)}
+													className="h-8 min-w-20 flex-1 rounded-md border border-neutral-200 px-2 font-mono text-neutral-800 dark:border-neutral-800 dark:text-neutral-200"
+												/>
+												<Button
+													size="md"
+													disabled={pending?.state === "pending"}
+													onClick={() => void send(true)}
+												>
+													Get token
+												</Button>
+												{linked && (
+													<span className="basis-full">
+														Get a token for this page session before
+														sending.
+													</span>
+												)}
+											</>
+										) : (
+											<span>
+												Token acquisition needs a target with an app ID.
+											</span>
+										))
+									)}
+								</div>
+							)}
 						</div>
 
 						<div className="flex items-center gap-3">
@@ -317,6 +487,7 @@ export function Execute({
 									activeTarget === "" ||
 									name.trim() === "" ||
 									paramsError !== undefined ||
+									(linked && !session) ||
 									pending?.state === "pending"
 								}
 								className="h-8 rounded-md bg-neutral-900 px-4 text-sm font-medium text-white hover:bg-neutral-700 disabled:cursor-not-allowed disabled:opacity-40 dark:bg-neutral-100 dark:text-neutral-900 dark:hover:bg-neutral-300"

@@ -23,6 +23,7 @@ export interface InspectConnection {
 		clientId: string,
 		name: string,
 		params: Record<string, unknown> | undefined,
+		sessionId?: string,
 	) => Promise<ExecResult>;
 	deleteClients: (clientIds: string[]) => Promise<string[]>;
 	/** Gate state and the parked connections waiting on the human. */
@@ -96,7 +97,7 @@ export function useInspect(runtime: InspectRuntime): InspectConnection {
 	}, [host, runtime]);
 
 	const execute = useCallback<InspectConnection["execute"]>(
-		(clientId, name, params) => host.execute(clientId, name, params),
+		(clientId, name, params, sessionId) => host.execute(clientId, name, params, sessionId),
 		[host],
 	);
 

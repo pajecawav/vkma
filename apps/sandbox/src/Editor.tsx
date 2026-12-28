@@ -1,13 +1,6 @@
 import { catalogue, stubs } from "@vkma.dev/bridge-schema/catalogue";
 import { redactPayload } from "@vkma.dev/protocol";
-import {
-	formatDuration,
-	formatJson,
-	JsonTree,
-	ParamsEditor,
-	requestCode,
-	useCallPaste,
-} from "@vkma.dev/ui";
+import { formatDuration, formatJson, JsonTree, ParamsEditor, useCallPaste } from "@vkma.dev/ui";
 import {
 	Icon20BookmarkOutline,
 	Icon20BracketsSlashOutline,
@@ -34,7 +27,7 @@ import {
 	Title,
 } from "@vkontakte/vkui";
 import { useState } from "react";
-import { apiMethod, apiParams, apiStub, authMethod, isObject, tokenSlot, type Call } from "./call";
+import { apiMethod, apiParams, apiStub, callCode, isObject, tokenSlot, type Call } from "./call";
 import { Tool, WrapTool, type TreeWrap } from "./Controls";
 import { appId, useMethodSupport, writeClipboard } from "./runtime";
 import { Tooltip } from "./Tooltip";
@@ -54,17 +47,6 @@ export interface Result {
 	ok: boolean;
 	data: unknown;
 	authenticated?: boolean;
-}
-
-function snippet(call: Call, scope?: string) {
-	const params = apiParams(call);
-	if (scope === undefined || params?.access_token !== tokenSlot) {
-		return requestCode(call.name, call.params);
-	}
-	const auth = requestCode(authMethod, { app_id: appId, scope });
-	const { access_token: _, ...publicParams } = params;
-	const args = pretty(redactPayload({ ...call.params, params: publicParams }, "clipboard"));
-	return `const { access_token } = ${auth}\nconst args = ${args};\nawait bridge.send("${apiMethod}", { ...args, params: { ...args.params, access_token } });`;
 }
 
 function Method({ draft, change }: { draft: Draft; change: (draft: Draft) => void }) {
@@ -301,7 +283,7 @@ export function Editor(props: EditorProps) {
 						label="Скопировать как код"
 						icon={Icon20BracketsSlashOutline}
 						disabled={!call}
-						onClick={() => call && copy(snippet(call, props.tokenScope))}
+						onClick={() => call && copy(callCode(call, appId, props.tokenScope))}
 					/>
 				</Flex>
 			</Flex>

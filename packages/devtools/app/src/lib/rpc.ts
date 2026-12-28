@@ -37,6 +37,7 @@ export interface VkmaConnection {
 		clientId: string,
 		name: string,
 		params: Record<string, unknown> | undefined,
+		sessionId?: string,
 	) => Promise<ExecResult>;
 	/** Registry hygiene: removes the given offline clients (live ones are
 	 * skipped server-side). @returns the ids actually removed. */
@@ -193,14 +194,20 @@ export function useVkma(embeddedClientId?: string): VkmaConnection {
 		return rpc.requestTrustWithCode(code);
 	}, []);
 
-	const execute = useCallback<VkmaConnection["execute"]>(async (clientId, name, params) => {
-		const scoped = scopedRef.current;
-		if (!scoped) {
-			throw new Error("not connected");
-		}
-		const call = scoped.rpc.call as (name: string, ...args: unknown[]) => Promise<ExecResult>;
-		return call("execute", { clientId, name, params });
-	}, []);
+	const execute = useCallback<VkmaConnection["execute"]>(
+		async (clientId, name, params, sessionId) => {
+			const scoped = scopedRef.current;
+			if (!scoped) {
+				throw new Error("not connected");
+			}
+			const call = scoped.rpc.call as (
+				name: string,
+				...args: unknown[]
+			) => Promise<ExecResult>;
+			return call("execute", { clientId, name, params, sessionId });
+		},
+		[],
+	);
 
 	const deleteClients = useCallback<VkmaConnection["deleteClients"]>(async clientIds => {
 		const scoped = scopedRef.current;

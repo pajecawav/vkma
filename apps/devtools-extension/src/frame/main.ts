@@ -251,7 +251,7 @@ async function main(): Promise<void> {
 	// Executes arrive as subscription pushes routed by clientId: direct
 	// sends go through the relay (the app's own instance), spy sends
 	// through ours.
-	client.vkma.executeRequests.subscribe(undefined, {
+	client.vkma.executeRequests.subscribe(clientId, {
 		onData: request => {
 			if (request.clientId !== clientId) {
 				return;
