@@ -23,6 +23,51 @@ export function serviceParams() {
 	return { request_id: servicePrefix + ++sequence };
 }
 
+// On web, supportsAsync falls back to an Init-only list after a host error.
+// Only a real handler list is evidence that a method is unsupported.
+export function useMethodSupport(method: string) {
+	const [handlers, setHandlers] = useState<Set<string>>();
+	const [native, setNative] = useState<{ method: string; supported: boolean }>();
+	useEffect(() => {
+		if (bridge.isWebView()) {
+			return;
+		}
+		const stop = bridge.subscribe(({ detail }) => {
+			if (
+				detail.type === "SetSupportedHandlers" &&
+				Array.isArray(detail.data?.supportedHandlers)
+			) {
+				setHandlers(new Set(detail.data.supportedHandlers));
+			}
+		});
+		void bridge.send("SetSupportedHandlers", serviceParams(), { timeout: 5000 }).catch(() => {
+			// A later unsolicited list can still answer the question.
+		});
+		return stop;
+	}, []);
+	useEffect(() => {
+		if (bridge.isWebView() && method) {
+			let cancelled = false;
+			void bridge
+				.supportsAsync(method as never)
+				.then(supported => {
+					if (!cancelled) {
+						setNative({ method, supported });
+					}
+				})
+				.catch(() => {});
+			return () => {
+				cancelled = true;
+			};
+		}
+	}, [method]);
+	return method
+		? native?.method === method
+			? native.supported
+			: handlers?.has(method)
+		: undefined;
+}
+
 export interface Entry {
 	head: BridgeTapEvent;
 	reply?: BridgeTapEvent;

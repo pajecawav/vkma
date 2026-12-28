@@ -4,6 +4,8 @@ import { formatDuration, formatJson, JsonTree, ParamsEditor, requestCode } from 
 import {
 	Icon20BookmarkOutline,
 	Icon20BracketsSlashOutline,
+	Icon20CheckCircleOutline,
+	Icon20WarningTriangleOutline,
 	Icon20Dropdown,
 	Icon20ClockOutline,
 	Icon20CopyOutline,
@@ -25,7 +27,8 @@ import {
 import { useState } from "react";
 import { isObject, type Call } from "./call";
 import { Tool, WrapTool, type TreeWrap } from "./Controls";
-import { appId } from "./runtime";
+import { appId, useMethodSupport } from "./runtime";
+import { Tooltip } from "./Tooltip";
 
 const methods = Object.keys(catalogue.props).toSorted();
 export const pretty = (value: unknown) => JSON.stringify(value, null, 2);
@@ -47,6 +50,7 @@ function Method({ draft, change }: { draft: Draft; change: (draft: Draft) => voi
 	const [open, setOpen] = useState(false);
 	const [index, setIndex] = useState(-1);
 	const search = draft.name.trim().toLowerCase();
+	const supported = useMethodSupport(open ? "" : draft.name.trim());
 	const items = methods.includes(draft.name)
 		? methods
 		: methods.filter(method => method.toLowerCase().includes(search));
@@ -71,6 +75,32 @@ function Method({ draft, change }: { draft: Draft; change: (draft: Draft) => voi
 			}}
 		>
 			<Input
+				status={supported === false ? "error" : "default"}
+				before={
+					supported !== undefined && (
+						<Tooltip
+							description={
+								supported
+									? "Метод поддерживается"
+									: "Клиент не заявляет поддержку метода. Можно вызвать вручную."
+							}
+						>
+							<span
+								className={`search-icon ${supported ? "success" : "failure"}`}
+								role="img"
+								aria-label={
+									supported ? "Метод поддерживается" : "Метод не поддерживается"
+								}
+							>
+								{supported ? (
+									<Icon20CheckCircleOutline />
+								) : (
+									<Icon20WarningTriangleOutline />
+								)}
+							</span>
+						</Tooltip>
+					)
+				}
 				autoComplete="off"
 				autoCapitalize="none"
 				spellCheck={false}
