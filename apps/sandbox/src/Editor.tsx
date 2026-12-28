@@ -1,6 +1,13 @@
 import { catalogue, stubs } from "@vkma.dev/bridge-schema/catalogue";
 import { redactPayload } from "@vkma.dev/protocol";
-import { formatDuration, formatJson, JsonTree, ParamsEditor, requestCode } from "@vkma.dev/ui";
+import {
+	formatDuration,
+	formatJson,
+	JsonTree,
+	ParamsEditor,
+	requestCode,
+	useCallPaste,
+} from "@vkma.dev/ui";
 import {
 	Icon20BookmarkOutline,
 	Icon20BracketsSlashOutline,
@@ -119,7 +126,7 @@ function Method({ draft, change }: { draft: Draft; change: (draft: Draft) => voi
 				autoCapitalize="none"
 				spellCheck={false}
 				value={draft.name}
-				placeholder="VKWebApp…"
+				placeholder="VKWebApp… или bridge.send(…)"
 				slotProps={{
 					input: {
 						role: "combobox",
@@ -248,10 +255,22 @@ export function Editor(props: EditorProps) {
 	const [scope, setScope] = useState("");
 	const api = apiParams(call);
 	const linked = api?.access_token === tokenSlot;
+	const { onPaste, invalidPaste } = useCallPaste(draft, imported =>
+		change({
+			name: imported.name,
+			text: pretty(imported.params),
+			autoFill: false,
+		}),
+	);
 	return (
 		<section
 			className="editor"
 			aria-label="Редактор запроса"
+			onPaste={event => {
+				if ((event.target as HTMLElement).matches(".method input, #params")) {
+					onPaste(event);
+				}
+			}}
 			onKeyDown={e => {
 				if (e.key === "Enter" && (e.ctrlKey || e.metaKey) && !props.busy) {
 					e.preventDefault();
@@ -274,6 +293,11 @@ export function Editor(props: EditorProps) {
 				</Flex>
 			</Flex>
 			<Method draft={draft} change={change} />
+			{invalidPaste && (
+				<div role="status" className="failure help">
+					Вставьте один вызов bridge.send с явными значениями без переменных и функций.
+				</div>
+			)}
 			<Flex justify="space-between" align="center" marginBlockStart={12} marginBlockEnd={4}>
 				<label htmlFor="params">Параметры</label>
 				<Button

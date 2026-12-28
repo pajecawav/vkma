@@ -9,6 +9,7 @@ import {
 } from "../lib/execute-draft.ts";
 import { requestCode, shortId } from "../lib/format.ts";
 import { nextParamsText } from "../lib/params-prefill.ts";
+import { useCallPaste } from "../lib/use-call-paste.ts";
 import { ClientSelect } from "./ClientSelect.tsx";
 import { CopyButton } from "./CopyButton.tsx";
 import { EventNameField } from "./EventNameField.tsx";
@@ -109,6 +110,14 @@ export function Execute({
 		}
 	};
 	const { target, name, paramsText, lastAutoFill } = form;
+	const { onPaste, invalidPaste } = useCallPaste(form, imported =>
+		setForm({
+			...form,
+			name: imported.name,
+			paramsText: JSON.stringify(imported.params, null, 2),
+			lastAutoFill: undefined,
+		}),
+	);
 	// Derived, not stored: clients land after this component mounts (the
 	// state snapshot follows the connect), so a stored id would stay `""`
 	// forever, and every Send would silently no-op. Falls back to the
@@ -232,18 +241,23 @@ export function Execute({
 							</div>
 						)}
 
-						<label className="flex flex-col gap-1.5">
+						<label className="flex flex-col gap-1.5" onPaste={onPaste}>
 							<span className="text-xs font-medium text-neutral-500">Event</span>
 							<EventNameField
 								events={knownNames}
 								value={name}
 								onValueChange={pickName}
-								placeholder="VKWebAppGetUserInfo"
+								placeholder="VKWebApp… or bridge.send(…)"
 								ariaLabel="Event"
 							/>
 						</label>
 
-						<div className="flex flex-col gap-1.5">
+						<div className="flex flex-col gap-1.5" onPaste={onPaste}>
+							{invalidPaste && (
+								<span role="status" className="text-xs text-red-500">
+									Paste a single bridge.send call with literal values only.
+								</span>
+							)}
 							<div className="flex items-center gap-2 text-xs font-medium text-neutral-500">
 								<label htmlFor="execute-params">Params</label>
 								{paramsError && (

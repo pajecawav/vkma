@@ -900,6 +900,9 @@ importers:
       '@vkma.dev/bridge-schema':
         specifier: workspace:*
         version: link:../bridge-schema
+      acorn:
+        specifier: ^8.19.0
+        version: 8.19.0
       jsonc-parser:
         specifier: 'catalog:'
         version: 3.3.1

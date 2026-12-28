@@ -13,7 +13,9 @@ import { AppsGetCatalogParamsSchema, MethodSchemas } from "./zod.js";
 
 describe("api-schema", () => {
 	it("lists every method and resolves parameter and array item enums", () => {
-		expect(Object.keys(methodParameters).sort()).toEqual(Object.keys(MethodSchemas).sort());
+		expect(Object.keys(methodParameters).toSorted()).toEqual(
+			Object.keys(MethodSchemas).toSorted(),
+		);
 		expect(methodParameters["users.get"]?.["fields"]?.items?.enum).toContain("city");
 		expect(methodParameters["users.get"]?.["name_case"]?.enum).toContain("Nom");
 	});
