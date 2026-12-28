@@ -1,5 +1,5 @@
 import bridge from "@vkma.dev/bridge";
-import { isObject, isShareable, parseCall, type Call } from "./call";
+import { API_VERSION, isObject, isShareable, parseCall, type Call } from "./call";
 import { appId, appUrl, launch, serviceParams } from "./runtime";
 
 export interface Preset extends Call {
@@ -32,7 +32,7 @@ export const examples = {
 		example("Запросить доступ", "GetAuthToken", { app_id: appId, scope: "wall" }),
 		example("Вызвать users.get", "CallAPIMethod", {
 			method: "users.get",
-			params: { user_ids: "1,2,3", v: "5.199", access_token: "" },
+			params: { user_ids: "1,2,3", v: API_VERSION, access_token: "" },
 		}),
 		example("Токен сообщества", "GetCommunityToken", {
 			app_id: appId,

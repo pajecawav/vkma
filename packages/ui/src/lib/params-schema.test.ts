@@ -1,3 +1,4 @@
+import { API_VERSION } from "@vkma.dev/api-schema";
 import { methodParameters } from "@vkma.dev/api-schema/catalogue";
 import { catalogue, stubs } from "@vkma.dev/bridge-schema/catalogue";
 import { expect, test } from "vitest";
@@ -36,6 +37,15 @@ test("VK API hints follow the inner method and preserve the Bridge envelope", ()
 	expect(schemaHelp(apiSchema(invalid, methodParameters), invalid, false).warning).toContain(
 		"$.params.name_case",
 	);
+});
+
+test("a new v uses the schema version without constraining an explicit version", () => {
+	const text = '{"method":"users.get","params":{"access_token":""}}';
+	const schema = apiSchema(text, methodParameters);
+	const field = schemaHelp(schema, text, false).fields.find(item => item.key === "v")!;
+	const next = replace(text, appendField(text, field, true));
+	expect(JSON.parse(next).params.v).toBe(API_VERSION);
+	expect(schemaHelp(schema, next.replace(API_VERSION, "5.131"), false).warning).toBeUndefined();
 });
 
 function suggest(method: string, marked: string) {

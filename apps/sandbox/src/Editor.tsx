@@ -33,7 +33,7 @@ import {
 	Title,
 } from "@vkontakte/vkui";
 import { useState } from "react";
-import { apiMethod, apiParams, authMethod, isObject, tokenSlot, type Call } from "./call";
+import { apiMethod, apiParams, apiStub, authMethod, isObject, tokenSlot, type Call } from "./call";
 import { Tool, WrapTool, type TreeWrap } from "./Controls";
 import { appId, useMethodSupport, writeClipboard } from "./runtime";
 import { Tooltip } from "./Tooltip";
@@ -76,7 +76,7 @@ function Method({ draft, change }: { draft: Draft; change: (draft: Draft) => voi
 		: methods.filter(method => method.toLowerCase().includes(search));
 	const select = (name: string) => {
 		const pristine = draft.autoFill || !draft.text.trim() || draft.text === "{}";
-		const params = stubs[name] ?? {};
+		const params = name === apiMethod ? apiStub() : (stubs[name] ?? {});
 		const defaults = name === "VKWebAppGetAuthToken" ? { ...params, app_id: appId } : params;
 		change({
 			name,

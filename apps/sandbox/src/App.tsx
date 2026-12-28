@@ -34,6 +34,7 @@ import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "
 import {
 	apiMethod,
 	apiParams,
+	apiStub,
 	authMethod,
 	decodeCall,
 	encodeCall,
@@ -369,7 +370,7 @@ export function App({
 		} else {
 			pick({
 				name: apiMethod,
-				params: { method: "users.get", params: { v: "5.199", access_token: tokenSlot } },
+				params: apiStub("users.get", tokenSlot),
 			});
 		}
 	}

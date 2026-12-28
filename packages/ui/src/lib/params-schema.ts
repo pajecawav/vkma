@@ -1,3 +1,4 @@
+import { API_VERSION } from "@vkma.dev/api-schema";
 import type { ApiParameter, methodParameters } from "@vkma.dev/api-schema/catalogue";
 import { catalogue, eventsSchema } from "@vkma.dev/bridge-schema/schema";
 import { findNodeAtLocation, getLocation, parseTree, type JSONPath } from "jsonc-parser";
@@ -17,6 +18,7 @@ interface Schema {
 	items?: Schema;
 	suggestions?: string[];
 	csv?: boolean;
+	default?: string;
 }
 
 // The Bridge envelope accepts strings and numbers, even for VK API lists
@@ -60,6 +62,7 @@ export function apiSchema(text: string, methods: typeof methodParameters) {
 				],
 				properties: {
 					...params.properties,
+					v: { type: "string", default: API_VERSION, suggestions: [API_VERSION] },
 					...Object.fromEntries(entries.map(([key, field]) => [key, apiField(field)])),
 				},
 			},
@@ -143,6 +146,9 @@ function sample(schema?: Schema | true, depth = 0): unknown {
 	const node = branches(schema)[0];
 	if (!node || depth > 6) {
 		return null;
+	}
+	if (node.default !== undefined) {
+		return node.default;
 	}
 	const values = literals(node);
 	if (values.length) {

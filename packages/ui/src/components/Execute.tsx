@@ -9,6 +9,7 @@ import {
 } from "../lib/execute-draft.ts";
 import { requestCode, shortId } from "../lib/format.ts";
 import { nextParamsText } from "../lib/params-prefill.ts";
+import { apiMethod, apiStub } from "../lib/sandbox-call.ts";
 import { useCallPaste } from "../lib/use-call-paste.ts";
 import { ClientSelect } from "./ClientSelect.tsx";
 import { CopyButton } from "./CopyButton.tsx";
@@ -141,7 +142,7 @@ export function Execute({
 	};
 
 	const pickName = (next: string) => {
-		const stub = paramsStub?.(next.trim());
+		const stub = next.trim() === apiMethod ? apiStub() : paramsStub?.(next.trim());
 		// Only the params text the form wrote itself (a catalogue stub) is
 		// replaced on a pick; anything else may be the user's work and
 		// stays. nextParamsText decides against lastAutoFill.

@@ -1,4 +1,6 @@
+import { API_VERSION } from "@vkma.dev/api-schema";
 import { redactPayload } from "@vkma.dev/protocol";
+export { API_VERSION };
 
 export interface Call {
 	name: string;
@@ -9,6 +11,10 @@ export const sandboxAppId = "55000000";
 export const apiMethod = "VKWebAppCallAPIMethod";
 export const authMethod = "VKWebAppGetAuthToken";
 export const tokenSlot = "{{access_token}}";
+
+export function apiStub(method = "", access_token = "") {
+	return { method, params: { access_token, v: API_VERSION } };
+}
 
 export function apiParams(call?: Call) {
 	return call?.name === apiMethod && isObject(call.params["params"])
