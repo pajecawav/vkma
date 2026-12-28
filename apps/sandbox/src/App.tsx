@@ -1,4 +1,4 @@
-import bridge from "@vkma.dev/bridge";
+import bridge, { bridgeTap } from "@vkma.dev/bridge";
 import { redactPayload } from "@vkma.dev/protocol";
 import {
 	defineView,
@@ -57,9 +57,70 @@ function readDraft(hash: string) {
 	}
 }
 
+function measure() {
+	const style = getComputedStyle(document.querySelector(".sandbox") ?? document.documentElement);
+	return {
+		width: window.innerWidth,
+		height: window.innerHeight,
+		visible:
+			window.visualViewport &&
+			`${Math.round(window.visualViewport.width)} × ${Math.round(window.visualViewport.height)}`,
+		insets: [style.paddingTop, style.paddingRight, style.paddingBottom, style.paddingLeft],
+	};
+}
+
 export function LaunchInfo() {
+	const { colorScheme, platform } = useConfigProvider();
+	const [viewport, setViewport] = useState(measure);
+	useEffect(() => {
+		let frame = 0;
+		function update() {
+			cancelAnimationFrame(frame);
+			frame = requestAnimationFrame(() => setViewport(measure()));
+		}
+		update();
+		window.addEventListener("resize", update);
+		window.visualViewport?.addEventListener("resize", update);
+		const unsubscribe = bridgeTap.subscribe(event => {
+			if (event.name === "VKWebAppUpdateConfig" || event.name === "VKWebAppUpdateInsets") {
+				update();
+			}
+		});
+		return () => {
+			unsubscribe();
+			cancelAnimationFrame(frame);
+			window.removeEventListener("resize", update);
+			window.visualViewport?.removeEventListener("resize", update);
+		};
+	}, []);
 	return (
 		<Sheet title="Параметры запуска">
+			<Title level="3" weight="2">
+				Окружение
+			</Title>
+			<div className="environment">
+				<span className="muted">Клиент</span>
+				<code>{launch.get("vk_platform") ?? platform}</code>
+				<span className="muted">VKUI</span>
+				<code>
+					{platform} · {colorScheme}
+				</code>
+				<span className="muted">Окно</span>
+				<code>
+					{viewport.width} × {viewport.height}
+				</code>
+				{viewport.visible && (
+					<>
+						<span className="muted">Видимая область</span>
+						<code>{viewport.visible}</code>
+					</>
+				)}
+				<span className="muted">Safe area</span>
+				<code>{viewport.insets.join(" ")}</code>
+			</div>
+			<Title level="3" weight="2">
+				Параметры запуска
+			</Title>
 			<div className="json">
 				<JsonTree value={redactPayload(Object.fromEntries(launch), "clipboard")} />
 			</div>
