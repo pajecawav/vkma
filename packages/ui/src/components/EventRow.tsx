@@ -2,6 +2,7 @@ import type { ClientInfo, WireEvent } from "@vkma.dev/protocol";
 import { memo, useState } from "react";
 import { clientColor } from "../lib/colors.ts";
 import { formatDuration, formatPayloadPreview, formatTime, shortId } from "../lib/format.ts";
+import { sandboxLink } from "../lib/sandbox-call.ts";
 import { scrubUrl } from "../lib/sensitive.ts";
 import { ClientDot } from "./ClientDot.tsx";
 import { CopyButton } from "./CopyButton.tsx";
@@ -94,6 +95,7 @@ const EventRow = memo(function Row({
 		event.kind === "send" ? "request" : event.kind === "response" ? "response" : "event";
 	const isError = event.kind === "response" && event.ok === false;
 	const isOkResponse = event.kind === "response" && event.ok === true;
+	const sandbox = open && kind === "request" && sandboxLink(event.name, event.payload);
 
 	return (
 		<div data-seq={event.seq} className={`${indent ? "pl-5" : ""} ${animate ? "row-in" : ""}`}>
@@ -158,8 +160,20 @@ const EventRow = memo(function Row({
 							<EyeOffIcon width={13} height={13} />
 						</IconButton>
 					)}
-					<div className="scroll-area max-h-64 w-full min-w-0 overflow-auto rounded-md border border-neutral-200 bg-white px-2 py-1 text-left dark:border-neutral-800 dark:bg-neutral-900">
-						<JsonTree value={event.payload} />
+					<div className="min-w-0 flex-1">
+						<div className="scroll-area max-h-64 overflow-auto rounded-md border border-neutral-200 bg-white px-2 py-1 text-left dark:border-neutral-800 dark:bg-neutral-900">
+							<JsonTree value={event.payload} />
+						</div>
+						{sandbox && (
+							<a
+								href={sandbox}
+								target="_blank"
+								rel="noopener noreferrer"
+								className="inline-flex min-h-7 items-center text-xs font-medium text-neutral-600 underline-offset-2 hover:underline dark:text-neutral-300"
+							>
+								Open in Sandbox
+							</a>
+						)}
 					</div>
 				</div>
 			)}

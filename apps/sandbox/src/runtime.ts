@@ -6,7 +6,7 @@ import {
 	encodeCall,
 	isObject,
 	isShareable,
-	parseCall,
+	replayRequest,
 	withCall,
 	type Call,
 } from "./call";
@@ -82,7 +82,7 @@ export function replayCall(event: BridgeTapEvent) {
 		return;
 	}
 	try {
-		return parseCall(event.name, event.payload ?? {});
+		return replayRequest(event.name, event.payload);
 	} catch {
 		return;
 	}

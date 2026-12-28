@@ -7,6 +7,7 @@ import {
 	Switch,
 	WarningIcon,
 } from "@vkma.dev/ui";
+import { sandboxAppId } from "@vkma.dev/ui/sandbox-call";
 import { useState } from "react";
 import type { InspectConnection } from "./connection.ts";
 
@@ -28,7 +29,7 @@ export function SetupPanel({
 	const scriptUrl = connection.scriptUrl;
 	const snippet = `<script src="${scriptUrl}"></script>`;
 	const importLine = `import("${scriptUrl}")`;
-	const [appId, setAppId] = useState("55000000");
+	const [appId, setAppId] = useState(sandboxAppId);
 	const fragment = scriptUrl.split("?")[1];
 
 	return (

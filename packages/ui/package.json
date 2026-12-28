@@ -15,6 +15,7 @@
 		"./fab-position": "./src/fab-position.ts",
 		"./fab-close": "./src/fab-close.ts",
 		"./logo-path": "./src/logo-path.ts",
+		"./sandbox-call": "./src/lib/sandbox-call.ts",
 		"./package.json": "./package.json"
 	},
 	"scripts": {

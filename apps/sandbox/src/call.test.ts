@@ -5,10 +5,29 @@ import {
 	encodeCall,
 	isShareable,
 	parseCall,
+	sandboxLink,
 	tokenSlot,
 	withCall,
 	withToken,
 } from "./call";
+
+test("panel links open an editable request without wire credentials or tracking ids", () => {
+	const payload = {
+		request_id: "old",
+		params: { access_token: "private", v: "5.199" },
+		method: "users.get",
+	};
+	const link = new URL(sandboxLink(apiMethod, payload)!);
+	expect(link.pathname).toBe("/app55000000");
+	expect(decodeCall(link.hash)).toEqual({
+		name: apiMethod,
+		params: { method: "users.get", params: { access_token: tokenSlot, v: "5.199" } },
+	});
+	expect(payload.params.access_token).toBe("private");
+	expect(sandboxLink("Custom", { secret: "private" })).toBeUndefined();
+	expect(sandboxLink("Custom", { message: "a".repeat(6001) })).toBeUndefined();
+	expect(sandboxLink("Custom", [])).toBeUndefined();
+});
 import { diffResponses } from "./diff";
 import { inspectorUrl } from "./inspector";
 
