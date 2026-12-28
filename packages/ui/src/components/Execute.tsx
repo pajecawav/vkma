@@ -12,6 +12,8 @@ import { shortId } from "../lib/format.ts";
 import { nextParamsText } from "../lib/params-prefill.ts";
 import {
 	apiMethod,
+	apiDocs,
+	bridgeDocs,
 	apiParams,
 	apiStub,
 	attachToken,
@@ -34,11 +36,12 @@ import { ClientSelect } from "./ClientSelect.tsx";
 import { CopyButton } from "./CopyButton.tsx";
 import { EventNameField } from "./EventNameField.tsx";
 import { IconButton } from "./IconButton.tsx";
-import { CheckIcon, CrossIcon, TimelineIcon } from "./icons.tsx";
+import { CheckIcon, CrossIcon, GlobeIcon, TimelineIcon } from "./icons.tsx";
 import { JsonTree } from "./JsonTree.tsx";
 import { ParamsEditor } from "./ParamsEditor.tsx";
 import { ScopeOptions } from "./ScopeOptions.tsx";
 import { TokenInfo, useTokenExpired } from "./TokenInfo.tsx";
+import { Tooltip } from "./Tooltip.tsx";
 
 type Pending =
 	| { state: "pending" }
@@ -266,6 +269,8 @@ export function Execute({
 
 	const call = { name: name.trim(), params: params ?? {} };
 	const api = apiParams(call);
+	const bridgeUrl = bridgeDocs(call.name);
+	const docs = apiDocs(call);
 	const local = isLocal(call);
 	const session = live.find(item => item.clientId === activeTarget && item.local === local);
 	const tokenExpired = useTokenExpired(session);
@@ -413,16 +418,32 @@ export function Execute({
 							</div>
 						)}
 
-						<label className="flex flex-col gap-1.5" onPaste={onPaste}>
-							<span className="text-xs font-medium text-neutral-500">Event</span>
+						<div className="flex flex-col gap-1.5" onPaste={onPaste}>
+							<div className="flex h-6 items-center gap-1 text-xs font-medium text-neutral-500">
+								<label htmlFor="execute-event">Event</label>
+								{bridgeUrl && (
+									<Tooltip content="VK Bridge documentation">
+										<a
+											className="grid size-6 place-items-center rounded hover:bg-neutral-500/10"
+											aria-label="VK Bridge documentation"
+											href={bridgeUrl}
+											target="_blank"
+											rel="noreferrer"
+										>
+											<GlobeIcon width={14} height={14} />
+										</a>
+									</Tooltip>
+								)}
+							</div>
 							<EventNameField
+								id="execute-event"
 								events={knownNames}
 								value={name}
 								onValueChange={pickName}
 								placeholder="VKWebApp… or bridge.send(…)"
 								ariaLabel="Event"
 							/>
-						</label>
+						</div>
 
 						<div className="flex flex-col gap-1.5" onPaste={onPaste}>
 							{invalidPaste && (
@@ -432,6 +453,18 @@ export function Execute({
 							)}
 							<div className="flex items-center gap-2 text-xs font-medium text-neutral-500">
 								<label htmlFor="execute-params">Params</label>
+								{docs && (
+									<a
+										className="flex min-w-0 items-center gap-1 hover:underline"
+										aria-label={`Documentation for ${docs.method}`}
+										href={docs.href}
+										target="_blank"
+										rel="noreferrer"
+									>
+										<GlobeIcon className="shrink-0" width={14} height={14} />
+										<code className="truncate">{docs.method}</code>
+									</a>
+								)}
 								{paramsError && (
 									<span className="font-normal text-red-500">{paramsError}</span>
 								)}

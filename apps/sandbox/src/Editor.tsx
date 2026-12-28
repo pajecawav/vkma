@@ -11,6 +11,7 @@ import {
 } from "@vkma.dev/ui";
 import {
 	Icon20BookmarkOutline,
+	Icon20BookOutline,
 	Icon20BracketsSlashOutline,
 	Icon20IndentIncreaseOutline,
 	Icon20CheckCircleOutline,
@@ -38,6 +39,8 @@ import {
 import { useState } from "react";
 import {
 	apiMethod,
+	apiDocs,
+	bridgeDocs,
 	apiParams,
 	apiStub,
 	authMethod,
@@ -283,6 +286,8 @@ export function Editor(props: EditorProps) {
 	const [timing, setTiming] = useState(false);
 	const [tree, setTree] = useState(false);
 	const api = apiParams(call);
+	const bridgeUrl = bridgeDocs(draft.name.trim());
+	const docs = apiDocs(call);
 	const linked = hasTokenSlot(call);
 	const local = isLocal(call);
 	const { session, tokenExpired } = props;
@@ -316,6 +321,19 @@ export function Editor(props: EditorProps) {
 				</Title>
 				<Flex align="center" gap={0}>
 					<span className="muted hint">Ctrl / ⌘ + Enter</span>
+					{bridgeUrl && (
+						<Tooltip description="Документация VK Bridge">
+							<IconButton
+								className="tool"
+								label="Документация VK Bridge"
+								href={bridgeUrl}
+								target="_blank"
+								rel="noreferrer"
+							>
+								<Icon20BookOutline />
+							</IconButton>
+						</Tooltip>
+					)}
 					<Tool
 						label="Форматировать JSON"
 						icon={Icon20IndentIncreaseOutline}
@@ -344,6 +362,18 @@ export function Editor(props: EditorProps) {
 			)}
 			<Flex justify="space-between" align="center" marginBlockStart={12} marginBlockEnd={4}>
 				<label htmlFor="params">Параметры</label>
+				{docs && (
+					<a
+						className="api-docs"
+						href={docs.href}
+						target="_blank"
+						rel="noreferrer"
+						aria-label={`Документация ${docs.method}`}
+					>
+						<Icon20BookOutline />
+						<code>{docs.method}</code>
+					</a>
+				)}
 			</Flex>
 			<ParamsEditor
 				ru

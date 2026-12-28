@@ -1,4 +1,5 @@
 import { API_VERSION } from "@vkma.dev/api-schema";
+import { catalogue } from "@vkma.dev/bridge-schema/catalogue";
 import { redactPayload } from "@vkma.dev/protocol";
 import { requestCode } from "./format.ts";
 export { API_VERSION };
@@ -14,6 +15,32 @@ export const okMethod = "OKWebAppCallAPIMethod";
 export const authMethod = "VKWebAppGetAuthToken";
 export const tokenSlot = "{{access_token}}";
 export const localTokenSlot = "{{local_access_token}}";
+
+export function bridgeDocs(name: string) {
+	if (!Object.hasOwn(catalogue.props, name)) {
+		return undefined;
+	}
+	return name === okMethod
+		? "https://dev.vk.ru/ru/ok/development/api"
+		: `https://dev.vk.ru/ru/bridge/${name}`;
+}
+
+export function apiDocs(call?: Call) {
+	const method = call?.params["method"];
+	if (
+		(call?.name !== apiMethod && call?.name !== okMethod) ||
+		typeof method !== "string" ||
+		!/^[a-z]\w*\.[a-z]\w*$/i.test(method)
+	) {
+		return undefined;
+	}
+	return {
+		method,
+		href: isLocal(call)
+			? `https://apiok.ru/dev/methods/rest/${method.split(".")[0]}/${method}`
+			: `https://dev.vk.ru/ru/method/${method}`,
+	};
+}
 
 export function isLocal(call?: Call) {
 	return (

@@ -115,6 +115,23 @@ body {
 	resize: vertical;
 	overflow: auto;
 }
+.api-docs {
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+	min-height: 28px;
+	max-width: 60%;
+	color: var(--vkui--color_text_accent_themed);
+	text-decoration: none;
+}
+.api-docs:hover {
+	text-decoration: underline;
+}
+.api-docs code {
+	overflow: hidden;
+	white-space: nowrap;
+	text-overflow: ellipsis;
+}
 .suggestions {
 	position: absolute;
 	top: calc(100% + 4px);
@@ -225,6 +242,9 @@ body {
 	}
 }
 @media (max-width: 920px) {
+	.hint {
+		display: none;
+	}
 	.top {
 		grid-template-columns: 1fr auto;
 		padding: 8px 12px;
@@ -239,7 +259,6 @@ body {
 }
 @media (max-width: 699px) {
 	.companion,
-	.hint,
 	.summary code span {
 		display: none;
 	}
