@@ -1,5 +1,6 @@
 import { catalogue, stubs } from "@vkma.dev/bridge-schema/catalogue";
 import { expect, test } from "vitest";
+import { requestCode } from "./format.ts";
 import {
 	appendField,
 	completions,
@@ -74,4 +75,14 @@ test("checks required fields, arrays and typed additional properties without rej
 		check("CallAPIMethod", '{"method":"a","params":{"access_token":"","v":"5","count":[]}}'),
 	).toContain("$.params.count");
 	expect(check("ShowStoryBox", '{"background_type":"bad"}')).toContain('"image"');
+});
+
+test("copy as code quotes arbitrary method names and uses the clipboard masking policy", () => {
+	const source = requestCode('custom"method', {
+		message: "тест",
+		params: { access_token: "do-not-export" },
+	});
+	expect(source).toContain('await bridge.send("custom\\"method", ');
+	expect(source).toContain('"message": "тест"');
+	expect(source).not.toContain("do-not-export");
 });

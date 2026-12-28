@@ -7,9 +7,10 @@ import {
 	resolveExecuteTarget,
 	type ExecuteDraft,
 } from "../lib/execute-draft.ts";
-import { shortId } from "../lib/format.ts";
+import { requestCode, shortId } from "../lib/format.ts";
 import { nextParamsText } from "../lib/params-prefill.ts";
 import { ClientSelect } from "./ClientSelect.tsx";
+import { CopyButton } from "./CopyButton.tsx";
 import { EventNameField } from "./EventNameField.tsx";
 import { CheckIcon, CrossIcon } from "./icons.tsx";
 import { JsonTree } from "./JsonTree.tsx";
@@ -248,6 +249,17 @@ export function Execute({
 								{paramsError && (
 									<span className="font-normal text-red-500">{paramsError}</span>
 								)}
+								<CopyButton
+									className="ml-auto"
+									label="Copy as code"
+									disabled={!name.trim() || !!paramsError}
+									text={() =>
+										requestCode(
+											name.trim(),
+											JSON.parse(paramsText.trim() || "{}"),
+										)
+									}
+								/>
 							</div>
 							<ParamsEditor
 								name={name}

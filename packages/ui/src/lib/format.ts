@@ -1,3 +1,10 @@
+import { redactPayload } from "@vkma.dev/protocol";
+
+export function requestCode(name: string, params: unknown) {
+	const args = JSON.stringify(redactPayload(params, "clipboard"), null, 2);
+	return `await bridge.send(${JSON.stringify(name)}, ${args});`;
+}
+
 export function formatTime(ts: number): string {
 	const date = new Date(ts);
 	const pad = (n: number, width = 2) => String(n).padStart(width, "0");

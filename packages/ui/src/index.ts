@@ -7,6 +7,7 @@
  */
 export { EventRow, RequestGroup } from "./components/EventRow.tsx";
 export { ParamsEditor } from "./components/ParamsEditor.tsx";
+export { requestCode } from "./lib/format.ts";
 export type { RequestGroupProps } from "./components/EventRow.tsx";
 export { CopyInput } from "./components/CopyInput.tsx";
 export { Button } from "./components/Button.tsx";

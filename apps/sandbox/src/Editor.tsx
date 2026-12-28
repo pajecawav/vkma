@@ -1,6 +1,6 @@
 import { catalogue, stubs } from "@vkma.dev/bridge-schema/catalogue";
 import { redactPayload } from "@vkma.dev/protocol";
-import { formatDuration, formatJson, JsonTree, ParamsEditor } from "@vkma.dev/ui";
+import { formatDuration, formatJson, JsonTree, ParamsEditor, requestCode } from "@vkma.dev/ui";
 import {
 	Icon20BookmarkOutline,
 	Icon20BracketsSlashOutline,
@@ -210,14 +210,21 @@ export function Editor(props: EditorProps) {
 				<Title level="3" weight="2">
 					Запрос
 				</Title>
-				<span className="muted hint">Ctrl / ⌘ + Enter</span>
+				<Flex align="center" gap={8}>
+					<span className="muted hint">Ctrl / ⌘ + Enter</span>
+					<Tool
+						label="Скопировать как код"
+						icon={Icon20BracketsSlashOutline}
+						disabled={!call}
+						onClick={() => call && copy(requestCode(call.name, call.params))}
+					/>
+				</Flex>
 			</Flex>
 			<Method draft={draft} change={change} />
 			<Flex justify="space-between" align="center" marginBlockStart={12} marginBlockEnd={4}>
 				<label htmlFor="params">Параметры</label>
 				<Button
 					mode="tertiary"
-					before={<Icon20BracketsSlashOutline />}
 					disabled={!call}
 					onClick={() => call && change({ ...draft, text: pretty(call.params) })}
 				>
