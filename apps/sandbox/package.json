@@ -5,8 +5,10 @@
 	"type": "module",
 	"scripts": {
 		"dev": "vite",
+		"dev:tunnel": "vite --mode=tunnel",
 		"build": "tsc --noEmit && vite build",
 		"preview": "vite preview",
+		"preview:tunnel": "vite preview --mode=tunnel",
 		"test": "vitest run"
 	},
 	"dependencies": {
@@ -28,6 +30,7 @@
 		"@types/react": "catalog:",
 		"@types/react-dom": "catalog:",
 		"@vitejs/plugin-react": "catalog:",
+		"@vkma.dev/tunnel": "workspace:*",
 		"happy-dom": "catalog:",
 		"typescript": "catalog:",
 		"vite": "catalog:",
