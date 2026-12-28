@@ -11,6 +11,7 @@ import {
 import {
 	Icon20BookmarkOutline,
 	Icon20BracketsSlashOutline,
+	Icon20IndentIncreaseOutline,
 	Icon20CheckCircleOutline,
 	Icon20QrCodeOutline,
 	Icon20WarningTriangleOutline,
@@ -282,8 +283,20 @@ export function Editor(props: EditorProps) {
 				<Title level="3" weight="2">
 					Запрос
 				</Title>
-				<Flex align="center" gap={8}>
+				<Flex align="center" gap={0}>
 					<span className="muted hint">Ctrl / ⌘ + Enter</span>
+					<Tool
+						label="Форматировать JSON"
+						icon={Icon20IndentIncreaseOutline}
+						disabled={!call}
+						onClick={() =>
+							call &&
+							change({
+								...draft,
+								text: pretty(JSON.parse(draft.text.trim() || "{}")),
+							})
+						}
+					/>
 					<Tool
 						label="Скопировать как код"
 						icon={Icon20BracketsSlashOutline}
@@ -300,13 +313,6 @@ export function Editor(props: EditorProps) {
 			)}
 			<Flex justify="space-between" align="center" marginBlockStart={12} marginBlockEnd={4}>
 				<label htmlFor="params">Параметры</label>
-				<Button
-					mode="tertiary"
-					disabled={!call}
-					onClick={() => call && change({ ...draft, text: pretty(call.params) })}
-				>
-					Форматировать
-				</Button>
 			</Flex>
 			<ParamsEditor
 				ru

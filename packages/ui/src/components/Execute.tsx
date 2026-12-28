@@ -14,7 +14,8 @@ import { useCallPaste } from "../lib/use-call-paste.ts";
 import { ClientSelect } from "./ClientSelect.tsx";
 import { CopyButton } from "./CopyButton.tsx";
 import { EventNameField } from "./EventNameField.tsx";
-import { CheckIcon, CrossIcon } from "./icons.tsx";
+import { IconButton } from "./IconButton.tsx";
+import { CheckIcon, CrossIcon, TimelineIcon } from "./icons.tsx";
 import { JsonTree } from "./JsonTree.tsx";
 import { ParamsEditor } from "./ParamsEditor.tsx";
 
@@ -264,8 +265,25 @@ export function Execute({
 								{paramsError && (
 									<span className="font-normal text-red-500">{paramsError}</span>
 								)}
-								<CopyButton
+								<IconButton
 									className="ml-auto"
+									size="sm"
+									label="Format JSON"
+									disabled={!!paramsError}
+									onClick={() =>
+										setForm({
+											...form,
+											paramsText: JSON.stringify(
+												JSON.parse(paramsText.trim() || "{}"),
+												null,
+												2,
+											),
+										})
+									}
+								>
+									<TimelineIcon width={14} height={14} />
+								</IconButton>
+								<CopyButton
 									label="Copy as code"
 									disabled={!name.trim() || !!paramsError}
 									text={() =>
