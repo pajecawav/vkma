@@ -4,7 +4,7 @@ import { act } from "react";
 import type { ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { EMPTY_PARAMS, parseExecuteDraft } from "../lib/execute-draft.ts";
+import { EMPTY_PARAMS, parseExecuteDraft, type ExecuteDraft } from "../lib/execute-draft.ts";
 import { Execute } from "./Execute.tsx";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -146,6 +146,46 @@ describe("Execute draft", () => {
 		expect(execute).toHaveBeenCalledTimes(2);
 	});
 
+	it("persists only the slot and stops resolving it after Forget, even on draft restore", async () => {
+		const save = vi.fn<(draft: ExecuteDraft) => void>();
+		const view = (draft: ExecuteDraft) => (
+			<Execute
+				clients={[client({ appId: "42" })]}
+				events={[]}
+				execute={execute}
+				draft={draft}
+				onDraftChange={save}
+			/>
+		);
+		const initial = parseExecuteDraft({
+			v: 1,
+			name: "VKWebAppCallAPIMethod",
+			paramsText: '{"method":"users.get","params":{"v":"5.131"}}',
+		});
+		const { node, render } = await mount(view(initial));
+		const click = async (label: string) => {
+			await act(async () => {
+				[...node.querySelectorAll("button")]
+					.find(item => item.textContent === label)!
+					.click();
+			});
+		};
+		execute.mockResolvedValueOnce({ status: "ok", payload: { access_token: "private-token" } });
+		await click("Get token");
+		const saved = save.mock.calls[0]![0];
+		expect(JSON.parse(saved.paramsText)).toEqual({
+			method: "users.get",
+			params: { v: "5.131", access_token: "{{access_token}}" },
+		});
+		await render(view(saved));
+		expect(sendButton(node)?.disabled).toBe(false);
+		await click("Forget token");
+		expect(JSON.parse(save.mock.calls[1]![0].paramsText).params.access_token).toBe("");
+		expect(JSON.stringify(save.mock.calls)).not.toContain("private-token");
+		await render(view(saved));
+		expect(sendButton(node)?.disabled).toBe(true);
+	});
+
 	it("never installs a cancelled auth response into a persisted draft", async () => {
 		const draft = parseExecuteDraft({
 			v: 1,
@@ -182,6 +222,7 @@ describe("Execute draft", () => {
 		expect(save).not.toHaveBeenCalled();
 		expect(sendButton(node)?.disabled).toBe(true);
 	});
+
 	it("allows an experimental payload despite a schema warning, but blocks malformed JSON", async () => {
 		const { node } = await mount(
 			<Execute clients={[client()]} events={[]} execute={execute} />,
@@ -192,11 +233,15 @@ describe("Execute draft", () => {
 		await typeInto(eventField(node)!, "VKWebAppStorageGet");
 		await typeInto(paramsField(node)!, '{"keys":true}');
 		expect(node.textContent).toContain("$.keys: expected Array<string>");
+		const format = node.querySelector<HTMLButtonElement>('[aria-label="Format JSON"]')!;
+		act(() => format.click());
+		expect(paramsField(node)?.value).toBe('{\n  "keys": true\n}');
 		await act(async () => {
 			sendButton(node)?.click();
 		});
 		expect(execute).toHaveBeenCalledWith("c-1", "VKWebAppStorageGet", { keys: true });
 		await typeInto(paramsField(node)!, '{"keys":');
+		expect(format.disabled).toBe(true);
 		expect(sendButton(node)?.disabled).toBe(true);
 	});
 
