@@ -291,9 +291,10 @@ export function JsonTree({
 	ru,
 	write,
 }: TreeOptions & { wrap?: boolean }): ReactNode {
+	const options = useMemo(() => ({ value, ru, write }), [value, ru, write]);
 	return (
 		<div className={wrap ? `${styles.tree} ${styles.wrap}` : styles.tree}>
-			<TreeContext.Provider value={{ value, ru, write }}>
+			<TreeContext.Provider value={options}>
 				<JsonNode value={value} root parent={rootPath} />
 			</TreeContext.Provider>
 		</div>
