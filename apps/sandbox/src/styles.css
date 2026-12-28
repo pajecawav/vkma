@@ -251,7 +251,17 @@ body {
 	}
 }
 @media (max-width: 520px) {
-	.sandbox .tool,
+	.sandbox .tool {
+		display: grid;
+		place-items: center;
+		flex: none;
+		width: 40px;
+		height: 40px;
+	}
+	/* IconButton normally pads the SVG to fill a 48px button. */
+	.sandbox .tool svg {
+		padding: 0;
+	}
 	.top-actions button {
 		width: 40px;
 		min-width: 40px;
