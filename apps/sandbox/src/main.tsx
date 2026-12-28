@@ -12,6 +12,7 @@ import { createRoot } from "react-dom/client";
 import { App, Inspector, LaunchInfo, views } from "./App";
 import type { InspectorState } from "./inspector";
 import { presetModal } from "./Library";
+import { Mobile } from "./Mobile";
 import { appId, serviceParams } from "./runtime";
 import { TooltipProvider } from "./Tooltip";
 import "@vkontakte/vkui/dist/vkui.css";
@@ -40,6 +41,7 @@ export function mount(inspector: InspectorState) {
 		views,
 		modals: {
 			info: LaunchInfo,
+			mobile: Mobile,
 			inspector: () => <Inspector state={inspector} />,
 			preset: presetModal,
 		},

@@ -20,6 +20,7 @@
 		"@vkma.dev/vkui-bridge": "workspace:*",
 		"@vkontakte/icons": "catalog:",
 		"@vkontakte/vkui": "catalog:",
+		"qrcode.react": "catalog:",
 		"react": "catalog:",
 		"react-dom": "catalog:"
 	},

@@ -49,6 +49,9 @@ body {
 .quick {
 	border-top: var(--line);
 }
+.editor .run {
+	margin-inline-start: auto;
+}
 .grow,
 .summary {
 	flex: 1;

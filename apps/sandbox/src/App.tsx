@@ -366,6 +366,7 @@ export function App({
 							setDelay={setDelay}
 							copy={copy}
 							share={() => void copy(`${appUrl}#call=${encoded}`)}
+							mobile={() => void navigator.showGlobalModal("mobile")}
 							save={() => void navigator.showGlobalModal(presetModal)}
 							result={result}
 						/>

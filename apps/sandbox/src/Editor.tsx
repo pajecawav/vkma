@@ -5,6 +5,7 @@ import {
 	Icon20BookmarkOutline,
 	Icon20BracketsSlashOutline,
 	Icon20CheckCircleOutline,
+	Icon20QrCodeOutline,
 	Icon20WarningTriangleOutline,
 	Icon20Dropdown,
 	Icon20ClockOutline,
@@ -192,6 +193,7 @@ export interface EditorProps {
 	shareError?: string;
 	copy: (value: string) => void;
 	share: () => void;
+	mobile: () => void;
 	save: () => void;
 	send: () => void;
 	stop: () => void;
@@ -283,8 +285,8 @@ export function Editor(props: EditorProps) {
 					{error || shareError}
 				</div>
 			)}
-			<Flex align="center" justify="space-between" marginBlock={12} noWrap>
-				<Flex noWrap>
+			<Flex align="center" justify="space-between" marginBlock={12} gap={6}>
+				<Flex noWrap gap={0}>
 					<Tool
 						label="Сохранить пресет"
 						icon={Icon20BookmarkOutline}
@@ -296,6 +298,12 @@ export function Editor(props: EditorProps) {
 						icon={Icon20Chain}
 						disabled={!call || !!shareError}
 						onClick={props.share}
+					/>
+					<Tool
+						label="QR-код и отправка на телефон"
+						icon={Icon20QrCodeOutline}
+						disabled={!call || !!shareError}
+						onClick={props.mobile}
 					/>
 					<Tool
 						label="Задержка"
