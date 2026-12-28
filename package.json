@@ -18,6 +18,8 @@
 		"lint": "pnpm --filter @vkma.dev/api-schema --filter @vkma.dev/bridge-schema generate && pt lint",
 		"test": "pnpm -r --if-present test",
 		"update-schema": "git submodule update --remote packages/api-schema/schema && pnpm --filter @vkma.dev/api-schema generate",
+		"changeset:status": "changeset status --verbose",
+		"changeset:preview": "node scripts/changeset-preview.ts",
 		"changeset:version": "pnpm build && pnpm lint && changeset version",
 		"changeset:tag": "changeset git-tag",
 		"changeset:publish": "pnpm build && pnpm lint && changeset publish",
@@ -25,6 +27,7 @@
 	},
 	"devDependencies": {
 		"@changesets/cli": "^3.2.0",
+		"@changesets/get-release-plan": "^5.0.3",
 		"@pajecawav/tools": "^0.2.0",
 		"@types/node": "catalog:",
 		"oxfmt": "^0.84.0",

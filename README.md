@@ -49,6 +49,13 @@ pnpm lint
 pnpm test
 ```
 
+To review the next release without changing versions or changelogs:
+
+```sh
+pnpm changeset:status   # Planned versions and the changeset files behind them
+pnpm changeset:preview  # Version changes and release notes grouped by package
+```
+
 See [container image builds](./deploy/static/README.md) for the documentation, Inspect, and signaling server.
 
 ## License

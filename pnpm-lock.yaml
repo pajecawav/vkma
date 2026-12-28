@@ -329,6 +329,9 @@ importers:
       '@changesets/cli':
         specifier: ^3.2.0
         version: 3.2.0
+      '@changesets/get-release-plan':
+        specifier: ^5.0.3
+        version: 5.0.3
       '@pajecawav/tools':
         specifier: ^0.2.0
         version: 0.2.0(jiti@2.7.0)(magicast@0.5.5)(oxfmt@0.84.0(@astrojs/compiler-rs@0.6.0))(oxlint@1.99.0(oxlint-tsgolint@7.1.2000))(publint@0.3.25)(typescript@7.1.2)
@@ -1293,6 +1296,10 @@ packages:
 
   '@changesets/get-dependents-graph@3.0.1':
     resolution: {integrity: sha512-aQRU6496Fr+oqs1YuPUvCI8IxLksbsNuPCil6D3KyObYNiDh1TH9vGde3KZw+rfseLEJcmFlx6UsOcxi4ZUx2w==}
+    engines: {node: ^22.11 || ^24 || >=26}
+
+  '@changesets/get-release-plan@5.0.3':
+    resolution: {integrity: sha512-J9rUyTovlxYYGaImofEXjEa2faJbf/UAetvTUXr9GbBPorGcAo5RuYZ8lgwQFUaoBfrJkj7Gxqq0OdgHPRk6kA==}
     engines: {node: ^22.11 || ^24 || >=26}
 
   '@changesets/git@4.0.2':
@@ -6323,6 +6330,15 @@ snapshots:
     dependencies:
       '@changesets/types': 7.1.0
       semver: 7.8.6
+
+  '@changesets/get-release-plan@5.0.3':
+    dependencies:
+      '@changesets/assemble-release-plan': 7.1.0
+      '@changesets/config': 4.1.0
+      '@changesets/pre': 3.0.1
+      '@changesets/read': 1.1.0
+      '@changesets/types': 7.1.0
+      '@manypkg/get-packages': 3.1.0
 
   '@changesets/git@4.0.2':
     dependencies:
