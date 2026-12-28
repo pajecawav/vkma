@@ -1,4 +1,5 @@
 import bridge, { bridgeTap } from "@vkma.dev/bridge";
+import { redactPayload } from "@vkma.dev/protocol";
 import { DEFAULT_IGNORED_EVENTS } from "@vkma.dev/ui";
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import {
@@ -73,6 +74,45 @@ export interface Entry {
 	head: BridgeTapEvent;
 	reply?: BridgeTapEvent;
 	internal: boolean;
+}
+
+// The tap's events are immutable. Index only on first search and let evicted
+// rows take their index with them, even while a paused view retains others.
+const searchIndex = new WeakMap<BridgeTapEvent, string>();
+function contains(event: BridgeTapEvent, query: string) {
+	if (event.name.toLowerCase().includes(query)) {
+		return true;
+	}
+	let text = searchIndex.get(event);
+	if (text === undefined) {
+		text = JSON.stringify(redactPayload(event.payload, "clipboard")).toLowerCase();
+		searchIndex.set(event, text);
+	}
+	return text.includes(query);
+}
+
+export type ReplyFilter = "error" | "unanswered";
+
+export function filterEntries(
+	entries: Entry[],
+	kind: string,
+	status: ReplyFilter | undefined,
+	query: string,
+) {
+	const term = query.trim().toLowerCase();
+	return entries.filter(({ head, reply }) => {
+		const request = head.kind === "send";
+		if (kind !== "all" && (kind === "requests") !== request) {
+			return false;
+		}
+		if (status === "error" && (reply ?? head).ok !== false) {
+			return false;
+		}
+		if (status === "unanswered" && (!request || reply)) {
+			return false;
+		}
+		return !term || contains(head, term) || (reply && contains(reply, term));
+	});
 }
 
 // Other bridge instances on the page (including Inspector) share this tap.

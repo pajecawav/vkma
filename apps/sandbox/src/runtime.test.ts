@@ -3,7 +3,7 @@ import bridge from "@vkma.dev/bridge";
 import { afterEach, expect, test, vi } from "vitest";
 import { bootstrapInspector, inspectorUrl } from "./inspector";
 import { loadRemote } from "./presets";
-import { groupEvents, serviceParams } from "./runtime";
+import { filterEntries, groupEvents, serviceParams } from "./runtime";
 
 afterEach(() => {
 	vi.restoreAllMocks();
@@ -43,6 +43,31 @@ test("a router echo is internal but a manual SetLocation and its echo stay visib
 		{ ...echo, id: 4 },
 	]);
 	expect(entries.filter(row => !row.internal).map(row => row.head.id)).toEqual([4, 3]);
+});
+
+test("searches paired payloads without matching credentials or treating events as unanswered", () => {
+	const method = { kind: "send", name: "Custom", direction: "out", ts: 10 } as const;
+	const entries = groupEvents([
+		{ ...method, id: 1, payload: { params: { user_ids: "123", access_token: "private" } } },
+		{ ...method, id: 2 },
+		{ kind: "event", direction: "in", name: "Update", ts: 11, id: 3 },
+		{
+			kind: "response",
+			direction: "in",
+			name: "Failed",
+			ts: 12,
+			id: 4,
+			reqId: 1,
+			ok: false,
+			payload: { error_data: { reason: "Denied" } },
+		},
+	]);
+	expect(filterEntries(entries, "all", "unanswered", "").map(row => row.head.id)).toEqual([2]);
+	expect(filterEntries(entries, "requests", "error", "denied").map(row => row.head.id)).toEqual([
+		1,
+	]);
+	expect(filterEntries(entries, "all", undefined, "123")).toHaveLength(1);
+	expect(filterEntries(entries, "all", undefined, "private")).toHaveLength(0);
 });
 
 test("preset discovery never reads unrelated storage values and tolerates malformed records", async () => {

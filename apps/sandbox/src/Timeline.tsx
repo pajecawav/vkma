@@ -18,6 +18,8 @@ import {
 	Icon20Pause,
 	Icon20Play,
 	Icon20Search,
+	Icon20ErrorCircleOutline,
+	Icon20MessageClockOutline,
 	Icon20DeleteOutline,
 } from "@vkontakte/icons";
 import {
@@ -33,7 +35,7 @@ import { memo, useCallback, useMemo, useState } from "react";
 import type { Call } from "./call";
 import { Tool, WrapTool, type TreeWrap } from "./Controls";
 import { diffResponses } from "./diff";
-import { replayCall, type Entry } from "./runtime";
+import { filterEntries, replayCall, type Entry, type ReplyFilter } from "./runtime";
 
 interface TimelineProps {
 	entries: Entry[];
@@ -162,17 +164,19 @@ export function Timeline({ entries, clear, edit, copy, treeWrap }: TimelineProps
 	const [paused, setPaused] = useState<Entry[]>();
 	const [query, setQuery] = useState("");
 	const [filter, setFilter] = useState("all");
+	const [status, setStatus] = useState<ReplyFilter>();
+	function toggle(next: ReplyFilter) {
+		setStatus(status === next ? undefined : next);
+		if (filter === "events") {
+			setFilter("all");
+		}
+	}
 	const [showInternal, setShowInternal] = useState(() =>
 		new URLSearchParams(location.hash.replace(/^#\??/, "")).has("debug"),
 	);
 	const snapshot = paused ?? entries;
 	const visible = showInternal ? snapshot : snapshot.filter(entry => !entry.internal);
-	const search = query.trim().toLowerCase();
-	const list = visible.filter(
-		({ head, reply }) =>
-			(filter === "all" || (filter === "requests") === (head.kind === "send")) &&
-			`${head.name} ${reply?.name ?? ""}`.toLowerCase().includes(search),
-	);
+	const list = filterEntries(visible, filter, status, query);
 	return (
 		<section className="timeline" aria-label="Журнал событий">
 			<div className="toolbar">
@@ -217,20 +221,39 @@ export function Timeline({ entries, clear, edit, copy, treeWrap }: TimelineProps
 						aria-label="Тип записи"
 						size="m"
 						value={filter}
-						onChange={setFilter}
+						onChange={next => {
+							setFilter(next);
+							setStatus(undefined);
+						}}
 						options={[
 							{ value: "all", label: "Все" },
 							{ value: "requests", label: "Запросы" },
 							{ value: "events", label: "События" },
 						]}
 					/>
-					<Input
-						type="search"
-						before={<Icon20Search className="search-icon" />}
-						placeholder="Найти событие"
-						value={query}
-						onChange={e => setQuery(e.target.value)}
-					/>
+					<Flex noWrap align="center" gap={0}>
+						<Input
+							className="grow"
+							type="search"
+							before={<Icon20Search className="search-icon" />}
+							placeholder="Поиск в журнале"
+							aria-label="Поиск по имени, параметрам и ответу"
+							value={query}
+							onChange={e => setQuery(e.target.value)}
+						/>
+						<Tool
+							label="Только ошибки"
+							icon={Icon20ErrorCircleOutline}
+							active={status === "error"}
+							onClick={() => toggle("error")}
+						/>
+						<Tool
+							label="Запросы без ответа"
+							icon={Icon20MessageClockOutline}
+							active={status === "unanswered"}
+							onClick={() => toggle("unanswered")}
+						/>
+					</Flex>
 				</div>
 				{first && (
 					<div className="comparison">

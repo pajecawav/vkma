@@ -154,7 +154,7 @@ body {
 }
 .filters {
 	display: grid;
-	grid-template-columns: 1fr 0.95fr;
+	grid-template-columns: minmax(226px, 1fr) minmax(0, 1.2fr);
 	align-items: center;
 	gap: 8px;
 	margin-top: 8px;
@@ -204,7 +204,7 @@ body {
 .response {
 	padding-left: 24px;
 }
-@container (max-width: 480px) {
+@container (max-width: 530px) {
 	.filters {
 		grid-template-columns: 100%;
 	}
