@@ -28,7 +28,7 @@ export function SetupPanel({
 	const scriptUrl = connection.scriptUrl;
 	const snippet = `<script src="${scriptUrl}"></script>`;
 	const importLine = `import("${scriptUrl}")`;
-	const [appId, setAppId] = useState("");
+	const [appId, setAppId] = useState("55000000");
 	const fragment = scriptUrl.split("?")[1];
 
 	return (
@@ -78,8 +78,8 @@ export function SetupPanel({
 							Open Sandbox
 						</h3>
 						<p className="text-xs leading-relaxed text-neutral-500">
-							Enter the ID of a mini app serving sandbox.vkma.dev. Only open this link
-							on your own devices.
+							Use the default Sandbox or enter the ID of another mini app serving
+							sandbox.vkma.dev. Only open this link on your own devices.
 						</p>
 						<input
 							className="h-8 rounded-md border border-neutral-200 bg-white px-2.5 text-xs dark:border-neutral-700 dark:bg-neutral-800"
