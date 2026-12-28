@@ -215,6 +215,7 @@ export function Timeline({ entries, clear, edit, copy, treeWrap }: TimelineProps
 				<div className="filters">
 					<SegmentedControl
 						aria-label="Тип записи"
+						size="m"
 						value={filter}
 						onChange={setFilter}
 						options={[

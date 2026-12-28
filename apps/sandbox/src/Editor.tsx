@@ -335,6 +335,7 @@ export function Editor(props: EditorProps) {
 							/>
 							<Button
 								mode="secondary"
+								size="m"
 								disabled={!!props.busy}
 								onClick={() => props.getToken(scope)}
 							>
