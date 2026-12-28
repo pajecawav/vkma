@@ -32,16 +32,19 @@ import {
 } from "@vkontakte/vkui";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import {
-	apiMethod,
+	attachToken,
 	apiParams,
-	apiStub,
+	hasTokenSlot,
+	isLocal,
+	readToken,
+	tokenRequest,
+	slotFor,
+	type ApiToken,
 	authMethod,
 	decodeCall,
 	encodeCall,
-	isObject,
 	isShareable,
 	parseCall,
-	tokenSlot,
 	withToken,
 	type Call,
 } from "./call";
@@ -306,7 +309,7 @@ export function App({
 	const [delay, setDelay] = useState(0);
 	const [busy, setBusy] = useState("");
 	const [result, setResult] = useState<Result>();
-	const [session, setSession] = useState<{ token: string; scope: string }>();
+	const [tokens, setTokens] = useState<ApiToken[]>([]);
 	const [wrap, setWrap] = useState(false);
 	const treeWrap = { enabled: wrap, toggle: () => setWrap(value => !value) };
 	const cancel = useRef<AbortController | undefined>(undefined);
@@ -368,17 +371,11 @@ export function App({
 	const copy = useCallback(async (value: string) => {
 		notify(copyMessage(await writeClipboard(value)));
 	}, []);
-	function attachApiToken() {
-		if (call && apiParams(call)) {
-			setDraft(draftFor(withToken(call, tokenSlot)));
-		} else {
-			pick({
-				name: apiMethod,
-				params: apiStub("users.get", tokenSlot),
-			});
-		}
-	}
-	const linked = apiParams(call)?.access_token === tokenSlot;
+	const local = isLocal(call);
+	const session = tokens.find(item => item.local === local);
+	const linked = hasTokenSlot(call);
+	const missingToken =
+		linked && (!session || !call || apiParams(call)?.access_token !== slotFor(call));
 	const send = (request = call, attach = false) => {
 		if (!request || cancel.current) {
 			return;
@@ -398,27 +395,32 @@ export function App({
 					timeout: 60000,
 					signal: controller.signal,
 				});
-				const token =
-					name === authMethod &&
-					params.app_id === appId &&
-					isObject(data) &&
-					typeof data.access_token === "string"
-						? data.access_token
-						: undefined;
+				if (controller.signal.aborted) {
+					return;
+				}
+				const token = readToken(request, data, appId);
 				if (token) {
-					setSession({
+					setTokens(items => [
+						...items.filter(item => item.local !== token.local),
 						token,
-						scope: typeof params.scope === "string" ? params.scope : "",
-					});
+					]);
 					if (attach) {
 						setDraft(current =>
-							current === draft && call
-								? draftFor(withToken(call, tokenSlot))
-								: current,
+							current === draft && call ? draftFor(attachToken(call)) : current,
 						);
 					}
 				}
-				setResult({ name, start, end: Date.now(), ok: true, data, authenticated: !!token });
+				if (attach && !token) {
+					notify(`В ответе нет ${local ? "local_access_token" : "access_token"}`);
+				}
+				setResult({
+					name,
+					start,
+					end: Date.now(),
+					ok: true,
+					data: name === authMethod ? redactPayload(data, "clipboard") : data,
+					authenticated: !!token,
+				});
 			} catch (reason) {
 				if (!controller.signal.aborted) {
 					setResult({
@@ -456,11 +458,11 @@ export function App({
 	const run = {
 		busy,
 		call,
-		missingToken: linked && !session,
+		missingToken,
 		delay,
 		send: () => {
-			if (call && (!linked || session)) {
-				send(linked && session ? withToken(call, session.token) : call);
+			if (call && !missingToken) {
+				send(linked && session ? withToken(call, session.value) : call);
 			}
 		},
 		stop: () => {
@@ -538,12 +540,17 @@ export function App({
 						<Editor
 							{...run}
 							tokenScope={session?.scope}
-							attachToken={attachApiToken}
-							getToken={scope =>
-								send({ name: authMethod, params: { app_id: appId, scope } }, true)
-							}
+							attachToken={() => {
+								if (call) {
+									pick(
+										attachToken(call),
+										apiParams(call) ? activeKey : undefined,
+									);
+								}
+							}}
+							getToken={scope => send(tokenRequest(appId, scope, local), true)}
 							forgetToken={() => {
-								setSession(undefined);
+								setTokens(items => items.filter(item => item !== session));
 								if (linked && call) {
 									setDraft(draftFor(withToken(call, "")));
 								}

@@ -2,6 +2,7 @@ import { API_VERSION } from "@vkma.dev/api-schema";
 import type { ApiParameter, methodParameters } from "@vkma.dev/api-schema/catalogue";
 import { catalogue, eventsSchema } from "@vkma.dev/bridge-schema/schema";
 import { findNodeAtLocation, getLocation, parseTree, type JSONPath } from "jsonc-parser";
+import { apiMethod, localTokenSlot, tokenSlot } from "./sandbox-call.ts";
 
 // Only the subset used by the hand-maintained Bridge request catalogue.
 // Unknown methods and extra properties are intentionally allowed.
@@ -43,9 +44,13 @@ function apiField(param: ApiParameter): Schema {
 }
 
 export function apiSchema(text: string, methods: typeof methodParameters) {
-	const base = methodSchema("VKWebAppCallAPIMethod")!;
-	const params = child(base, "params") as Schema;
 	const tree = text.length <= 100_000 && parseTree(text);
+	const local = tree && findNodeAtLocation(tree, ["use_local"])?.value === true;
+	const base = methodSchema(apiMethod, !!local)!;
+	const params = child(base, "params") as Schema;
+	if (local) {
+		return base;
+	}
 	const method: unknown = tree && findNodeAtLocation(tree, ["method"])?.value;
 	const fields =
 		typeof method === "string" && Object.hasOwn(methods, method) ? methods[method] : {};
@@ -53,6 +58,7 @@ export function apiSchema(text: string, methods: typeof methodParameters) {
 	return {
 		...base,
 		properties: {
+			...base.properties,
 			method: { type: "string", suggestions: Object.keys(methods) },
 			params: {
 				...params,
@@ -71,9 +77,33 @@ export function apiSchema(text: string, methods: typeof methodParameters) {
 }
 
 const defs = eventsSchema.$defs as Record<string, Schema>;
-export function methodSchema(name: string) {
+export function methodSchema(name: string, local = false): Schema | undefined {
 	const key = catalogue.props[name.trim()];
-	return typeof key === "string" ? defs[key] : undefined;
+	const schema = typeof key === "string" ? defs[key] : undefined;
+	if (name.trim() === apiMethod && schema) {
+		const variant = branches(schema).find(
+			node => (child(node, "use_local") as Schema)?.const === local,
+		)!;
+		const params = child(variant, "params") as Schema;
+		return {
+			...variant,
+			properties: {
+				...variant.properties,
+				use_local: { type: "boolean" },
+				params: {
+					...params,
+					properties: {
+						...params.properties,
+						access_token: {
+							type: "string",
+							suggestions: [local ? localTokenSlot : tokenSlot],
+						},
+					},
+				},
+			},
+		};
+	}
+	return schema;
 }
 
 function branches(schema?: Schema | true): Schema[] {

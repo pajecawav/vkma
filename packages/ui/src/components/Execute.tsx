@@ -14,11 +14,17 @@ import {
 	apiMethod,
 	apiParams,
 	apiStub,
+	attachToken,
 	authMethod,
 	callCode,
+	hasTokenSlot,
+	isLocal,
 	isObject,
-	tokenSlot,
+	readToken,
+	slotFor,
+	tokenRequest,
 	withToken,
+	type ApiToken,
 	type Call,
 } from "../lib/sandbox-call.ts";
 import { useCallPaste } from "../lib/use-call-paste.ts";
@@ -36,12 +42,10 @@ type Pending =
 	| { state: "done"; result: ExecResult }
 	| { state: "cancelled" };
 
-interface SessionToken {
+interface SessionToken extends ApiToken {
 	clientId: string;
 	sessionId: string;
 	appId: number;
-	value: string;
-	scope: string;
 }
 
 function clientAppId(client?: ClientStatus) {
@@ -171,7 +175,6 @@ export function Execute({
 	if (live.length !== tokens.length) {
 		setTokens(live);
 	}
-	const session = live.find(item => item.clientId === activeTarget);
 	const latest = useRef({ form, client });
 	useLayoutEffect(() => {
 		latest.current = { form, client };
@@ -231,7 +234,10 @@ export function Execute({
 
 	const call = { name: name.trim(), params: params ?? {} };
 	const api = apiParams(call);
-	const linked = api?.["access_token"] === tokenSlot;
+	const local = isLocal(call);
+	const session = live.find(item => item.clientId === activeTarget && item.local === local);
+	const linked = hasTokenSlot(call);
+	const missingToken = linked && (!session || api?.["access_token"] !== slotFor(call));
 	function load(request: Call) {
 		setForm({
 			...form,
@@ -241,11 +247,11 @@ export function Execute({
 		});
 	}
 	const send = async (acquire = false) => {
-		if (!activeTarget || !call.name || paramsError || (linked && !session && !acquire)) {
+		if (!activeTarget || !call.name || paramsError || (missingToken && !acquire)) {
 			return;
 		}
 		const request = acquire
-			? { name: authMethod, params: { app_id: appId, scope } }
+			? tokenRequest(appId, scope, local)
 			: linked && session
 				? withToken(call, session.value)
 				: { name: call.name, params };
@@ -261,37 +267,44 @@ export function Execute({
 				return;
 			}
 			if (auth && result.status === "ok") {
-				const value = isObject(result.payload) && result.payload["access_token"];
+				const credential = readToken(
+					{ name: request.name, params: request.params ?? {} },
+					result.payload,
+					appId,
+				);
 				const current = latest.current;
 				if (
 					client &&
-					appId &&
-					request.params?.["app_id"] === appId &&
-					typeof value === "string" &&
-					value &&
+					credential &&
 					current.client?.clientId === activeTarget &&
 					current.client.sessionId === client.sessionId &&
 					clientAppId(current.client) === appId
 				) {
-					const requested = request.params["scope"];
 					const next = {
 						clientId: activeTarget,
 						sessionId: client.sessionId,
 						appId,
-						value,
-						scope: typeof requested === "string" ? requested : "",
+						...credential,
 					};
 					setTokens(items => [
-						...items.filter(item => item.clientId !== activeTarget),
+						...items.filter(
+							item => item.clientId !== activeTarget || item.local !== local,
+						),
 						next,
 					]);
 					if (acquire && current.form === form) {
-						load(withToken(call, tokenSlot));
+						load(attachToken(call));
 					}
 				}
 				setPending({
 					state: "done",
-					result: { status: "ok", payload: redactPayload(result.payload, "clipboard") },
+					result:
+						acquire && !credential
+							? {
+									status: "error",
+									payload: `No ${local ? "local_access_token" : "access_token"} in the response.`,
+								}
+							: { status: "ok", payload: redactPayload(result.payload, "clipboard") },
 				});
 				return;
 			}
@@ -406,26 +419,12 @@ export function Execute({
 								<div className="flex flex-wrap items-center gap-2 text-xs text-neutral-500">
 									{session ? (
 										<>
-											{linked ? (
+											{linked && !missingToken ? (
 												<span className="text-emerald-700 dark:text-emerald-400">
-													Token attached
+													{local ? "OK token attached" : "Token attached"}
 												</span>
 											) : (
-												<Button
-													onClick={() =>
-														load(
-															api
-																? withToken(call, tokenSlot)
-																: {
-																		name: apiMethod,
-																		params: apiStub(
-																			"users.get",
-																			tokenSlot,
-																		),
-																	},
-														)
-													}
-												>
+												<Button onClick={() => load(attachToken(call))}>
 													{api ? "Use token" : "Call API with token"}
 												</Button>
 											)}
@@ -460,7 +459,7 @@ export function Execute({
 													disabled={pending?.state === "pending"}
 													onClick={() => void send(true)}
 												>
-													Get token
+													{local ? "Get OK token" : "Get token"}
 												</Button>
 												{linked && (
 													<span className="basis-full">
@@ -487,7 +486,7 @@ export function Execute({
 									activeTarget === "" ||
 									name.trim() === "" ||
 									paramsError !== undefined ||
-									(linked && !session) ||
+									missingToken ||
 									pending?.state === "pending"
 								}
 								className="h-8 rounded-md bg-neutral-900 px-4 text-sm font-medium text-white hover:bg-neutral-700 disabled:cursor-not-allowed disabled:opacity-40 dark:bg-neutral-100 dark:text-neutral-900 dark:hover:bg-neutral-300"

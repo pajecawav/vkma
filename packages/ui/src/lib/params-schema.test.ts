@@ -39,6 +39,15 @@ test("VK API hints follow the inner method and preserve the Bridge envelope", ()
 	);
 });
 
+test("local requests skip VK-only requirements and method suggestions", () => {
+	const text = '{"use_local":true,"method":"users.getInfo","params":{"access_token":""}}';
+	const schema = apiSchema(text, methodParameters);
+	expect(schemaHelp(schema, text, false).warning).toBeUndefined();
+	expect(completions(schema, text, text.indexOf("users.") + 6, true)).toEqual([]);
+	expect(suggest("GetAuthToken", '{"app|"}').labels).toContain("append_local");
+	expect(suggest("GetUserInfo", '{"use_|"}').labels).toContain("use_local");
+});
+
 test("a new v uses the schema version without constraining an explicit version", () => {
 	const text = '{"method":"users.get","params":{"access_token":""}}';
 	const schema = apiSchema(text, methodParameters);

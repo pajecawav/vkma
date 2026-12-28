@@ -1,5 +1,14 @@
 import bridge from "@vkma.dev/bridge";
-import { API_VERSION, isObject, isShareable, parseCall, type Call } from "./call";
+import {
+	API_VERSION,
+	isObject,
+	isShareable,
+	parseCall,
+	okMethod,
+	okStub,
+	localTokenSlot,
+	type Call,
+} from "./call";
 import { appId, appUrl, launch, serviceParams } from "./runtime";
 
 export interface Preset extends Call {
@@ -49,6 +58,23 @@ export const examples = {
 			payload: { text: "Привет!", key: "value" },
 		}),
 		example("Геолокация", "GetGeodata"),
+	],
+	Одноклассники: [
+		example("Получить токен ОК", "GetAuthToken", {
+			app_id: appId,
+			scope: "",
+			append_local: true,
+		}),
+		example("Профиль в ОК", "GetUserInfo", { use_local: true }),
+		example("Вызвать users.getCurrentUser", "CallAPIMethod", okStub(localTokenSlot)),
+		{
+			title: "Вызвать с application_key",
+			name: okMethod,
+			params: {
+				method: "users.getCurrentUser",
+				params: { application_key: "", access_token: localTokenSlot, format: "json" },
+			},
+		},
 	],
 	Сообщества: [
 		example("Информация о сообществе", "GetGroupInfo", { group_id }),

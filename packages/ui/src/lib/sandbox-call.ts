@@ -10,15 +10,77 @@ export interface Call {
 
 export const sandboxAppId = "55000000";
 export const apiMethod = "VKWebAppCallAPIMethod";
+export const okMethod = "OKWebAppCallAPIMethod";
 export const authMethod = "VKWebAppGetAuthToken";
 export const tokenSlot = "{{access_token}}";
+export const localTokenSlot = "{{local_access_token}}";
+
+export function isLocal(call?: Call) {
+	return (
+		call?.name === okMethod ||
+		(call?.name === apiMethod && call.params["use_local"] === true) ||
+		(call?.name === authMethod && call.params["append_local"] === true)
+	);
+}
+
+export function slotFor(call: Call) {
+	return isLocal(call) ? localTokenSlot : tokenSlot;
+}
+
+export function hasTokenSlot(call?: Call) {
+	const value = apiParams(call)?.["access_token"];
+	return value === tokenSlot || value === localTokenSlot;
+}
+
+export function tokenRequest(appId: number, scope: string, local: boolean): Call {
+	return {
+		name: authMethod,
+		params: { app_id: appId, scope, ...(local && { append_local: true }) },
+	};
+}
+
+export interface ApiToken {
+	local: boolean;
+	value: string;
+	scope: string;
+}
+
+export function readToken(request: Call, data: unknown, appId: number): ApiToken | undefined {
+	if (
+		!appId ||
+		request.name !== authMethod ||
+		request.params["app_id"] !== appId ||
+		!isObject(data)
+	) {
+		return;
+	}
+	const local = isLocal(request);
+	const value = data[local ? "local_access_token" : "access_token"];
+	if (typeof value === "string" && value) {
+		const scope = request.params["scope"];
+		return { local, value, scope: typeof scope === "string" ? scope : "" };
+	}
+	return undefined;
+}
+
+export function okStub(access_token = "") {
+	return { use_local: true, method: "users.getCurrentUser", params: { access_token } };
+}
+
+export function attachToken(call: Call): Call {
+	const slot = slotFor(call);
+	if (apiParams(call)) {
+		return withToken(call, slot);
+	}
+	return { name: apiMethod, params: isLocal(call) ? okStub(slot) : apiStub("users.get", slot) };
+}
 
 export function apiStub(method = "", access_token = "") {
 	return { method, params: { access_token, v: API_VERSION } };
 }
 
 export function apiParams(call?: Call) {
-	return call?.name === apiMethod && isObject(call.params["params"])
+	return (call?.name === apiMethod || call?.name === okMethod) && isObject(call.params["params"])
 		? call.params["params"]
 		: undefined;
 }
@@ -32,17 +94,18 @@ export function withToken(call: Call, token: string): Call {
 
 export function callCode(call: Call, appId: number, scope?: string) {
 	const params = apiParams(call);
-	if (scope === undefined || params?.["access_token"] !== tokenSlot) {
+	if (scope === undefined || params?.["access_token"] !== slotFor(call)) {
 		return requestCode(call.name, call.params);
 	}
-	const auth = requestCode(authMethod, { app_id: appId, scope });
+	const local = isLocal(call);
+	const auth = requestCode(authMethod, tokenRequest(appId, scope, local).params);
 	const { access_token: _, ...publicParams } = params;
 	const args = JSON.stringify(
 		redactPayload({ ...call.params, params: publicParams }, "clipboard"),
 		null,
 		2,
 	);
-	return `const { access_token } = ${auth}\nconst args = ${args};\nawait bridge.send("${apiMethod}", { ...args, params: { ...args.params, access_token } });`;
+	return `const { ${local ? "local_access_token: " : ""}access_token } = ${auth}\nconst args = ${args};\nawait bridge.send("${call.name}", { ...args, params: { ...args.params, access_token } });`;
 }
 
 export function isObject(value: unknown): value is Record<string, unknown> {
@@ -64,7 +127,7 @@ export function parseCall(name: unknown, params: unknown): Call {
 export function isShareable(call: Call) {
 	// Only the documented empty slot and our literal placeholder are public.
 	const params = apiParams(call);
-	if (params && (params["access_token"] === tokenSlot || params["access_token"] === "")) {
+	if (params && (hasTokenSlot(call) || params["access_token"] === "")) {
 		const { access_token: _, ...rest } = params;
 		call = { ...call, params: { ...call.params, params: rest } };
 	}
@@ -88,7 +151,7 @@ export function encodeCall(call: Call): string {
 /** Replaying a captured send must never turn its wire token into draft text. */
 export function replayRequest(name: string, payload: unknown) {
 	const call = parseCall(name, payload ?? {});
-	return apiParams(call)?.["access_token"] ? withToken(call, tokenSlot) : call;
+	return apiParams(call)?.["access_token"] ? attachToken(call) : call;
 }
 
 export function sandboxLink(name: string, payload: unknown) {

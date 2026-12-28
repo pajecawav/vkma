@@ -28,7 +28,17 @@ import {
 	Title,
 } from "@vkontakte/vkui";
 import { useState } from "react";
-import { apiMethod, apiParams, apiStub, callCode, isObject, tokenSlot, type Call } from "./call";
+import {
+	apiMethod,
+	apiParams,
+	apiStub,
+	authMethod,
+	callCode,
+	isObject,
+	isLocal,
+	hasTokenSlot,
+	type Call,
+} from "./call";
 import { Tool, WrapTool, type TreeWrap } from "./Controls";
 import { appId, useMethodSupport, writeClipboard } from "./runtime";
 import { Tooltip } from "./Tooltip";
@@ -240,7 +250,8 @@ export function Editor(props: EditorProps) {
 	const [tree, setTree] = useState(false);
 	const [scope, setScope] = useState("");
 	const api = apiParams(call);
-	const linked = api?.access_token === tokenSlot;
+	const linked = hasTokenSlot(call);
+	const local = isLocal(call);
 	const { onPaste, invalidPaste } = useCallPaste(draft, imported =>
 		change({
 			name: imported.name,
@@ -325,11 +336,13 @@ export function Editor(props: EditorProps) {
 				<Flex gap={6} marginBlockStart={8} align="center">
 					{props.tokenScope !== undefined ? (
 						<>
-							{linked ? (
-								<span className="success">Токен подключён</span>
+							{linked && !props.missingToken ? (
+								<span className="success">
+									{local ? "Токен ОК подключён" : "Токен подключён"}
+								</span>
 							) : (
 								<Button mode="secondary" onClick={props.attachToken}>
-									Использовать токен
+									{local ? "Использовать токен ОК" : "Использовать токен"}
 								</Button>
 							)}
 							<Button
@@ -354,7 +367,7 @@ export function Editor(props: EditorProps) {
 								disabled={!!props.busy}
 								onClick={() => props.getToken(scope)}
 							>
-								Получить токен
+								{local ? "Получить токен ОК" : "Получить токен"}
 							</Button>
 							{linked && (
 								<span className="failure help">
@@ -453,7 +466,7 @@ export function Editor(props: EditorProps) {
 						<code className="response-name">{result.name}</code>
 						{result.authenticated &&
 							props.tokenScope !== undefined &&
-							draft.name !== apiMethod && (
+							draft.name === authMethod && (
 								<Button mode="secondary" onClick={props.attachToken}>
 									Перейти к API с токеном
 								</Button>
