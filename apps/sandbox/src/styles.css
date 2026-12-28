@@ -102,12 +102,15 @@ body {
 	position: relative;
 	margin-top: 16px;
 }
-.method input,
-.params textarea {
+.method input {
 	font: 14px/1.6 var(--font-mono);
 }
 .params textarea {
-	min-height: clamp(130px, 23vh, 300px);
+	font: 13px/1.6 var(--font-mono);
+	height: clamp(130px, 23vh, 300px);
+	min-height: 88px;
+	resize: vertical;
+	overflow: auto;
 }
 .suggestions {
 	position: absolute;
@@ -237,8 +240,7 @@ body {
 	.summary code span {
 		display: none;
 	}
-	.method input,
-	.params textarea {
+	.method input {
 		font-size: 16px;
 	}
 }
