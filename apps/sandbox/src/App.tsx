@@ -38,7 +38,6 @@ import {
 	authMethod,
 	decodeCall,
 	encodeCall,
-	initialCall,
 	isObject,
 	isShareable,
 	parseCall,
@@ -62,14 +61,16 @@ import {
 import { Timeline } from "./Timeline";
 import { Tooltip } from "./Tooltip";
 
-function draftFor(call: Call): Draft {
-	return { name: call.name, text: pretty(call.params), autoFill: call === initialCall };
+function draftFor(call?: Call): Draft {
+	return call
+		? { name: call.name, text: pretty(call.params), autoFill: false }
+		: { name: "", text: "", autoFill: true };
 }
 function readDraft(hash: string) {
 	try {
-		return { draft: draftFor(decodeCall(hash) ?? initialCall) };
+		return { draft: draftFor(decodeCall(hash)) };
 	} catch {
-		return { draft: draftFor(initialCall), error: "Не удалось прочитать запрос из ссылки" };
+		return { draft: draftFor(), error: "Не удалось прочитать запрос из ссылки" };
 	}
 }
 
@@ -345,8 +346,11 @@ export function App({
 	let shareError: string | undefined;
 	let encoded: string | undefined;
 	try {
-		call = parseCall(draft.name, JSON.parse(draft.text.trim() || "{}"));
-		if (!isShareable(call)) {
+		const params: unknown = JSON.parse(draft.text.trim() || "{}");
+		call = draft.name.trim() ? parseCall(draft.name, params) : undefined;
+		if (!call) {
+			encoded = "";
+		} else if (!isShareable(call)) {
 			shareError =
 				"Ссылка отключена: в параметрах есть закрытые данные или URL с параметрами.";
 			encoded = "";

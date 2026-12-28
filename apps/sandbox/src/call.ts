@@ -1,8 +1,6 @@
 import { isObject, parseCall, type Call } from "@vkma.dev/ui/sandbox-call";
 export * from "@vkma.dev/ui/sandbox-call";
 
-export const initialCall: Call = { name: "VKWebAppStorageGet", params: { keys: ["theme"] } };
-
 /** Both formats fill the editor. Neither is an instruction to send. */
 export function decodeCall(hash: string): Call | undefined {
 	const fragment = hash.replace(/^#\??/, "");
