@@ -1,6 +1,13 @@
 import { catalogue, stubs } from "@vkma.dev/bridge-schema/catalogue";
 import { redactPayload } from "@vkma.dev/protocol";
-import { formatDuration, formatJson, JsonTree, ParamsEditor, useCallPaste } from "@vkma.dev/ui";
+import {
+	formatDuration,
+	formatJson,
+	JsonTree,
+	ParamsEditor,
+	ScopeOptions,
+	useCallPaste,
+} from "@vkma.dev/ui";
 import {
 	Icon20BookmarkOutline,
 	Icon20BracketsSlashOutline,
@@ -358,9 +365,16 @@ export function Editor(props: EditorProps) {
 							<Input
 								className="grow"
 								placeholder="scope"
+								slotProps={{
+									input: {
+										list: "sandbox-scopes",
+										"aria-label": "Права доступа",
+									},
+								}}
 								value={scope}
 								onChange={event => setScope(event.target.value)}
 							/>
+							<ScopeOptions id="sandbox-scopes" value={scope} />
 							<Button
 								mode="secondary"
 								size="m"

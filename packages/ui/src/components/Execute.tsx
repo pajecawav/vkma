@@ -36,6 +36,7 @@ import { IconButton } from "./IconButton.tsx";
 import { CheckIcon, CrossIcon, TimelineIcon } from "./icons.tsx";
 import { JsonTree } from "./JsonTree.tsx";
 import { ParamsEditor } from "./ParamsEditor.tsx";
+import { ScopeOptions } from "./ScopeOptions.tsx";
 
 type Pending =
 	| { state: "pending" }
@@ -449,11 +450,13 @@ export function Execute({
 											<>
 												<input
 													aria-label="Token scope"
+													list="execute-scopes"
 													placeholder="scope"
 													value={scope}
 													onChange={event => setScope(event.target.value)}
 													className="h-8 min-w-20 flex-1 rounded-md border border-neutral-200 px-2 font-mono text-neutral-800 dark:border-neutral-800 dark:text-neutral-200"
 												/>
+												<ScopeOptions id="execute-scopes" value={scope} />
 												<Button
 													size="md"
 													disabled={pending?.state === "pending"}

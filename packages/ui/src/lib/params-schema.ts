@@ -2,7 +2,8 @@ import { API_VERSION } from "@vkma.dev/api-schema";
 import type { ApiParameter, methodParameters } from "@vkma.dev/api-schema/catalogue";
 import { catalogue, eventsSchema } from "@vkma.dev/bridge-schema/schema";
 import { findNodeAtLocation, getLocation, parseTree, type JSONPath } from "jsonc-parser";
-import { apiMethod, localTokenSlot, tokenSlot } from "./sandbox-call.ts";
+import { apiMethod, authMethod, localTokenSlot, tokenSlot } from "./sandbox-call.ts";
+import { authScopes } from "./scopes.ts";
 
 // Only the subset used by the hand-maintained Bridge request catalogue.
 // Unknown methods and extra properties are intentionally allowed.
@@ -80,6 +81,15 @@ const defs = eventsSchema.$defs as Record<string, Schema>;
 export function methodSchema(name: string, local = false): Schema | undefined {
 	const key = catalogue.props[name.trim()];
 	const schema = typeof key === "string" ? defs[key] : undefined;
+	if (name.trim() === authMethod && schema) {
+		return {
+			...schema,
+			properties: {
+				...schema.properties,
+				scope: { type: "string", csv: true, suggestions: authScopes },
+			},
+		};
+	}
 	if (name.trim() === apiMethod && schema) {
 		const variant = branches(schema).find(
 			node => (child(node, "use_local") as Schema)?.const === local,
@@ -328,7 +338,12 @@ export function completions(
 		if (csv) {
 			query = query.slice(prior.length).trimStart();
 		}
-		const used = new Set((prior + rest).split(",").filter(Boolean));
+		const used = new Set(
+			(prior + rest)
+				.split(",")
+				.map(item => item.trim())
+				.filter(Boolean),
+		);
 		return [...new Set(values)]
 			.filter(
 				value => String(value).toLowerCase().startsWith(query) && !used.has(String(value)),

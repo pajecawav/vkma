@@ -11,6 +11,7 @@ import {
 	schemaHelp,
 	type Completion,
 } from "./params-schema.ts";
+import { scopeChoices } from "./scopes.ts";
 
 test("VK API hints follow the inner method and preserve the Bridge envelope", () => {
 	const options = (marked: string) => {
@@ -98,6 +99,14 @@ test("completion respects sibling keys and preserves text outside an unfinished 
 	expect(suggest("CallAPIMethod", '{"params":{"v":"5.199", |}}').labels).toEqual([
 		"access_token",
 	]);
+});
+
+test("scope completion keeps permissions either side of the caret and excludes duplicates", () => {
+	const options = suggest("GetAuthToken", '{"scope":"friends,ph|,wall"}');
+	expect(options.apply('"photos"')).toBe('{"scope":"friends,photos,wall"}');
+	expect(suggest("GetAuthToken", '{"scope":"friends,|,wall"}').labels).not.toContain('"wall"');
+	expect(scopeChoices("friends,ph")).toEqual(["friends,photos"]);
+	expect(scopeChoices("friends,")).not.toContain("friends,friends");
 });
 
 test("resolves enum and const choices inside references, unions and arrays", () => {
