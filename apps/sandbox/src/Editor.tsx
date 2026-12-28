@@ -21,6 +21,7 @@ import {
 	Button,
 	CustomSelectOption,
 	Flex,
+	IconButton,
 	Input,
 	Placeholder,
 	Textarea,
@@ -156,14 +157,16 @@ function Method({ draft, change }: { draft: Draft; change: (draft: Draft) => voi
 					}
 				}}
 				after={
-					<Tool
+					<IconButton
+						className="tool"
 						label="Каталог методов"
-						icon={Icon20Dropdown}
 						onClick={() => {
 							setOpen(!open);
 							setIndex(-1);
 						}}
-					/>
+					>
+						<Icon20Dropdown />
+					</IconButton>
 				}
 			/>
 			{open && (
