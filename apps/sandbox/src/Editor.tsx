@@ -92,6 +92,7 @@ function Method({ draft, change }: { draft: Draft; change: (draft: Draft) => voi
 				before={
 					supported !== undefined && (
 						<Tooltip
+							allowTap
 							description={
 								supported
 									? "Метод поддерживается"

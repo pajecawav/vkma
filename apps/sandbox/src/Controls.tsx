@@ -1,7 +1,7 @@
 import { ModalPageSurface, useNavigator } from "@vkma.dev/router/preset";
 import { Icon20ListArrowLeftDownOutline } from "@vkontakte/icons";
 import { Flex, IconButton, ModalPageHeader, PanelHeaderClose } from "@vkontakte/vkui";
-import type { ComponentType, ReactNode } from "react";
+import { useEffect, useRef, useState, type ComponentType, type ReactNode } from "react";
 import { Tooltip } from "./Tooltip";
 
 export function Tool({
@@ -17,12 +17,36 @@ export function Tool({
 	active?: boolean;
 	disabled?: boolean;
 }) {
+	const timer = useRef<number | undefined>(undefined);
+	const consumed = useRef(false);
+	const [held, setHeld] = useState(false);
+	useEffect(() => () => clearTimeout(timer.current), []);
+	function release() {
+		clearTimeout(timer.current);
+		setHeld(false);
+	}
 	return (
-		<Tooltip description={label}>
+		<Tooltip description={label} held={held}>
 			<IconButton
 				className="tool"
 				label={label}
-				onClick={onClick}
+				onPointerDown={event => {
+					consumed.current = false;
+					if (event.pointerType === "touch" && event.isPrimary && !disabled) {
+						timer.current = window.setTimeout(() => {
+							consumed.current = true;
+							setHeld(true);
+						}, 500);
+					}
+				}}
+				onPointerUp={release}
+				onPointerCancel={release}
+				onClick={event => {
+					// A long press can still deliver a click after pointerup.
+					if (!consumed.current || event.detail === 0) {
+						onClick();
+					}
+				}}
 				disabled={disabled}
 				aria-pressed={active}
 			>
