@@ -58,6 +58,9 @@ body {
 .editor .run {
 	margin-inline-start: auto;
 }
+.token-form {
+	width: 100%;
+}
 .grow,
 .summary {
 	flex: 1;

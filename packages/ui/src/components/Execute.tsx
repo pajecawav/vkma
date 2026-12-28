@@ -17,6 +17,7 @@ import {
 	attachToken,
 	authMethod,
 	callCode,
+	expired,
 	hasTokenSlot,
 	isLocal,
 	isObject,
@@ -37,6 +38,7 @@ import { CheckIcon, CrossIcon, TimelineIcon } from "./icons.tsx";
 import { JsonTree } from "./JsonTree.tsx";
 import { ParamsEditor } from "./ParamsEditor.tsx";
 import { ScopeOptions } from "./ScopeOptions.tsx";
+import { TokenInfo, useTokenExpired } from "./TokenInfo.tsx";
 
 type Pending =
 	| { state: "pending" }
@@ -79,6 +81,36 @@ function resultPanel(result: ExecResult) {
 				payload: `${shortId(result.clientId)} is not this embedded panel's client.`,
 			};
 	}
+}
+
+function TokenForm({
+	initial,
+	local,
+	pending,
+	acquire,
+}: {
+	initial?: string;
+	local: boolean;
+	pending: boolean;
+	acquire: (scope: string) => void;
+}) {
+	const [scope, setScope] = useState(initial ?? "");
+	return (
+		<div className="flex w-full flex-wrap items-center gap-2">
+			<input
+				aria-label="Token scope"
+				list="execute-scopes"
+				placeholder="scope"
+				value={scope}
+				onChange={event => setScope(event.target.value)}
+				className="h-8 min-w-20 flex-1 rounded-md border border-neutral-200 px-2 font-mono text-neutral-800 dark:border-neutral-800 dark:text-neutral-200"
+			/>
+			<ScopeOptions id="execute-scopes" value={scope} />
+			<Button size="md" disabled={pending} onClick={() => acquire(scope)}>
+				{local ? "Get OK token" : "Get token"}
+			</Button>
+		</div>
+	);
 }
 
 export function Execute({
@@ -161,7 +193,6 @@ export function Execute({
 	const activeTarget = fixedClientId ?? resolveExecuteTarget(clients, target, form.targetUrl);
 	const client = clients.find(item => item.clientId === activeTarget);
 	const appId = clientAppId(client);
-	const [scope, setScope] = useState("");
 	// ExecuteDraft is persisted and replicated by some consumers. Only the
 	// placeholder belongs there; credentials live in this panel's memory.
 	const [tokens, setTokens] = useState<SessionToken[]>([]);
@@ -179,7 +210,7 @@ export function Execute({
 	const latest = useRef({ form, client });
 	useLayoutEffect(() => {
 		latest.current = { form, client };
-	}, [form, client]);
+	});
 	const [pending, setPending] = useState<Pending>();
 	// Identifies the in-flight execute: Cancel bumps it, so the abandoned
 	// call's late settlement (real result or the store's 60s timeout) finds
@@ -237,8 +268,10 @@ export function Execute({
 	const api = apiParams(call);
 	const local = isLocal(call);
 	const session = live.find(item => item.clientId === activeTarget && item.local === local);
+	const tokenExpired = useTokenExpired(session);
 	const linked = hasTokenSlot(call);
-	const missingToken = linked && (!session || api?.["access_token"] !== slotFor(call));
+	const missingToken =
+		linked && (!session || tokenExpired || api?.["access_token"] !== slotFor(call));
 	function load(request: Call) {
 		setForm({
 			...form,
@@ -247,8 +280,14 @@ export function Execute({
 			lastAutoFill: undefined,
 		});
 	}
-	const send = async (acquire = false) => {
-		if (!activeTarget || !call.name || paramsError || (missingToken && !acquire)) {
+	const send = async (scope?: string) => {
+		const acquire = scope !== undefined;
+		if (
+			!activeTarget ||
+			!call.name ||
+			paramsError ||
+			(!acquire && (missingToken || (linked && expired(session))))
+		) {
 			return;
 		}
 		const request = acquire
@@ -293,7 +332,11 @@ export function Execute({
 						),
 						next,
 					]);
-					if (acquire && current.form === form) {
+					if (
+						acquire &&
+						current.form === form &&
+						(!session || linked || !api?.["access_token"])
+					) {
 						load(attachToken(call));
 					}
 				}
@@ -332,6 +375,15 @@ export function Execute({
 		pendingTokenRef.current++;
 		setPending({ state: "cancelled" });
 	};
+	const requestToken = (
+		<TokenForm
+			key={JSON.stringify([activeTarget, client?.sessionId, local, session?.scope])}
+			initial={session?.scope}
+			local={local}
+			pending={pending?.state === "pending"}
+			acquire={scope => void send(scope)}
+		/>
+	);
 
 	return (
 		<section
@@ -420,7 +472,7 @@ export function Execute({
 								<div className="flex flex-wrap items-center gap-2 text-xs text-neutral-500">
 									{session ? (
 										<>
-											{linked && !missingToken ? (
+											{tokenExpired ? null : linked && !missingToken ? (
 												<span className="text-emerald-700 dark:text-emerald-400">
 													{local ? "OK token attached" : "Token attached"}
 												</span>
@@ -443,27 +495,15 @@ export function Execute({
 											>
 												Forget token
 											</Button>
+											<TokenInfo token={session}>
+												{api && requestToken}
+											</TokenInfo>
 										</>
 									) : (
 										(linked || !api?.["access_token"]) &&
 										(appId ? (
 											<>
-												<input
-													aria-label="Token scope"
-													list="execute-scopes"
-													placeholder="scope"
-													value={scope}
-													onChange={event => setScope(event.target.value)}
-													className="h-8 min-w-20 flex-1 rounded-md border border-neutral-200 px-2 font-mono text-neutral-800 dark:border-neutral-800 dark:text-neutral-200"
-												/>
-												<ScopeOptions id="execute-scopes" value={scope} />
-												<Button
-													size="md"
-													disabled={pending?.state === "pending"}
-													onClick={() => void send(true)}
-												>
-													{local ? "Get OK token" : "Get token"}
-												</Button>
+												{requestToken}
 												{linked && (
 													<span className="basis-full">
 														Get a token for this page session before

@@ -6,6 +6,7 @@ import {
 	JsonTree,
 	ParamsEditor,
 	ScopeOptions,
+	TokenInfo,
 	useCallPaste,
 } from "@vkma.dev/ui";
 import {
@@ -45,6 +46,7 @@ import {
 	isLocal,
 	hasTokenSlot,
 	type Call,
+	type ApiToken,
 } from "./call";
 import { Tool, WrapTool, type TreeWrap } from "./Controls";
 import { appId, useMethodSupport, writeClipboard } from "./runtime";
@@ -217,7 +219,8 @@ export interface EditorProps {
 	copy: (value: string) => void;
 	share: () => void;
 	mobile: () => void;
-	tokenScope?: string;
+	session?: ApiToken;
+	tokenExpired: boolean;
 	getToken: (scope: string) => void;
 	forgetToken: () => void;
 	attachToken: () => void;
@@ -251,14 +254,39 @@ export function Run({
 	);
 }
 
+function TokenForm({
+	session,
+	busy,
+	getToken,
+	call,
+}: Pick<EditorProps, "session" | "busy" | "getToken" | "call">) {
+	const [scope, setScope] = useState(session?.scope ?? "");
+	return (
+		<Flex className="token-form" gap={6} align="center">
+			<Input
+				className="grow"
+				placeholder="scope"
+				slotProps={{ input: { list: "sandbox-scopes", "aria-label": "Права доступа" } }}
+				value={scope}
+				onChange={event => setScope(event.target.value)}
+			/>
+			<ScopeOptions id="sandbox-scopes" value={scope} />
+			<Button mode="secondary" size="m" disabled={!!busy} onClick={() => getToken(scope)}>
+				{isLocal(call) ? "Получить токен ОК" : "Получить токен"}
+			</Button>
+		</Flex>
+	);
+}
+
 export function Editor(props: EditorProps) {
 	const { draft, change, error, shareError, call, copy, result, delay, setDelay } = props;
 	const [timing, setTiming] = useState(false);
 	const [tree, setTree] = useState(false);
-	const [scope, setScope] = useState("");
 	const api = apiParams(call);
 	const linked = hasTokenSlot(call);
 	const local = isLocal(call);
+	const { session, tokenExpired } = props;
+	const requestToken = <TokenForm key={`${local}:${session?.scope}`} {...props} />;
 	const { onPaste, invalidPaste } = useCallPaste(draft, imported =>
 		change({
 			name: imported.name,
@@ -304,7 +332,7 @@ export function Editor(props: EditorProps) {
 						label="Скопировать как код"
 						icon={Icon20BracketsSlashOutline}
 						disabled={!call}
-						onClick={() => call && copy(callCode(call, appId, props.tokenScope))}
+						onClick={() => call && copy(callCode(call, appId, session?.scope))}
 					/>
 				</Flex>
 			</Flex>
@@ -341,9 +369,9 @@ export function Editor(props: EditorProps) {
 			)}
 			{api && (linked || !api.access_token) && (
 				<Flex gap={6} marginBlockStart={8} align="center">
-					{props.tokenScope !== undefined ? (
+					{session ? (
 						<>
-							{linked && !props.missingToken ? (
+							{tokenExpired ? null : linked && !props.missingToken ? (
 								<span className="success">
 									{local ? "Токен ОК подключён" : "Токен подключён"}
 								</span>
@@ -359,30 +387,13 @@ export function Editor(props: EditorProps) {
 							>
 								Забыть токен
 							</Button>
+							<TokenInfo ru token={session}>
+								{requestToken}
+							</TokenInfo>
 						</>
 					) : (
 						<>
-							<Input
-								className="grow"
-								placeholder="scope"
-								slotProps={{
-									input: {
-										list: "sandbox-scopes",
-										"aria-label": "Права доступа",
-									},
-								}}
-								value={scope}
-								onChange={event => setScope(event.target.value)}
-							/>
-							<ScopeOptions id="sandbox-scopes" value={scope} />
-							<Button
-								mode="secondary"
-								size="m"
-								disabled={!!props.busy}
-								onClick={() => props.getToken(scope)}
-							>
-								{local ? "Получить токен ОК" : "Получить токен"}
-							</Button>
+							{requestToken}
 							{linked && (
 								<span className="failure help">
 									Для подстановки нужен токен этой сессии.
@@ -479,11 +490,15 @@ export function Editor(props: EditorProps) {
 					<>
 						<code className="response-name">{result.name}</code>
 						{result.authenticated &&
-							props.tokenScope !== undefined &&
+							session &&
+							!tokenExpired &&
 							draft.name === authMethod && (
-								<Button mode="secondary" onClick={props.attachToken}>
-									Перейти к API с токеном
-								</Button>
+								<Flex align="center" gap={6}>
+									<Button mode="secondary" onClick={props.attachToken}>
+										Перейти к API с токеном
+									</Button>
+									<TokenInfo ru token={session} />
+								</Flex>
 							)}
 						<div className="json" key={result.start}>
 							{tree ? (

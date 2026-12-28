@@ -41,6 +41,17 @@
 .fields summary {
 	cursor: pointer;
 }
+.token {
+	flex-basis: 100%;
+	min-width: 0;
+	font-size: 12px;
+	overflow-wrap: anywhere;
+	color: color-mix(in srgb, currentColor 80%, transparent);
+}
+.token summary {
+	cursor: pointer;
+	padding-block: 4px;
+}
 .fields summary span {
 	float: right;
 }

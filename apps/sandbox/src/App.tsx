@@ -9,7 +9,7 @@ import {
 	useNavigator,
 	type AppHandle,
 } from "@vkma.dev/router/preset";
-import { JsonTree } from "@vkma.dev/ui";
+import { JsonTree, useTokenExpired } from "@vkma.dev/ui";
 import { VKMA_LOGO_PATH } from "@vkma.dev/ui/logo-path";
 import {
 	Icon16CheckOutline,
@@ -33,6 +33,7 @@ import {
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import {
 	attachToken,
+	expired,
 	apiParams,
 	hasTokenSlot,
 	isLocal,
@@ -373,9 +374,11 @@ export function App({
 	}, []);
 	const local = isLocal(call);
 	const session = tokens.find(item => item.local === local);
+	const tokenExpired = useTokenExpired(session);
 	const linked = hasTokenSlot(call);
 	const missingToken =
-		linked && (!session || !call || apiParams(call)?.access_token !== slotFor(call));
+		linked &&
+		(!session || tokenExpired || !call || apiParams(call)?.access_token !== slotFor(call));
 	const send = (request = call, attach = false) => {
 		if (!request || cancel.current) {
 			return;
@@ -391,6 +394,9 @@ export function App({
 			setBusy("Не ждать");
 			const start = Date.now();
 			try {
+				if (linked && !attach && expired(session)) {
+					throw new Error("Токен истёк. Получите новый токен.");
+				}
 				const data: unknown = await bridge.send(name as never, params as never, {
 					timeout: 60000,
 					signal: controller.signal,
@@ -539,7 +545,8 @@ export function App({
 					>
 						<Editor
 							{...run}
-							tokenScope={session?.scope}
+							session={session}
+							tokenExpired={tokenExpired}
 							attachToken={() => {
 								if (call) {
 									pick(

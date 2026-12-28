@@ -43,6 +43,12 @@ export interface ApiToken {
 	local: boolean;
 	value: string;
 	scope: string;
+	granted?: string;
+	expiresAt?: number;
+}
+
+export function expired(token?: ApiToken) {
+	return token?.expiresAt !== undefined && token.expiresAt <= Date.now();
 }
 
 export function readToken(request: Call, data: unknown, appId: number): ApiToken | undefined {
@@ -58,7 +64,17 @@ export function readToken(request: Call, data: unknown, appId: number): ApiToken
 	const value = data[local ? "local_access_token" : "access_token"];
 	if (typeof value === "string" && value) {
 		const scope = request.params["scope"];
-		return { local, value, scope: typeof scope === "string" ? scope : "" };
+		const expires = data["expires"];
+		return {
+			local,
+			value,
+			scope: typeof scope === "string" ? scope : "",
+			granted: typeof data["scope"] === "string" ? data["scope"] : undefined,
+			expiresAt:
+				typeof expires === "number" && expires > 0 && expires <= 8.64e12
+					? expires * 1000
+					: undefined,
+		};
 	}
 	return undefined;
 }

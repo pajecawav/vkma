@@ -92,6 +92,64 @@ afterEach(() => {
 });
 
 describe("Execute draft", () => {
+	it("renews expired OK credentials without replacing the same page's VK token", async () => {
+		const { node } = await mount(
+			<Execute clients={[client({ appId: "42" })]} events={[]} execute={execute} />,
+		);
+		const click = async (label: string) => {
+			await act(async () => {
+				[...node.querySelectorAll("button")]
+					.find(button => button.textContent === label)!
+					.click();
+			});
+		};
+		await typeInto(eventField(node)!, "VKWebAppCallAPIMethod");
+		execute.mockResolvedValueOnce({ status: "ok", payload: { access_token: "vk-only" } });
+		await click("Get token");
+		const vkDraft = paramsField(node)!.value;
+		await typeInto(
+			paramsField(node)!,
+			'{"method":"users.getInfo","use_local":true,"params":{"access_token":"{{access_token}}"}}',
+		);
+		expect(sendButton(node)?.disabled).toBe(true);
+		execute.mockResolvedValueOnce({
+			status: "ok",
+			payload: { local_access_token: "expired-credential", expires: 10, scope: "photos" },
+		});
+		await click("Get OK token");
+		expect(sendButton(node)?.disabled).toBe(true);
+		expect(node.textContent).toContain("photos · Token expired");
+		expect(node.textContent).not.toContain("expired-credential");
+		execute.mockResolvedValueOnce({
+			status: "ok",
+			payload: { local_access_token: "ok-only", access_token: "other", expires: 0 },
+		});
+		await click("Get OK token");
+		expect(execute).toHaveBeenLastCalledWith(
+			"c-1",
+			"VKWebAppGetAuthToken",
+			{ app_id: 42, scope: "", append_local: true },
+			"s-1",
+		);
+		await click("Send");
+		expect(execute).toHaveBeenLastCalledWith(
+			"c-1",
+			"VKWebAppCallAPIMethod",
+			{ method: "users.getInfo", use_local: true, params: { access_token: "ok-only" } },
+			"s-1",
+		);
+		await typeInto(paramsField(node)!, vkDraft);
+		await click("Send");
+		expect(execute).toHaveBeenLastCalledWith(
+			"c-1",
+			"VKWebAppCallAPIMethod",
+			expect.objectContaining({
+				params: expect.objectContaining({ access_token: "vk-only" }),
+			}),
+			"s-1",
+		);
+	});
+
 	it("substitutes only at dispatch and drops the token when the target page reloads", async () => {
 		const view = (clientId: string, sessionId: string) => (
 			<Execute
