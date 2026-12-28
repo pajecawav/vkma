@@ -138,6 +138,11 @@ body {
 .timeline {
 	container-type: inline-size;
 }
+.comparison {
+	margin-top: 8px;
+	max-height: 28dvh;
+	overflow: auto;
+}
 .filters {
 	display: grid;
 	grid-template-columns: 1fr 0.95fr;

@@ -9,6 +9,7 @@ import {
 	withCall,
 	withToken,
 } from "./call";
+import { diffResponses } from "./diff";
 import { inspectorUrl } from "./inspector";
 
 test("editing a request keeps the Inspector target but a clean share omits it", () => {
@@ -61,4 +62,18 @@ test("session substitution only affects outgoing API params; other credentials s
 		access_token: tokenSlot,
 		v: "5.199",
 	});
+});
+
+test("response diff ignores key order, distinguishes absent and null, and bounds large arrays", () => {
+	const { changes } = diffResponses({ a: true, rows: [1, null] }, { rows: [2], a: true });
+	expect(changes).toEqual([
+		{ path: "$.rows[0]", before: 1, after: 2 },
+		{ path: "$.rows[1]", before: null, after: undefined },
+	]);
+	expect(
+		diffResponses(
+			[],
+			Array.from({ length: 220 }, (_, i) => i),
+		).truncated,
+	).toBe(true);
 });

@@ -29,9 +29,10 @@ import {
 	Tappable,
 	Title,
 } from "@vkontakte/vkui";
-import { memo, useState } from "react";
+import { memo, useCallback, useMemo, useState } from "react";
 import type { Call } from "./call";
 import { Tool, WrapTool, type TreeWrap } from "./Controls";
+import { diffResponses } from "./diff";
 import { replayCall, type Entry } from "./runtime";
 
 interface TimelineProps {
@@ -49,7 +50,14 @@ const Row = memo(function Row({
 	wrap,
 	edit,
 	copy,
-}: Pick<TimelineProps, "edit" | "copy"> & Entry & { wrap: boolean }) {
+	compare,
+	first,
+}: Pick<TimelineProps, "edit" | "copy"> &
+	Entry & {
+		wrap: boolean;
+		compare: (reply: NonNullable<Entry["reply"]>) => void;
+		first?: number;
+	}) {
 	const [open, setOpen] = useState(false);
 	const request = head.kind === "send";
 	const Kind = request ? Icon16ArrowRightOutline : Icon16ArrowDownOutline;
@@ -106,6 +114,20 @@ const Row = memo(function Row({
 								В редактор
 							</Button>
 						)}
+						{reply && (
+							<Button
+								mode="tertiary"
+								size="s"
+								disabled={first === reply.id}
+								onClick={() => compare(reply)}
+							>
+								{first === reply.id
+									? "Выбран"
+									: first === undefined
+										? "Сравнить ответ"
+										: "Сравнить с выбранным"}
+							</Button>
+						)}
 						<Button
 							mode="tertiary"
 							size="s"
@@ -127,6 +149,16 @@ const Row = memo(function Row({
 });
 
 export function Timeline({ entries, clear, edit, copy, treeWrap }: TimelineProps) {
+	const [pair, setPair] = useState<NonNullable<Entry["reply"]>[]>([]);
+	const [first, second] = pair;
+	const compare = useCallback(
+		(item: NonNullable<Entry["reply"]>) => setPair(first ? [first, item] : [item]),
+		[first],
+	);
+	const diff = useMemo(
+		() => first && second && diffResponses(first.payload, second.payload),
+		[first, second],
+	);
 	const [paused, setPaused] = useState<Entry[]>();
 	const [query, setQuery] = useState("");
 	const [filter, setFilter] = useState("all");
@@ -174,6 +206,7 @@ export function Timeline({ entries, clear, edit, copy, treeWrap }: TimelineProps
 							disabled={!entries.length}
 							onClick={() => {
 								setPaused(undefined);
+								setPair([]);
 								clear();
 							}}
 						/>
@@ -198,6 +231,46 @@ export function Timeline({ entries, clear, edit, copy, treeWrap }: TimelineProps
 						onChange={e => setQuery(e.target.value)}
 					/>
 				</div>
+				{first && (
+					<div className="comparison">
+						<Flex align="center" justify="space-between">
+							<strong>
+								{second ? "Сравнение ответов" : "Выберите второй ответ"}
+							</strong>
+							<Button mode="tertiary" onClick={() => setPair([])}>
+								Закрыть
+							</Button>
+						</Flex>
+						{pair.map((item, i) => (
+							<code className="response-name" key={item.id}>
+								{i ? "+" : "−"} {formatTime(item.ts)} {item.name}
+							</code>
+						))}
+						{diff && (
+							<div className="json">
+								{!diff.changes.length && (
+									<Placeholder>Ответы совпадают</Placeholder>
+								)}
+								{diff.changes.map(change => (
+									<div key={change.path}>
+										<code>{change.path}</code>
+										{change.before !== undefined && (
+											<pre className="failure">
+												− {formatJson(change.before)}
+											</pre>
+										)}
+										{change.after !== undefined && (
+											<pre className="success">
+												+ {formatJson(change.after)}
+											</pre>
+										)}
+									</div>
+								))}
+								{diff.truncated && <div>Показаны первые 200 изменений.</div>}
+							</div>
+						)}
+					</div>
+				)}
 				{paused && (
 					<Button mode="tertiary" onClick={() => setPaused(undefined)}>
 						Запись продолжается. Показать новые события
@@ -208,6 +281,8 @@ export function Timeline({ entries, clear, edit, copy, treeWrap }: TimelineProps
 				{list.map(entry => (
 					<Row
 						key={entry.head.id}
+						first={first?.id}
+						compare={compare}
 						{...entry}
 						wrap={treeWrap.enabled}
 						edit={edit}
