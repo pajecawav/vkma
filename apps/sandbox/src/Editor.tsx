@@ -231,7 +231,6 @@ export function Run({
 	return (
 		<Button
 			className="run"
-			size="l"
 			before={busy ? <Icon20SquareFilled /> : <Icon16Play />}
 			onClick={busy ? stop : send}
 			disabled={(!call || missingToken) && !busy}

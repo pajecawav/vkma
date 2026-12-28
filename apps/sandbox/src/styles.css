@@ -73,7 +73,7 @@ body {
 }
 .editor,
 .toolbar {
-	padding: 16px;
+	padding: 8px 16px 16px;
 }
 .sandbox .tool,
 .muted,
@@ -100,7 +100,7 @@ body {
 }
 .method {
 	position: relative;
-	margin-top: 16px;
+	margin-top: 8px;
 }
 .method input {
 	font: 14px/1.6 var(--font-mono);
@@ -157,7 +157,7 @@ body {
 	grid-template-columns: 1fr 0.95fr;
 	align-items: center;
 	gap: 8px;
-	margin-top: 12px;
+	margin-top: 8px;
 }
 .search-icon {
 	margin-left: 10px;
@@ -243,17 +243,20 @@ body {
 	.method input {
 		font-size: 16px;
 	}
+	.editor {
+		padding-top: 4px;
+	}
+	.method {
+		margin-top: 4px;
+	}
 }
 @media (max-width: 520px) {
-	.action-text {
-		display: none;
-	}
 	.sandbox .tool,
 	.top-actions button {
 		width: 40px;
 		min-width: 40px;
 	}
 	.toolbar {
-		padding: 12px;
+		padding: 4px 12px 12px;
 	}
 }

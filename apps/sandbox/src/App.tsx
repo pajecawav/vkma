@@ -23,7 +23,7 @@ import {
 	Title,
 	useConfigProvider,
 } from "@vkontakte/vkui";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import {
 	apiMethod,
 	apiParams,
@@ -202,6 +202,12 @@ const pages = {
 };
 type Tab = keyof typeof pages;
 
+const compactHeader = matchMedia("(max-width: 520px)");
+function watchHeader(update: () => void) {
+	compactHeader.addEventListener("change", update);
+	return () => compactHeader.removeEventListener("change", update);
+}
+
 export function App({
 	app,
 	inspector,
@@ -221,6 +227,7 @@ export function App({
 		[navigator],
 	);
 	const { colorScheme } = useConfigProvider();
+	const iconsOnly = useSyncExternalStore(watchHeader, () => compactHeader.matches);
 	const [initial] = useState(() => readDraft(initialHash));
 	const [draft, setDraft] = useState(initial.draft);
 	const [notice, notify] = useState(
@@ -420,7 +427,7 @@ export function App({
 				<nav>
 					<SegmentedControl<Tab>
 						aria-label="Разделы"
-						size="l"
+						size="m"
 						value={tab}
 						onChange={setTab}
 						options={[
@@ -438,7 +445,7 @@ export function App({
 						before={<Icon20InfoCircleOutline />}
 						onClick={() => void navigator.showGlobalModal("info")}
 					>
-						<span className="action-text">app{appId}</span>
+						{!iconsOnly && `app${appId}`}
 					</Button>
 					<Button
 						mode="outline"
@@ -453,7 +460,7 @@ export function App({
 						before={<Icon20BugOutline />}
 						onClick={() => void navigator.showGlobalModal("inspector")}
 					>
-						<span className="action-text">Inspector</span>
+						{!iconsOnly && "Inspector"}
 					</Button>
 				</Flex>
 			</header>
@@ -513,7 +520,6 @@ export function App({
 							<Button
 								className="summary"
 								before={<Icon20ChevronUp />}
-								size="l"
 								mode="secondary"
 								appearance="neutral"
 								align="left"
