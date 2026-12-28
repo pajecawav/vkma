@@ -13,7 +13,8 @@ import {
 
 type BridgeTapEvent = ReturnType<typeof bridgeTap.drain>[number];
 
-export const launch = new URLSearchParams(location.search);
+export const launchQuery = location.search.slice(1);
+export const launch = new URLSearchParams(launchQuery);
 export const appId = Number(launch.get("vk_app_id"));
 export const appUrl = `https://vk.ru/app${appId}`;
 

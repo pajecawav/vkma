@@ -11,7 +11,14 @@ import {
 } from "@vkma.dev/router/preset";
 import { JsonTree } from "@vkma.dev/ui";
 import { VKMA_LOGO_PATH } from "@vkma.dev/ui/logo-path";
-import { Icon20BugOutline, Icon20ChevronUp, Icon20InfoCircleOutline } from "@vkontakte/icons";
+import {
+	Icon16CheckOutline,
+	Icon16CopyOutline,
+	Icon16ErrorCircleOutline,
+	Icon20BugOutline,
+	Icon20ChevronUp,
+	Icon20InfoCircleOutline,
+} from "@vkontakte/icons";
 import {
 	Button,
 	Flex,
@@ -42,7 +49,15 @@ import { Sheet } from "./Controls";
 import { describeError, Editor, pretty, Run, type Draft, type Result } from "./Editor";
 import { inspectorUrl, setInspector, type InspectorState } from "./inspector";
 import { Library, PresetContext, presetModal, usePresets } from "./Library";
-import { appId, appUrl, launch, useLocationSync, useTimeline } from "./runtime";
+import {
+	appId,
+	appUrl,
+	launch,
+	launchQuery,
+	serviceParams,
+	useLocationSync,
+	useTimeline,
+} from "./runtime";
 import { Timeline } from "./Timeline";
 import { Tooltip } from "./Tooltip";
 
@@ -55,6 +70,27 @@ function readDraft(hash: string) {
 	} catch {
 		return { draft: draftFor(initialCall), error: "Не удалось прочитать запрос из ссылки" };
 	}
+}
+
+async function writeClipboard(value: string) {
+	try {
+		await window.navigator.clipboard.writeText(value);
+	} catch {
+		try {
+			await bridge.send(
+				"VKWebAppCopyText",
+				{ text: value, ...serviceParams() },
+				{ timeout: 4000 },
+			);
+		} catch {
+			return false;
+		}
+	}
+	return true;
+}
+
+function copyMessage(ok: boolean) {
+	return ok ? "Скопировано" : "Нет доступа к буферу обмена";
 }
 
 function measure() {
@@ -72,6 +108,34 @@ function measure() {
 export function LaunchInfo() {
 	const { colorScheme, platform } = useConfigProvider();
 	const [viewport, setViewport] = useState(measure);
+	const [feedback, setFeedback] = useState<{ label: string; ok: boolean }>();
+	useEffect(() => {
+		if (feedback) {
+			const timer = setTimeout(() => setFeedback(undefined), 2000);
+			return () => clearTimeout(timer);
+		}
+	}, [feedback]);
+	function copyButton(label: string, description: string, text: () => string) {
+		const result = feedback?.label === label ? feedback : undefined;
+		const Icon = !result
+			? Icon16CopyOutline
+			: result.ok
+				? Icon16CheckOutline
+				: Icon16ErrorCircleOutline;
+		return (
+			<Tooltip description={result ? copyMessage(result.ok) : description}>
+				<Button
+					mode="tertiary"
+					appearance={result?.ok === false ? "negative" : "accent"}
+					aria-label={description}
+					before={<Icon />}
+					onClick={async () => setFeedback({ label, ok: await writeClipboard(text()) })}
+				>
+					{label}
+				</Button>
+			</Tooltip>
+		);
+	}
 	useEffect(() => {
 		let frame = 0;
 		function update() {
@@ -95,9 +159,12 @@ export function LaunchInfo() {
 	}, []);
 	return (
 		<Sheet title="Параметры запуска">
-			<Title level="3" weight="2">
-				Окружение
-			</Title>
+			<Flex align="center" justify="space-between">
+				<Title level="3" weight="2">
+					Окружение
+				</Title>
+				{copyButton("URL WebView", "Скопировать текущий URL WebView", () => location.href)}
+			</Flex>
 			<div className="environment">
 				<span className="muted">Клиент</span>
 				<code>{launch.get("vk_platform") ?? platform}</code>
@@ -118,9 +185,21 @@ export function LaunchInfo() {
 				<span className="muted">Safe area</span>
 				<code>{viewport.insets.join(" ")}</code>
 			</div>
-			<Title level="3" weight="2">
-				Параметры запуска
-			</Title>
+			<Flex align="center" justify="space-between">
+				<Title level="3" weight="2">
+					Параметры запуска
+				</Title>
+				<Flex noWrap>
+					{copyButton(
+						"Строка",
+						"Скопировать параметры запуска строкой без ?",
+						() => launchQuery,
+					)}
+					{copyButton("JSON", "Скопировать параметры запуска как JSON", () =>
+						pretty(Object.fromEntries(launch)),
+					)}
+				</Flex>
+			</Flex>
 			<div className="json">
 				<JsonTree value={redactPayload(Object.fromEntries(launch), "clipboard")} />
 			</div>
@@ -295,17 +374,7 @@ export function App({
 	const presets = usePresets(notify, call, activeKey, setActiveKey);
 	const stopSync = useLocationSync(encoded, tab, edit, notify);
 	const copy = useCallback(async (value: string) => {
-		try {
-			await window.navigator.clipboard.writeText(value);
-			notify("Скопировано");
-		} catch {
-			try {
-				await bridge.send("VKWebAppCopyText", { text: value }, { timeout: 4000 });
-				notify("Скопировано");
-			} catch {
-				notify("Нет доступа к буферу обмена");
-			}
-		}
+		notify(copyMessage(await writeClipboard(value)));
 	}, []);
 	function attachApiToken() {
 		if (call && apiParams(call)) {
