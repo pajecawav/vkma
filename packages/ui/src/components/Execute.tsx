@@ -24,6 +24,7 @@ import {
 	isLocal,
 	isObject,
 	readToken,
+	resolveLaunch,
 	slotFor,
 	tokenRequest,
 	withToken,
@@ -268,6 +269,17 @@ export function Execute({
 	}, [paramsText]);
 
 	const call = { name: name.trim(), params: params ?? {} };
+	const variables = useMemo(
+		() =>
+			params && paramsText.includes("{{")
+				? resolveLaunch(params, {
+						...client?.launchParams,
+						...(appId && { vk_app_id: String(appId) }),
+					})
+				: undefined,
+		[params, paramsText, client?.launchParams, appId],
+	);
+	const missingLaunch = variables?.missing.join(", ");
 	const api = apiParams(call);
 	const bridgeUrl = bridgeDocs(call.name);
 	const docs = apiDocs(call);
@@ -291,21 +303,22 @@ export function Execute({
 			!activeTarget ||
 			!call.name ||
 			paramsError ||
-			(!acquire && (missingToken || (linked && expired(session))))
+			(!acquire && (missingLaunch || missingToken || (linked && expired(session))))
 		) {
 			return;
 		}
+		const outgoing = variables?.used ? { ...call, params: variables.params } : call;
 		const request = acquire
 			? tokenRequest(appId, scope, local)
 			: linked && session
-				? withToken(call, session.value)
-				: { name: call.name, params };
+				? withToken(outgoing, session.value)
+				: { name: call.name, params: variables?.params ?? params };
 		const token = ++pendingTokenRef.current;
 		setPending({ state: "pending" });
 		try {
 			const auth = request.name === authMethod;
 			const result =
-				auth || linked
+				auth || linked || variables?.used
 					? await execute(activeTarget, request.name, request.params, client?.sessionId)
 					: await execute(activeTarget, request.name, request.params);
 			if (pendingTokenRef.current !== token) {
@@ -501,6 +514,11 @@ export function Execute({
 									/>
 								)}
 							</ParamsEditor>
+							{missingLaunch && (
+								<span role="status" className="text-xs text-red-500">
+									Missing launch parameters: {missingLaunch}
+								</span>
+							)}
 							{(api || (call.name === authMethod && session)) && (
 								<div className="flex flex-wrap items-center gap-2 text-xs text-neutral-500">
 									{session ? (
@@ -563,6 +581,7 @@ export function Execute({
 									name.trim() === "" ||
 									paramsError !== undefined ||
 									missingToken ||
+									!!missingLaunch ||
 									pending?.state === "pending"
 								}
 								className="h-8 rounded-md bg-neutral-900 px-4 text-sm font-medium text-white hover:bg-neutral-700 disabled:cursor-not-allowed disabled:opacity-40 dark:bg-neutral-100 dark:text-neutral-900 dark:hover:bg-neutral-300"

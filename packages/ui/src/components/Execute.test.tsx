@@ -92,6 +92,22 @@ afterEach(() => {
 });
 
 describe("Execute draft", () => {
+	it("binds launch variables to the selected page and blocks missing ones", async () => {
+		const view = (launchParams: Record<string, string>) => (
+			<Execute clients={[client({ launchParams })]} events={[]} execute={execute} />
+		);
+		const { node, render } = await mount(view({}));
+		await typeInto(eventField(node)!, "VKWebAppGetUserInfo");
+		const text = '{"user_id":"{{vk_user_id}}"}';
+		await typeInto(paramsField(node)!, text);
+		expect(sendButton(node)?.disabled).toBe(true);
+		await render(view({ vk_user_id: "123" }));
+		await act(async () => {
+			sendButton(node)?.click();
+		});
+		expect(execute).toHaveBeenCalledWith("c-1", "VKWebAppGetUserInfo", { user_id: 123 }, "s-1");
+		expect(paramsField(node)?.value).toBe(text);
+	});
 	it("renews expired OK credentials without replacing the same page's VK token", async () => {
 		const { node } = await mount(
 			<Execute clients={[client({ appId: "42" })]} events={[]} execute={execute} />,

@@ -228,6 +228,7 @@ export interface EditorProps {
 	forgetToken: () => void;
 	attachToken: () => void;
 	missingToken: boolean;
+	missingLaunch?: string;
 	save: () => void;
 	send: () => void;
 	stop: () => void;
@@ -243,14 +244,18 @@ export function Run({
 	stop,
 	call,
 	missingToken,
+	missingLaunch,
 	delay,
-}: Pick<EditorProps, "busy" | "send" | "stop" | "call" | "delay" | "missingToken">) {
+}: Pick<
+	EditorProps,
+	"busy" | "send" | "stop" | "call" | "delay" | "missingToken" | "missingLaunch"
+>) {
 	return (
 		<Button
 			className="run"
 			before={busy ? <Icon20SquareFilled /> : <Icon16Play />}
 			onClick={busy ? stop : send}
-			disabled={(!call || missingToken) && !busy}
+			disabled={(!call || missingToken || !!missingLaunch) && !busy}
 		>
 			{busy || (delay ? `Через ${delay} с` : "Вызвать")}
 		</Button>
@@ -392,6 +397,11 @@ export function Editor(props: EditorProps) {
 					/>
 				)}
 			</ParamsEditor>
+			{props.missingLaunch && (
+				<div role="status" className="failure help">
+					Нет параметров запуска: {props.missingLaunch}
+				</div>
+			)}
 			{(error || shareError) && (
 				<div role="status" className={error ? "failure help" : "muted help"}>
 					{error || shareError}

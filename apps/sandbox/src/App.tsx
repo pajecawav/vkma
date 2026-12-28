@@ -38,6 +38,7 @@ import {
 	hasTokenSlot,
 	isLocal,
 	readToken,
+	resolveLaunch,
 	tokenRequest,
 	slotFor,
 	type ApiToken,
@@ -64,6 +65,8 @@ import {
 } from "./runtime";
 import { Timeline } from "./Timeline";
 import { Tooltip } from "./Tooltip";
+
+const launchValues = Object.fromEntries(launch);
 
 function draftFor(call?: Call): Draft {
 	return call
@@ -376,6 +379,9 @@ export function App({
 	const session = tokens.find(item => item.local === local);
 	const tokenExpired = useTokenExpired(session);
 	const linked = hasTokenSlot(call);
+	const variables =
+		call && draft.text.includes("{{") ? resolveLaunch(call.params, launchValues) : undefined;
+	const missingLaunch = variables?.missing.join(", ");
 	const missingToken =
 		linked &&
 		(!session || tokenExpired || !call || apiParams(call)?.access_token !== slotFor(call));
@@ -465,10 +471,12 @@ export function App({
 		busy,
 		call,
 		missingToken,
+		missingLaunch,
 		delay,
 		send: () => {
-			if (call && !missingToken) {
-				send(linked && session ? withToken(call, session.value) : call);
+			if (call && !missingToken && !missingLaunch) {
+				const request = variables?.used ? { ...call, params: variables.params } : call;
+				send(linked && session ? withToken(request, session.value) : request);
 			}
 		},
 		stop: () => {

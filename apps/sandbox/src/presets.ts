@@ -38,6 +38,7 @@ export const examples = {
 		example("Конфигурация VK", "GetConfig"),
 		example("Параметры запуска", "GetLaunchParams"),
 		example("Информация о пользователе", "GetUserInfo"),
+		example("Профиль по vk_user_id", "GetUserInfo", { user_id: "{{vk_user_id}}" }),
 		example("Запросить доступ", "GetAuthToken", { app_id: appId, scope: "wall" }),
 		example("Вызвать users.get", "CallAPIMethod", {
 			method: "users.get",

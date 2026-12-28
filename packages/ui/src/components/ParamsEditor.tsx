@@ -57,11 +57,11 @@ export function ParamsEditor({
 	const active = options[index];
 	function suggest(field: HTMLTextAreaElement, explicit = false) {
 		setIndex(-1);
-		if (!assist || !schema || (!explicit && field.selectionStart !== field.selectionEnd)) {
+		if (!assist || (!explicit && field.selectionStart !== field.selectionEnd)) {
 			setMenu(undefined);
 			return;
 		}
-		const items = assist.completions(schema, field.value, field.selectionStart, explicit);
+		const items = assist.completions(schema ?? {}, field.value, field.selectionStart, explicit);
 		setMenu({ value: field.value, name, options: items });
 	}
 	function pick(item: Completion) {
@@ -181,6 +181,10 @@ export function ParamsEditor({
 						{help.nested ? "params" : ru ? "Поля" : "Fields"} ({help.fields.length}){" "}
 						<span>Ctrl + Space</span>
 					</summary>
+					<div>
+						{ru ? "Переменные запуска: введите " : "Launch variables: type "}
+						<code>{"{{vk_"}</code>
+					</div>
 					{help.fields.map(field => (
 						<div key={field.key}>
 							{assist &&

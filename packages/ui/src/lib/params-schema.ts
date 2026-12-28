@@ -2,6 +2,7 @@ import { API_VERSION } from "@vkma.dev/api-schema";
 import type { ApiParameter, methodParameters } from "@vkma.dev/api-schema/catalogue";
 import { catalogue, eventsSchema } from "@vkma.dev/bridge-schema/schema";
 import { findNodeAtLocation, getLocation, parseTree, type JSONPath } from "jsonc-parser";
+import { launchKeys, isIdVariable } from "./launch-variables.ts";
 import { apiMethod, authMethod, localTokenSlot, tokenSlot } from "./sandbox-call.ts";
 import { authScopes } from "./scopes.ts";
 
@@ -222,6 +223,9 @@ export function schemaHelp(schema: Schema, text: string, ru: boolean) {
 		return { fields };
 	}
 	function check(options: Schema[], data: unknown, path: string): string | undefined {
+		if (isIdVariable(data, path.split(".").at(-1) ?? "")) {
+			return undefined;
+		}
 		const failures = options.map(node => {
 			const values = literals(node);
 			const kind = data === null ? "null" : Array.isArray(data) ? "array" : typeof data;
@@ -319,6 +323,24 @@ export function completions(
 	const after = text.slice(to).trimStart();
 	const before = text.slice(0, from).trimEnd();
 	if (!isAtPropertyKey) {
+		const slot = typed.startsWith('"') && typed.match(/\{\{(v\w*)?$/);
+		if (slot && path.at(-1) !== "access_token") {
+			const from = cursor - slot[0].length;
+			const to = cursor + (text.slice(cursor).match(/^\w*\}\}/)?.[0].length ?? 0);
+			return launchKeys
+				.filter(key => key.startsWith(slot[1] ?? ""))
+				.map(key => {
+					const insert = `{{${key}}}`;
+					return {
+						label: insert,
+						insert,
+						from,
+						to,
+						start: insert.length,
+						end: insert.length,
+					};
+				});
+		}
 		if (
 			!path.length ||
 			![":", ",", "["].includes(before.slice(-1)) ||

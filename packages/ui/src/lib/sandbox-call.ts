@@ -3,6 +3,7 @@ import { catalogue } from "@vkma.dev/bridge-schema/catalogue";
 import { redactPayload } from "@vkma.dev/protocol";
 import { requestCode } from "./format.ts";
 export { API_VERSION };
+export { resolveLaunch } from "./launch-variables.ts";
 
 export interface Call {
 	name: string;
