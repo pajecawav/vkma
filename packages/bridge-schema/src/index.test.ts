@@ -95,6 +95,21 @@ expectTypeOf<RequestPropsMap["VKWebAppShowWallPostBox"]>().toExtend<
 expectTypeOf<UpstreamRequestPropsMap["VKWebAppShowWallPostBox"]>().toExtend<
 	RequestPropsMap["VKWebAppShowWallPostBox"]
 >();
+// https://dev.vk.ru/ru/ok/development/api — the local API takes no VK version.
+expectTypeOf<RequestPropsMap["VKWebAppGetAuthToken"]["append_local"]>().toEqualTypeOf<
+	boolean | undefined
+>();
+expectTypeOf<RequestPropsMap["VKWebAppGetUserInfo"]["use_local"]>().toEqualTypeOf<
+	boolean | undefined
+>();
+expectTypeOf<ReceiveDataMap["VKWebAppGetAuthToken"]["local_access_token"]>().toEqualTypeOf<
+	string | undefined
+>();
+type LocalCall = { method: string; params: { access_token: string; uids: number } };
+expectTypeOf<LocalCall & { use_local: true }>().toExtend<
+	RequestPropsMap["VKWebAppCallAPIMethod"]
+>();
+expectTypeOf<LocalCall>().not.toExtend<RequestPropsMap["VKWebAppCallAPIMethod"]>();
 // The wiring is data. It must match upstream exactly, irregular pairs included.
 expectTypeOf<ReceiveEventMap["VKWebAppGetAuthToken"]>().toEqualTypeOf<{
 	result: "VKWebAppAccessTokenReceived";

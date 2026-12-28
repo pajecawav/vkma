@@ -772,7 +772,7 @@
 				"access_token",
 				"application_key"
 			],
-			"additionalProperties": true,
+			"additionalProperties": {},
 			"description": "Type for params field in OKWebAppCallAPIMethod"
 		},
 		"OKWebAppCallAPIMethodData": {
@@ -2827,8 +2827,32 @@
 			]
 		},
 		"VKWebAppCallAPIMethodProps": {
+			"anyOf": [
+				{
+					"$ref": "#/$defs/VKApiCallProps"
+				},
+				{
+					"type": "object",
+					"properties": {
+						"use_local": { "const": true },
+						"method": { "type": "string" },
+						"params": {
+							"type": "object",
+							"properties": {
+								"access_token": { "type": "string" }
+							},
+							"required": ["access_token"],
+							"additionalProperties": {}
+						}
+					},
+					"required": ["use_local", "method", "params"]
+				}
+			]
+		},
+		"VKApiCallProps": {
 			"type": "object",
 			"properties": {
+				"use_local": { "const": false },
 				"method": {
 					"type": "string"
 				},
@@ -3142,6 +3166,9 @@
 		"VKWebAppGetAuthTokenProps": {
 			"type": "object",
 			"properties": {
+				"append_local": {
+					"type": "boolean"
+				},
 				"app_id": {
 					"type": "number"
 				},
@@ -3158,6 +3185,9 @@
 			"type": "object",
 			"properties": {
 				"access_token": {
+					"type": "string"
+				},
+				"local_access_token": {
 					"type": "string"
 				},
 				"expires": {
@@ -3349,6 +3379,9 @@
 		"VKWebAppGetUserInfoProps": {
 			"type": "object",
 			"properties": {
+				"use_local": {
+					"type": "boolean"
+				},
 				"user_id": {
 					"type": "number"
 				},
