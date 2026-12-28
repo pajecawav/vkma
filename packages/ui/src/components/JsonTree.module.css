@@ -99,7 +99,41 @@
 	color: #fff;
 }
 
+.actions {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 4px 10px;
+	padding: 4px 0 6px 1rem;
+	font:
+		12px/1.5 system-ui,
+		sans-serif;
+}
+.actions button,
 .key {
+	border: 0;
+	background: transparent;
+	font: inherit;
+	color: inherit;
+	padding: 0;
+	cursor: pointer;
+}
+.actions button {
+	min-height: 28px;
+	padding-inline: 6px;
+	background: var(--json-hover-background);
+	border-radius: 4px;
+}
+.actions button:hover,
+.key:hover,
+.key[aria-expanded="true"] {
+	text-decoration: underline;
+	text-underline-offset: 3px;
+}
+.key {
+	white-space: inherit;
+	overflow-wrap: inherit;
+	text-align: left;
 	color: var(--json-key-color);
 	margin-inline-end: 0.25rem;
 }

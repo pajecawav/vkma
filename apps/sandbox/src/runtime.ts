@@ -25,6 +25,23 @@ export function serviceParams() {
 	return { request_id: servicePrefix + ++sequence };
 }
 
+export async function writeClipboard(value: string) {
+	try {
+		await window.navigator.clipboard.writeText(value);
+	} catch {
+		try {
+			await bridge.send(
+				"VKWebAppCopyText",
+				{ text: value, ...serviceParams() },
+				{ timeout: 4000 },
+			);
+		} catch {
+			return false;
+		}
+	}
+	return true;
+}
+
 // On web, supportsAsync falls back to an Init-only list after a host error.
 // Only a real handler list is evidence that a method is unsupported.
 export function useMethodSupport(method: string) {

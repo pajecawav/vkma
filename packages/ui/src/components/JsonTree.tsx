@@ -1,5 +1,7 @@
-import { memo, useMemo, useState } from "react";
+import { createContext, memo, useContext, useMemo, useState } from "react";
 import type { ReactNode } from "react";
+import { copyText } from "../lib/clipboard.ts";
+import { propertyPath, propertyText, type TreePath } from "../lib/tree-copy.ts";
 import styles from "./JsonTree.module.css";
 
 /**
@@ -148,13 +150,47 @@ const Chevron = memo(function Chevron({ open }: { open: boolean }) {
 	);
 });
 
+interface TreeOptions {
+	value: unknown;
+	ru?: boolean;
+	write?: (text: string) => Promise<boolean>;
+}
+
+const TreeContext = createContext<TreeOptions>({ value: undefined });
+const rootPath: TreePath = [];
+
+function PropertyActions({ path }: { path: TreePath }) {
+	const { value, ru, write = copyText } = useContext(TreeContext);
+	const [message, setMessage] = useState("");
+	async function copy(text: string) {
+		const ok = await write(text);
+		setMessage(
+			ok ? (ru ? "Скопировано" : "Copied") : ru ? "Ошибка копирования" : "Copy failed",
+		);
+	}
+	return (
+		<div className={styles.actions}>
+			<button type="button" onClick={() => void copy(propertyText(value, path))}>
+				{ru ? "Копировать значение" : "Copy value"}
+			</button>
+			<button type="button" onClick={() => void copy(propertyPath(path))}>
+				{ru ? "Копировать путь" : "Copy path"}
+			</button>
+			<span role="status">{message}</span>
+		</div>
+	);
+}
+
 interface JsonNodeProps {
 	name?: string | number;
 	value: unknown;
 	root?: boolean;
+	parent: TreePath;
 }
 
-const JsonNode = memo(function JsonNode({ name, value, root }: JsonNodeProps) {
+const JsonNode = memo(function JsonNode({ name, value, root, parent }: JsonNodeProps) {
+	const path = useMemo(() => (name === undefined ? parent : [...parent, name]), [parent, name]);
+	const [actions, setActions] = useState(false);
 	const [expanded, setExpanded] = useState(root ?? false);
 	const [shownCount, setShownCount] = useState(CHUNK_SIZE);
 
@@ -167,7 +203,21 @@ const JsonNode = memo(function JsonNode({ name, value, root }: JsonNodeProps) {
 	const remaining = entries.length - shownCount;
 
 	return (
-		<div className={styles.node}>
+		<div
+			className={styles.node}
+			onBlur={event => {
+				if (!event.currentTarget.contains(event.relatedTarget)) {
+					setActions(false);
+				}
+			}}
+			onKeyDown={event => {
+				if (actions && event.key === "Escape") {
+					event.preventDefault();
+					event.currentTarget.querySelector("button")?.focus();
+					setActions(false);
+				}
+			}}
+		>
 			<div
 				className={`${styles.row} ${container ? styles.rowBranch : ""}`}
 				onClick={() => {
@@ -179,7 +229,18 @@ const JsonNode = memo(function JsonNode({ name, value, root }: JsonNodeProps) {
 				{container ? <Chevron open={expanded} /> : <span className={styles.arrow} />}
 				{name !== undefined && (
 					<>
-						<span className={styles.key}>{name}</span>
+						<button
+							type="button"
+							className={styles.key}
+							aria-expanded={actions}
+							onClick={event => {
+								event.stopPropagation();
+								event.currentTarget.focus();
+								setActions(!actions);
+							}}
+						>
+							{name === "" ? '""' : name}
+						</button>
 						<span className={styles.colon}>:</span>
 					</>
 				)}
@@ -193,10 +254,11 @@ const JsonNode = memo(function JsonNode({ name, value, root }: JsonNodeProps) {
 					<PrimitiveValue value={value} />
 				)}
 			</div>
+			{actions && <PropertyActions path={path} />}
 			{container && expanded && (
 				<div className={styles.children}>
 					{visibleItems.map(([key, child]) => (
-						<JsonNode key={key} name={key} value={child} />
+						<JsonNode key={key} name={key} value={child} parent={path} />
 					))}
 					{remaining > 0 && (
 						<button
@@ -223,10 +285,17 @@ const JsonNode = memo(function JsonNode({ name, value, root }: JsonNodeProps) {
 	);
 });
 
-export function JsonTree({ value, wrap = false }: { value: unknown; wrap?: boolean }): ReactNode {
+export function JsonTree({
+	value,
+	wrap = false,
+	ru,
+	write,
+}: TreeOptions & { wrap?: boolean }): ReactNode {
 	return (
 		<div className={wrap ? `${styles.tree} ${styles.wrap}` : styles.tree}>
-			<JsonNode value={value} root />
+			<TreeContext.Provider value={{ value, ru, write }}>
+				<JsonNode value={value} root parent={rootPath} />
+			</TreeContext.Provider>
 		</div>
 	);
 }

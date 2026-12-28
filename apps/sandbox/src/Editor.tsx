@@ -35,7 +35,7 @@ import {
 import { useState } from "react";
 import { apiMethod, apiParams, authMethod, isObject, tokenSlot, type Call } from "./call";
 import { Tool, WrapTool, type TreeWrap } from "./Controls";
-import { appId, useMethodSupport } from "./runtime";
+import { appId, useMethodSupport, writeClipboard } from "./runtime";
 import { Tooltip } from "./Tooltip";
 
 const methods = Object.keys(catalogue.props).toSorted();
@@ -469,7 +469,12 @@ export function Editor(props: EditorProps) {
 							)}
 						<div className="json" key={result.start}>
 							{tree ? (
-								<JsonTree value={result.data} wrap={props.treeWrap.enabled} />
+								<JsonTree
+									ru
+									write={writeClipboard}
+									value={result.data}
+									wrap={props.treeWrap.enabled}
+								/>
 							) : (
 								<pre>{formatJson(result.data)}</pre>
 							)}

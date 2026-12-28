@@ -35,7 +35,7 @@ import { memo, useCallback, useMemo, useState } from "react";
 import type { Call } from "./call";
 import { Tool, WrapTool, type TreeWrap } from "./Controls";
 import { diffResponses } from "./diff";
-import { filterEntries, replayCall, type Entry, type ReplyFilter } from "./runtime";
+import { filterEntries, replayCall, writeClipboard, type Entry, type ReplyFilter } from "./runtime";
 
 interface TimelineProps {
 	entries: Entry[];
@@ -100,13 +100,18 @@ const Row = memo(function Row({
 			{open && (
 				<div className="event-body">
 					<div className="json">
-						<JsonTree value={payload} wrap={wrap} />
+						<JsonTree ru write={writeClipboard} value={payload} wrap={wrap} />
 					</div>
 					{reply && (
 						<>
 							<code className="response-name">{reply.name}</code>
 							<div className="json">
-								<JsonTree value={reply.payload} wrap={wrap} />
+								<JsonTree
+									ru
+									write={writeClipboard}
+									value={reply.payload}
+									wrap={wrap}
+								/>
 							</div>
 						</>
 					)}

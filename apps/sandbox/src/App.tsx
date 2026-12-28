@@ -54,7 +54,7 @@ import {
 	appUrl,
 	launch,
 	launchQuery,
-	serviceParams,
+	writeClipboard,
 	useLocationSync,
 	useTimeline,
 } from "./runtime";
@@ -70,23 +70,6 @@ function readDraft(hash: string) {
 	} catch {
 		return { draft: draftFor(initialCall), error: "Не удалось прочитать запрос из ссылки" };
 	}
-}
-
-async function writeClipboard(value: string) {
-	try {
-		await window.navigator.clipboard.writeText(value);
-	} catch {
-		try {
-			await bridge.send(
-				"VKWebAppCopyText",
-				{ text: value, ...serviceParams() },
-				{ timeout: 4000 },
-			);
-		} catch {
-			return false;
-		}
-	}
-	return true;
 }
 
 function copyMessage(ok: boolean) {
@@ -201,7 +184,11 @@ export function LaunchInfo() {
 				</Flex>
 			</Flex>
 			<div className="json">
-				<JsonTree value={redactPayload(Object.fromEntries(launch), "clipboard")} />
+				<JsonTree
+					ru
+					write={writeClipboard}
+					value={redactPayload(Object.fromEntries(launch), "clipboard")}
+				/>
 			</div>
 		</Sheet>
 	);
