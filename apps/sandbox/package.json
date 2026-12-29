@@ -27,10 +27,13 @@
 		"react-dom": "catalog:"
 	},
 	"devDependencies": {
+		"@devframes/vite": "catalog:",
 		"@types/react": "catalog:",
 		"@types/react-dom": "catalog:",
 		"@vitejs/plugin-react": "catalog:",
+		"@vkma.dev/devtools": "workspace:*",
 		"@vkma.dev/tunnel": "workspace:*",
+		"devframe": "catalog:",
 		"happy-dom": "catalog:",
 		"typescript": "catalog:",
 		"vite": "catalog:",
