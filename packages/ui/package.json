@@ -25,6 +25,7 @@
 	"dependencies": {
 		"@vkma.dev/api-schema": "workspace:*",
 		"@vkma.dev/bridge-schema": "workspace:*",
+		"@vkma.dev/ok-api-schema": "workspace:*",
 		"acorn": "^8.19.0",
 		"jsonc-parser": "catalog:"
 	},

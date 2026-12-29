@@ -31,14 +31,14 @@ export function apiDocs(call?: Call) {
 	if (
 		(call?.name !== apiMethod && call?.name !== okMethod) ||
 		typeof method !== "string" ||
-		!/^[a-z]\w*\.[a-z]\w*$/i.test(method)
+		!/^[a-z]\w*(?:\.[a-z]\w*)+$/i.test(method)
 	) {
 		return undefined;
 	}
 	return {
 		method,
 		href: isLocal(call)
-			? `https://apiok.ru/dev/methods/rest/${method.split(".")[0]}/${method}`
+			? `https://apiok.ru/dev/methods/rest/${method.slice(0, method.lastIndexOf("."))}/${method}`
 			: `https://dev.vk.ru/ru/method/${method}`,
 	};
 }

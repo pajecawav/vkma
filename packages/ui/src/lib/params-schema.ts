@@ -1,9 +1,10 @@
 import { API_VERSION } from "@vkma.dev/api-schema";
 import type { ApiParameter, methodParameters } from "@vkma.dev/api-schema/catalogue";
 import { catalogue, eventsSchema } from "@vkma.dev/bridge-schema/schema";
+import type { MethodParameters as OkParameters } from "@vkma.dev/ok-api-schema/catalogue";
 import { findNodeAtLocation, getLocation, parseTree, type JSONPath } from "jsonc-parser";
 import { launchKeys, isIdVariable } from "./launch-variables.ts";
-import { apiMethod, authMethod, localTokenSlot, tokenSlot } from "./sandbox-call.ts";
+import { apiMethod, authMethod, localTokenSlot, okMethod, tokenSlot } from "./sandbox-call.ts";
 import { authScopes } from "./scopes.ts";
 
 // Only the subset used by the hand-maintained Bridge request catalogue.
@@ -45,18 +46,46 @@ function apiField(param: ApiParameter): Schema {
 	return { type: param.type, enum: param.enum, description };
 }
 
-export function apiSchema(text: string, methods: typeof methodParameters) {
+function vkParams(fields: Record<string, ApiParameter> = {}) {
+	const entries = Object.entries(fields);
+	return {
+		required: entries.filter(([, field]) => field.required).map(([key]) => key),
+		properties: {
+			v: { type: "string", default: API_VERSION, suggestions: [API_VERSION] },
+			...Object.fromEntries(entries.map(([key, field]) => [key, apiField(field)])),
+		},
+	};
+}
+
+export function apiContext(event: string, text: string) {
+	const name = event.trim();
+	if (name !== apiMethod && name !== okMethod) {
+		return undefined;
+	}
 	const tree = text.length <= 100_000 && parseTree(text);
-	const local = tree && findNodeAtLocation(tree, ["use_local"])?.value === true;
-	const base = methodSchema(apiMethod, !!local)!;
-	const params = child(base, "params") as Schema;
-	if (local) {
+	const local =
+		name === okMethod || (!!tree && findNodeAtLocation(tree, ["use_local"])?.value === true);
+	const method: unknown = tree && findNodeAtLocation(tree, ["method"])?.value;
+	return { name, local, method: typeof method === "string" ? method : "" };
+}
+
+export function apiSchema(
+	{ name, local, method }: NonNullable<ReturnType<typeof apiContext>>,
+	vk?: typeof methodParameters,
+	ok?: Record<string, OkParameters>,
+) {
+	const base = methodSchema(name, local)!;
+	const methods = local ? ok : vk;
+	if (!methods) {
 		return base;
 	}
-	const method: unknown = tree && findNodeAtLocation(tree, ["method"])?.value;
-	const fields =
-		typeof method === "string" && Object.hasOwn(methods, method) ? methods[method] : {};
-	const entries = Object.entries(fields ?? {});
+	const params = child(base, "params") as Schema;
+	const known = Object.hasOwn(methods, method);
+	const spec = local
+		? known
+			? ok?.[method]
+			: undefined
+		: vkParams(known ? vk?.[method] : undefined);
 	return {
 		...base,
 		properties: {
@@ -64,14 +93,10 @@ export function apiSchema(text: string, methods: typeof methodParameters) {
 			method: { type: "string", suggestions: Object.keys(methods) },
 			params: {
 				...params,
-				required: [
-					...(params.required ?? []),
-					...entries.filter(([, field]) => field.required).map(([key]) => key),
-				],
+				required: [...(params.required ?? []), ...(spec?.required ?? [])],
 				properties: {
 					...params.properties,
-					v: { type: "string", default: API_VERSION, suggestions: [API_VERSION] },
-					...Object.fromEntries(entries.map(([key, field]) => [key, apiField(field)])),
+					...spec?.properties,
 				},
 			},
 		},
@@ -91,23 +116,24 @@ export function methodSchema(name: string, local = false): Schema | undefined {
 			},
 		};
 	}
-	if (name.trim() === apiMethod && schema) {
-		const variant = branches(schema).find(
-			node => (child(node, "use_local") as Schema)?.const === local,
-		)!;
-		const params = child(variant, "params") as Schema;
+	const ok = name.trim() === okMethod;
+	if ((name.trim() === apiMethod || ok) && schema) {
+		const variant = ok
+			? schema
+			: branches(schema).find(node => (child(node, "use_local") as Schema)?.const === local)!;
+		const params = branches(child(variant, "params"))[0]!;
 		return {
 			...variant,
 			properties: {
 				...variant.properties,
-				use_local: { type: "boolean" },
+				...(!ok && { use_local: { type: "boolean" } }),
 				params: {
 					...params,
 					properties: {
 						...params.properties,
 						access_token: {
 							type: "string",
-							suggestions: [local ? localTokenSlot : tokenSlot],
+							suggestions: [ok || local ? localTokenSlot : tokenSlot],
 						},
 					},
 				},

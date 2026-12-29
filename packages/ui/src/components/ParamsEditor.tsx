@@ -30,19 +30,26 @@ export function ParamsEditor({
 		// Neither the catalogue nor the tolerant parser is required to send.
 		void import("../lib/params-schema.ts").then(setAssist).catch(() => {});
 	}, []);
-	const [methods, setMethods] =
+	const [vk, setVk] =
 		useState<typeof import("@vkma.dev/api-schema/catalogue").methodParameters>();
-	const api = name.trim() === "VKWebAppCallAPIMethod";
+	const [ok, setOk] =
+		useState<typeof import("@vkma.dev/ok-api-schema/catalogue").methodParameters>();
+	const api = useMemo(() => assist?.apiContext(name, value), [assist, name, value]);
+	const local = api?.local;
 	useEffect(() => {
-		if (api && !methods) {
+		if (local === true && !ok) {
+			void import("@vkma.dev/ok-api-schema/catalogue")
+				.then(data => setOk(data.methodParameters))
+				.catch(() => {});
+		} else if (local === false && !vk) {
 			void import("@vkma.dev/api-schema/catalogue")
-				.then(data => setMethods(data.methodParameters))
+				.then(data => setVk(data.methodParameters))
 				.catch(() => {});
 		}
-	}, [api, methods]);
+	}, [local, vk, ok]);
 	const schema = useMemo(
-		() => (api && methods ? assist?.apiSchema(value, methods) : assist?.methodSchema(name)),
-		[api, methods, assist, name, value],
+		() => (api ? assist?.apiSchema(api, vk, ok) : assist?.methodSchema(name)),
+		[api, vk, ok, assist, name],
 	);
 	const help = useMemo(
 		() => schema && assist?.schemaHelp(schema, value, ru),
@@ -51,28 +58,40 @@ export function ParamsEditor({
 	const id = useId();
 	const root = useRef<HTMLDivElement | null>(null);
 	const [selection, setSelection] = useState<Completion>();
-	const [menu, setMenu] = useState<{ value: string; name: string; options: Completion[] }>();
+	const [menu, setMenu] = useState<{
+		value: string;
+		name: string;
+		cursor: number;
+		explicit: boolean;
+	}>();
 	const [index, setIndex] = useState(-1);
-	const options = menu?.value === value && menu.name === name ? menu.options : [];
+	// Compute from the latest draft. A lazy catalogue can arrive after the
+	// first keystroke or after the user has switched services.
+	const options = useMemo(
+		() =>
+			menu?.value === value && menu.name === name && assist
+				? assist.completions(schema ?? {}, value, menu.cursor, menu.explicit)
+				: [],
+		[menu, value, name, assist, schema],
+	);
 	const active = options[index];
 	function suggest(field: HTMLTextAreaElement, explicit = false) {
 		setIndex(-1);
-		if (!assist || (!explicit && field.selectionStart !== field.selectionEnd)) {
+		if (!explicit && field.selectionStart !== field.selectionEnd) {
 			setMenu(undefined);
 			return;
 		}
-		const items = assist.completions(schema ?? {}, field.value, field.selectionStart, explicit);
-		setMenu({ value: field.value, name, options: items });
+		setMenu({ value: field.value, name, cursor: field.selectionStart, explicit });
 	}
 	function pick(item: Completion) {
 		const next = value.slice(0, item.from) + item.insert + value.slice(item.to);
 		// After inserting a placeholder for an enum or boolean, immediately
 		// offer its values, including on touch keyboards without Ctrl+Space.
-		const choices =
-			item.detail && assist && schema
-				? assist.completions(schema, next, item.from + item.start, true)
-				: [];
-		setMenu(choices.length ? { value: next, name, options: choices } : undefined);
+		setMenu(
+			item.detail
+				? { value: next, name, cursor: item.from + item.start, explicit: true }
+				: undefined,
+		);
 		setIndex(-1);
 		setSelection(item);
 		onChange(next);
