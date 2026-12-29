@@ -1,6 +1,7 @@
 import { redactPayload } from "@vkma.dev/protocol";
 import {
 	apiSummary,
+	diffResponses,
 	formatDuration,
 	formatJson,
 	formatPayloadPreview,
@@ -35,7 +36,6 @@ import {
 import { memo, useCallback, useMemo, useState } from "react";
 import type { Call } from "./call";
 import { Tool, WrapTool, type TreeWrap } from "./Controls";
-import { diffResponses } from "./diff";
 import { filterEntries, replayCall, writeClipboard, type Entry, type ReplyFilter } from "./runtime";
 
 interface TimelineProps {
@@ -290,7 +290,7 @@ export function Timeline({ entries, clear, edit, copy, treeWrap }: TimelineProps
 						{diff && (
 							<div className="json">
 								{!diff.changes.length && (
-									<Placeholder>Ответы совпадают</Placeholder>
+									<Placeholder>В открытых данных отличий нет</Placeholder>
 								)}
 								{diff.changes.map(change => (
 									<div key={change.path}>

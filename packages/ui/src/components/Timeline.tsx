@@ -25,9 +25,26 @@ import {
 	WarningIcon,
 } from "./icons.tsx";
 import { IgnoredEventsEditor } from "./IgnoredEventsEditor.tsx";
+import { ResponseComparison } from "./ResponseComparison.tsx";
 import { Tooltip } from "./Tooltip.tsx";
 
 type EventFilter = "all" | "requests" | "events" | "errors" | "unanswered";
+
+type ResponseRef = Pick<WireEvent, "clientId" | "runId" | "seq"> & { method: string };
+
+function lookup(events: WireEvent[], ref?: ResponseRef) {
+	if (!ref) {
+		return;
+	}
+	const event = events.find(
+		e =>
+			e.runId === ref.runId &&
+			e.clientId === ref.clientId &&
+			e.seq === ref.seq &&
+			e.kind === "response",
+	);
+	return event && { event, method: ref.method };
+}
 
 const FILTER_TABS: { id: EventFilter; label: string; icon?: ReactNode }[] = [
 	{ id: "all", label: "All" },
@@ -118,6 +135,27 @@ export function Timeline({
 	const [paused, setPaused] = useState(false);
 	const [anchorSeq, setAnchorSeq] = useState<number | null>(null);
 	const [clearSeq, setClearSeq] = useState(0);
+	// Look up the pair before filtering by client. A user can pin Android
+	// and switch to iOS; ring eviction and session resets still remove rows.
+	const [pair, setPair] = useState<ResponseRef[]>([]);
+	const first = lookup(events, pair[0]);
+	const second = lookup(events, pair[1]);
+	if (pair.length && !first) {
+		setPair([]);
+	} else if (pair.length === 2 && !second) {
+		setPair(pair.slice(0, 1));
+	}
+	const comparison = useMemo(
+		() => ({
+			first: first?.event,
+			second: second?.event,
+			select: ({ clientId, runId, seq }: WireEvent, method: string) => {
+				const ref = { clientId, runId, seq, method };
+				setPair(current => (current[0] ? [current[0], ref] : [ref]));
+			},
+		}),
+		[first?.event, second?.event],
+	);
 
 	const maxSeq = events.reduce((max, event) => Math.max(max, event.seq), 0);
 
@@ -339,7 +377,13 @@ export function Timeline({
 				disabled={ordered.length === 0}
 				className="disabled:pointer-events-none disabled:opacity-40"
 			/>
-			<IconButton label="Clear timeline" onClick={() => setClearSeq(maxSeq)}>
+			<IconButton
+				label="Clear timeline"
+				onClick={() => {
+					setPair([]);
+					setClearSeq(maxSeq);
+				}}
+			>
 				<TrashIcon width={14} height={14} />
 			</IconButton>
 		</div>
@@ -372,6 +416,14 @@ export function Timeline({
 				</div>
 			</div>
 
+			{first && (
+				<ResponseComparison
+					first={first}
+					second={second}
+					clients={clients}
+					close={() => setPair([])}
+				/>
+			)}
 			<div className="scroll-area relative min-h-0 flex-1 divide-y divide-neutral-100 overflow-y-auto overflow-x-hidden dark:divide-neutral-800/60">
 				{empty ? (
 					<div className="flex h-full min-h-48 flex-col items-center justify-center gap-2 px-6 text-center">
@@ -402,6 +454,7 @@ export function Timeline({
 						>
 							{group.head.kind === "send" ? (
 								<RequestGroup
+									comparison={comparison}
 									onEdit={onEdit}
 									request={group.head}
 									response={group.response}
@@ -412,6 +465,7 @@ export function Timeline({
 								/>
 							) : (
 								<EventRow
+									comparison={comparison}
 									event={group.head}
 									clients={clients}
 									hideClient={hideClient}

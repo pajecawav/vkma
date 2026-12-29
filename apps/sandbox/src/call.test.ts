@@ -28,7 +28,7 @@ test("panel links open an editable request without wire credentials or tracking 
 	expect(sandboxLink("Custom", { message: "a".repeat(6001) })).toBeUndefined();
 	expect(sandboxLink("Custom", [])).toBeUndefined();
 });
-import { diffResponses } from "./diff";
+import { diffResponses } from "@vkma.dev/ui";
 import { inspectorUrl } from "./inspector";
 
 test("editing a request keeps the Inspector target but a clean share omits it", () => {

@@ -71,13 +71,18 @@ function KindChip({ kind, title }: { kind: "request" | "response" | "event"; tit
 }
 
 interface RowProps {
+	comparison?: {
+		first?: WireEvent;
+		second?: WireEvent;
+		select: (event: WireEvent, method: string) => void;
+	};
 	onEdit?: (request: Replay) => void;
 	event: WireEvent;
 	clients: ClientInfo[];
 	/** Embedded mode: every row belongs to the panel's own client. */
 	hideClient?: boolean;
-	/** Response-only: timestamp of the paired request. */
-	requestTs?: number;
+	/** Response-only: the paired request supplies the method and timestamp. */
+	request?: WireEvent;
 	animate: boolean;
 	indent?: boolean;
 	/** Adds the row's event name to the ignored set. */
@@ -88,7 +93,8 @@ const EventRow = memo(function Row({
 	event,
 	clients,
 	hideClient,
-	requestTs,
+	request,
+	comparison,
 	animate,
 	indent,
 	onEdit,
@@ -99,6 +105,7 @@ const EventRow = memo(function Row({
 		event.kind === "send" ? "request" : event.kind === "response" ? "response" : "event";
 	const isError = event.kind === "response" && event.ok === false;
 	const isOkResponse = event.kind === "response" && event.ok === true;
+	const selected = comparison?.first === event || comparison?.second === event;
 	const actions = useMemo(
 		() =>
 			open && event.kind === "send" ? replayActions(event.name, event.payload) : undefined,
@@ -153,9 +160,9 @@ const EventRow = memo(function Row({
 						event.name
 					)}
 				</span>
-				{requestTs !== undefined && (
+				{request && (
 					<span className="shrink-0 font-mono text-[11px] tabular-nums text-neutral-400 dark:text-neutral-500">
-						{formatDuration(requestTs, event.ts)}
+						{formatDuration(request.ts, event.ts)}
 					</span>
 				)}
 				{isOkResponse && (
@@ -193,6 +200,27 @@ const EventRow = memo(function Row({
 						<div className="scroll-area max-h-64 overflow-auto rounded-md border border-neutral-200 bg-white px-2 py-1 text-left dark:border-neutral-800 dark:bg-neutral-900">
 							<JsonTree value={event.payload} />
 						</div>
+						{kind === "response" && comparison && (
+							<button
+								type="button"
+								disabled={selected}
+								className="min-h-7 text-xs font-medium underline-offset-2 enabled:hover:underline disabled:text-neutral-500"
+								onClick={() =>
+									comparison.select(
+										event,
+										request
+											? (apiSummary(request)?.label ?? request.name)
+											: event.name,
+									)
+								}
+							>
+								{selected
+									? "Selected"
+									: comparison.first
+										? "Compare with selected"
+										: "Compare response"}
+							</button>
+						)}
 						{actions && (
 							<div className="flex flex-wrap items-center gap-x-4 text-xs font-medium">
 								{onEdit && source && (
@@ -234,6 +262,7 @@ const EventRow = memo(function Row({
 });
 
 export interface RequestGroupProps {
+	comparison?: RowProps["comparison"];
 	onEdit?: RowProps["onEdit"];
 	request: WireEvent;
 	response?: WireEvent;
@@ -246,6 +275,7 @@ export interface RequestGroupProps {
 
 /** A request and its paired response, rendered as one unit. */
 export const RequestGroup = memo(function RequestGroup({
+	comparison,
 	request,
 	response,
 	clients,
@@ -269,7 +299,8 @@ export const RequestGroup = memo(function RequestGroup({
 					event={response}
 					clients={clients}
 					hideClient={hideClient}
-					requestTs={request.ts}
+					request={request}
+					comparison={comparison}
 					animate={false}
 					indent
 					onIgnore={onIgnore}

@@ -273,6 +273,76 @@ it("finds redacted request and response content as a pair and distinguishes erro
 	expect(visible()).toEqual(["4"]);
 });
 
+it("compares the two clients across filters without retaining reset sessions or exposing credentials", async () => {
+	const clients = [
+		{ ...client, platform: "android" },
+		{ ...client, clientId: "c-2", platform: "ios" },
+	];
+	const rows = clients.flatMap(({ clientId }, i): WireEvent[] => [
+		{
+			...event(2 * i + 1),
+			clientId,
+			id: 1,
+			kind: "send",
+			direction: "out",
+			name: "VKWebAppCallAPIMethod",
+			payload: { method: "users.get", params: {} },
+		},
+		{
+			...event(2 * i + 2),
+			clientId,
+			id: 2,
+			kind: "response",
+			reqId: 1,
+			name: "Result",
+			payload: {
+				request_id: `wire-${i}`,
+				response: [{ name: "Same", city: i ? "Kazan" : "Moscow" }],
+				access_token: `credential-${i}`,
+				keys: [{ key: "access_token", value: `storage-secret-${i}` }],
+			},
+		},
+	]);
+	const view = (events: WireEvent[]) => <Timeline clients={clients} events={events} />;
+	const { node, render } = await mount(view(rows));
+	const panel = () => node.querySelector<HTMLElement>('[aria-label="Response comparison"]');
+	async function pick(seq: number) {
+		const row = node.querySelector(`[data-seq="${seq}"]`)!;
+		await act(async () => row.querySelector<HTMLButtonElement>("button")!.click());
+		await act(async () =>
+			[...row.querySelectorAll("button")]
+				.find(b => b.textContent?.startsWith("Compare"))!
+				.click(),
+		);
+	}
+	await pick(2);
+	expect(panel()!.textContent).toContain("Android");
+	const search = node.querySelector("input")!;
+	await act(async () => {
+		Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(
+			search,
+			"Kazan",
+		);
+		search.dispatchEvent(new Event("input", { bubbles: true }));
+	});
+	expect(node.querySelector('[data-seq="2"]')).toBeNull();
+	await pick(4);
+	const comparison = panel()!;
+	expect(comparison.textContent).toContain("VK API · users.get");
+	expect(comparison.textContent).toContain("iOS");
+	expect(comparison.querySelectorAll("tbody tr")).toHaveLength(1);
+	expect([...comparison.querySelectorAll("tbody tr > *")].map(cell => cell.textContent)).toEqual([
+		"$.response[0].city",
+		'"Moscow"',
+		'"Kazan"',
+	]);
+	await act(async () => comparison.querySelector("input")!.click());
+	expect(comparison.textContent).toContain("Same");
+	expect(comparison.textContent).not.toMatch(/wire-|credential-|storage-secret-/);
+	await render(view([{ ...rows[1]!, runId: "other" }, rows[3]!]));
+	expect(panel()).toBeNull();
+});
+
 describe("Timeline filter chrome", () => {
 	const chrome = (clients: ClientInfo[]) => (
 		<Timeline events={eventsUntil(3)} clients={clients} />
