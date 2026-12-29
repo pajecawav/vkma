@@ -108,6 +108,10 @@ body {
 .method input {
 	font: 14px/1.6 var(--font-mono);
 }
+/* The native resize handle owns the height, including beyond VKUI's auto-grow cap. */
+.editor .params {
+	max-block-size: none;
+}
 .params textarea {
 	font: 13px/1.6 var(--font-mono);
 	height: clamp(130px, 23vh, 300px);
