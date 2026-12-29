@@ -2,10 +2,11 @@ import type { ClientInfo, WireEvent } from "@vkma.dev/protocol";
 import { memo, useState } from "react";
 import { clientColor } from "../lib/colors.ts";
 import { formatDuration, formatPayloadPreview, formatTime, shortId } from "../lib/format.ts";
-import { sandboxLink } from "../lib/sandbox-call.ts";
+import { replayActions } from "../lib/sandbox-call.ts";
 import { scrubUrl } from "../lib/sensitive.ts";
 import { ClientDot } from "./ClientDot.tsx";
 import { CopyButton } from "./CopyButton.tsx";
+import type { Replay } from "./Execute.tsx";
 import { IconButton } from "./IconButton.tsx";
 import { ArrowOutIcon, CheckIcon, CrossIcon, DiamondIcon, EyeOffIcon } from "./icons.tsx";
 import { JsonTree } from "./JsonTree.tsx";
@@ -69,6 +70,7 @@ function KindChip({ kind, title }: { kind: "request" | "response" | "event"; tit
 }
 
 interface RowProps {
+	onEdit?: (request: Replay) => void;
 	event: WireEvent;
 	clients: ClientInfo[];
 	/** Embedded mode: every row belongs to the panel's own client. */
@@ -88,6 +90,7 @@ const EventRow = memo(function Row({
 	requestTs,
 	animate,
 	indent,
+	onEdit,
 	onIgnore,
 }: RowProps) {
 	const [open, setOpen] = useState(false);
@@ -95,7 +98,9 @@ const EventRow = memo(function Row({
 		event.kind === "send" ? "request" : event.kind === "response" ? "response" : "event";
 	const isError = event.kind === "response" && event.ok === false;
 	const isOkResponse = event.kind === "response" && event.ok === true;
-	const sandbox = open && kind === "request" && sandboxLink(event.name, event.payload);
+	const actions =
+		open && kind === "request" ? replayActions(event.name, event.payload) : undefined;
+	const source = actions && clients.find(c => c.clientId === event.clientId);
 
 	return (
 		<div data-seq={event.seq} className={`${indent ? "pl-5" : ""} ${animate ? "row-in" : ""}`}>
@@ -164,15 +169,38 @@ const EventRow = memo(function Row({
 						<div className="scroll-area max-h-64 overflow-auto rounded-md border border-neutral-200 bg-white px-2 py-1 text-left dark:border-neutral-800 dark:bg-neutral-900">
 							<JsonTree value={event.payload} />
 						</div>
-						{sandbox && (
-							<a
-								href={sandbox}
-								target="_blank"
-								rel="noopener noreferrer"
-								className="inline-flex min-h-7 items-center text-xs font-medium text-neutral-600 underline-offset-2 hover:underline dark:text-neutral-300"
-							>
-								Open in Sandbox
-							</a>
+						{actions && (
+							<div className="flex flex-wrap items-center gap-x-4 text-xs font-medium">
+								{onEdit && source && (
+									<button
+										type="button"
+										className="min-h-7 underline-offset-2 hover:underline"
+										onClick={() =>
+											onEdit({
+												draft: {
+													v: 1,
+													target: source.clientId,
+													name: actions.name,
+													paramsText: actions.paramsText,
+												},
+												sessionId: source.sessionId,
+											})
+										}
+									>
+										Edit &amp; Resend
+									</button>
+								)}
+								{actions.sandbox && (
+									<a
+										href={actions.sandbox}
+										target="_blank"
+										rel="noopener noreferrer"
+										className="inline-flex min-h-7 items-center text-xs font-medium text-neutral-600 underline-offset-2 hover:underline dark:text-neutral-300"
+									>
+										Open in Sandbox
+									</a>
+								)}
+							</div>
 						)}
 					</div>
 				</div>
@@ -182,6 +210,7 @@ const EventRow = memo(function Row({
 });
 
 export interface RequestGroupProps {
+	onEdit?: RowProps["onEdit"];
 	request: WireEvent;
 	response?: WireEvent;
 	clients: ClientInfo[];
@@ -198,6 +227,7 @@ export const RequestGroup = memo(function RequestGroup({
 	clients,
 	hideClient,
 	animate,
+	onEdit,
 	onIgnore,
 }: RequestGroupProps) {
 	return (
@@ -207,6 +237,7 @@ export const RequestGroup = memo(function RequestGroup({
 				clients={clients}
 				hideClient={hideClient}
 				animate={false}
+				onEdit={onEdit}
 				onIgnore={onIgnore}
 			/>
 			{response && (

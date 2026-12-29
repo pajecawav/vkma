@@ -31,7 +31,7 @@ export { ClientSelect } from "./components/ClientSelect.tsx";
 export type { ClientSelectProps } from "./components/ClientSelect.tsx";
 export { EventNameField } from "./components/EventNameField.tsx";
 export type { EventNameFieldProps } from "./components/EventNameField.tsx";
-export { Execute } from "./components/Execute.tsx";
+export { Execute, useRequestReplay } from "./components/Execute.tsx";
 export {
 	EMPTY_EXECUTE_DRAFT,
 	EXECUTE_DRAFT_STORAGE_KEY,

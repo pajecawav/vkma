@@ -6,6 +6,7 @@ import {
 	Rail,
 	type Section,
 	Timeline,
+	useRequestReplay,
 	TopBar,
 	UiProvider,
 } from "@vkma.dev/ui";
@@ -49,6 +50,7 @@ export function App() {
 		localStorage.setItem(SECTION_KEY, section);
 	}, [section]);
 
+	const replay = useRequestReplay(setSection);
 	const sections: Section[] = embeddedClientId
 		? ["timeline", "execute"]
 		: ["timeline", "execute", "clients"];
@@ -99,6 +101,7 @@ export function App() {
 								className={`flex min-h-0 min-w-0 flex-1 flex-col ${section === "timeline" ? "" : "hidden"}`}
 							>
 								<Timeline
+									onEdit={replay.edit}
 									events={connection.events}
 									clients={connection.clients}
 									hideClient={Boolean(embeddedClientId)}
@@ -113,6 +116,7 @@ export function App() {
 								className={`flex min-h-0 min-w-0 flex-1 flex-col ${section === "execute" ? "" : "hidden"}`}
 							>
 								<Execute
+									ref={replay.editor}
 									clients={connection.clients}
 									events={connection.events}
 									execute={connection.execute}

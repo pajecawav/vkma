@@ -1,7 +1,14 @@
 import type { ClientStatus, ExecResult, WireEvent } from "@vkma.dev/protocol";
 import { redactPayload } from "@vkma.dev/protocol";
-import { useLayoutEffect, useMemo, useRef, useState } from "react";
-import type { ReactNode } from "react";
+import {
+	useCallback,
+	useImperativeHandle,
+	useLayoutEffect,
+	useMemo,
+	useRef,
+	useState,
+} from "react";
+import type { ReactNode, Ref } from "react";
 import {
 	EMPTY_EXECUTE_DRAFT,
 	EMPTY_PARAMS,
@@ -117,7 +124,27 @@ function TokenForm({
 	);
 }
 
+export interface Replay {
+	draft: ExecuteDraft;
+	sessionId: string;
+}
+
+/** Both sections stay mounted. Opening a capture interrupts the previous
+ * wait and focuses the editor, without replacing the user's stored draft. */
+export function useRequestReplay(select: (section: "execute") => void) {
+	const editor = useRef<(request: Replay) => void>(null);
+	const edit = useCallback(
+		(request: Replay) => {
+			editor.current?.(request);
+			select("execute");
+		},
+		[select],
+	);
+	return { editor, edit };
+}
+
 export function Execute({
+	ref,
 	clients,
 	events,
 	execute,
@@ -128,6 +155,7 @@ export function Execute({
 	draft,
 	onDraftChange,
 }: {
+	ref?: Ref<(request: Replay) => void>;
 	clients: ClientStatus[];
 	events: WireEvent[];
 	execute: (
@@ -170,9 +198,12 @@ export function Execute({
 	// panel's own otherwise. One object, so an edit that touches two
 	// fields (picking an event also fills its params) is one update.
 	const [ownDraft, setOwnDraft] = useState<ExecuteDraft>(EMPTY_EXECUTE_DRAFT);
-	const form = draft ?? ownDraft;
+	const [replay, setReplay] = useState<Replay>();
+	const form = replay?.draft ?? draft ?? ownDraft;
 	const setForm = (next: ExecuteDraft): void => {
-		if (draft !== undefined) {
+		if (replay) {
+			setReplay({ ...replay, draft: next });
+		} else if (draft !== undefined) {
 			onDraftChange?.(next);
 		} else {
 			setOwnDraft(next);
@@ -194,7 +225,20 @@ export function Execute({
 	// disconnected. A target restored from a draft outlives its client on
 	// a page reload: resolveExecuteTarget then follows it to the same
 	// page's new client before giving up.
-	const activeTarget = fixedClientId ?? resolveExecuteTarget(clients, target, form.targetUrl);
+	// Never silently replay a capture on another device or a reloaded page.
+	const stale =
+		replay &&
+		!clients.some(
+			c =>
+				c.clientId === target &&
+				c.sessionId === replay.sessionId &&
+				(!fixedClientId || fixedClientId === target),
+		);
+	const activeTarget = replay
+		? stale
+			? ""
+			: target
+		: (fixedClientId ?? resolveExecuteTarget(clients, target, form.targetUrl));
 	const client = clients.find(item => item.clientId === activeTarget);
 	const appId = clientAppId(client);
 	// ExecuteDraft is persisted and replicated by some consumers. Only the
@@ -220,8 +264,32 @@ export function Execute({
 	// call's late settlement (real result or the store's 60s timeout) finds
 	// a stale token and is ignored.
 	const pendingTokenRef = useRef(0);
+	const editor = useRef<HTMLElement>(null);
+	const focusOnOpen = useRef(false);
+	const openDraft = useCallback((request?: Replay) => {
+		pendingTokenRef.current++;
+		focusOnOpen.current = true;
+		setPending(undefined);
+		setReplay(request);
+	}, []);
+	// The section is display:none until the navigation commits.
+	useLayoutEffect(() => {
+		if (focusOnOpen.current && editor.current) {
+			focusOnOpen.current = false;
+			editor.current.scrollTop = 0;
+			editor.current.focus();
+		}
+	});
+	useImperativeHandle(ref, () => openDraft, [openDraft]);
 
 	const pickTarget = (next: string) => {
+		if (replay) {
+			const selected = clients.find(c => c.clientId === next);
+			if (selected) {
+				setReplay({ draft: { ...form, target: next }, sessionId: selected.sessionId });
+			}
+			return;
+		}
 		setForm({
 			...form,
 			target: next,
@@ -318,7 +386,7 @@ export function Execute({
 		try {
 			const auth = request.name === authMethod;
 			const result =
-				auth || linked || variables?.used
+				replay || auth || linked || variables?.used
 					? await execute(activeTarget, request.name, request.params, client?.sessionId)
 					: await execute(activeTarget, request.name, request.params);
 			if (pendingTokenRef.current !== token) {
@@ -405,10 +473,29 @@ export function Execute({
 
 	return (
 		<section
+			ref={editor}
+			tabIndex={-1}
 			className="scroll-area min-h-0 min-w-0 flex-1 overflow-y-auto p-4 sm:p-6"
 			aria-label="Execute"
 		>
 			<div className="mx-auto flex max-w-xl flex-col gap-4">
+				{replay && (
+					<div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+						<span className="font-medium">Edit &amp; Resend</span>
+						<Button onClick={() => openDraft()}>Back to draft</Button>
+						{stale && (
+							<span
+								role="status"
+								className="basis-full text-amber-700 dark:text-amber-400"
+							>
+								Original session ended.{" "}
+								{fixedClientId || !clients.length
+									? "Open a new request from the timeline."
+									: "Select a target to continue."}
+							</span>
+						)}
+					</div>
+				)}
 				{clients.length === 0 ? (
 					(emptyState ?? (
 						<p className="rounded-lg border border-neutral-200 bg-white p-4 text-xs leading-relaxed text-neutral-500 dark:border-neutral-800 dark:bg-neutral-900">

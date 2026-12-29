@@ -8,6 +8,7 @@ import {
 	GlobeIcon,
 	Rail,
 	Timeline,
+	useRequestReplay,
 	TopBar,
 	UiProvider,
 	type Section,
@@ -158,6 +159,7 @@ function Sections({ connection }: { connection: InspectConnection }) {
 		return stored === "execute" || stored === "clients" ? stored : "timeline";
 	});
 	const ignoredEvents = useIgnoredEventsSettings();
+	const replay = useRequestReplay(setSection);
 
 	// Sections stay mounted (display-none) so in-progress state survives.
 	return (
@@ -171,6 +173,7 @@ function Sections({ connection }: { connection: InspectConnection }) {
 				className={`flex min-h-0 min-w-0 flex-1 flex-col ${section === "timeline" ? "" : "hidden"}`}
 			>
 				<Timeline
+					onEdit={replay.edit}
 					events={connection.events}
 					clients={connection.clients}
 					emptyStateHint={
@@ -192,6 +195,7 @@ function Sections({ connection }: { connection: InspectConnection }) {
 				className={`flex min-h-0 min-w-0 flex-1 flex-col ${section === "execute" ? "" : "hidden"}`}
 			>
 				<Execute
+					ref={replay.editor}
 					clients={connection.clients}
 					events={connection.events}
 					execute={connection.execute}

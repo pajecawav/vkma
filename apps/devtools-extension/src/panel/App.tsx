@@ -8,6 +8,7 @@ import {
 	PanelRightIcon,
 	Rail,
 	Timeline,
+	useRequestReplay,
 	TopBar,
 	UiProvider,
 	type Section,
@@ -132,6 +133,7 @@ function Sections({
 	});
 	const ignoredEvents = useIgnoredEventsSettings();
 	const executeDraft = useExecuteDraft(tabId);
+	const replay = useRequestReplay(setSection);
 
 	// A frameFocus flash: the matching card wears a colored ring for a
 	// beat. The event may land while this panel is a background tab
@@ -179,6 +181,7 @@ function Sections({
 				className={`flex min-h-0 min-w-0 flex-1 flex-col ${section === "timeline" ? "" : "hidden"}`}
 			>
 				<Timeline
+					onEdit={replay.edit}
 					events={events}
 					clients={clients}
 					emptyStateHint={
@@ -199,6 +202,7 @@ function Sections({
 				className={`flex min-h-0 min-w-0 flex-1 flex-col ${section === "execute" ? "" : "hidden"}`}
 			>
 				<Execute
+					ref={replay.editor}
 					clients={clients}
 					events={events}
 					execute={execute}

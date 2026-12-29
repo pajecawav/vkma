@@ -198,12 +198,21 @@ export function replayRequest(name: string, payload: unknown) {
 	return apiParams(call)?.["access_token"] ? attachToken(call) : call;
 }
 
-export function sandboxLink(name: string, payload: unknown) {
+export function replayActions(name: string, payload: unknown) {
 	try {
 		const call = replayRequest(name, payload);
+		const paramsText = JSON.stringify(call.params, null, 2);
 		const encoded = isShareable(call) && encodeCall(call);
-		return encoded ? `https://vk.ru/app${sandboxAppId}#call=${encoded}` : undefined;
+		return {
+			name: call.name,
+			paramsText,
+			sandbox: encoded ? `https://vk.ru/app${sandboxAppId}#call=${encoded}` : undefined,
+		};
 	} catch {
 		return undefined;
 	}
+}
+
+export function sandboxLink(name: string, payload: unknown) {
+	return replayActions(name, payload)?.sandbox;
 }

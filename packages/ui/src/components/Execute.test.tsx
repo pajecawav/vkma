@@ -1,11 +1,12 @@
 // @vitest-environment happy-dom
-import type { ClientStatus, ExecResult } from "@vkma.dev/protocol";
+import type { ClientStatus, ExecResult, WireEvent } from "@vkma.dev/protocol";
 import { act } from "react";
 import type { ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { EMPTY_PARAMS, parseExecuteDraft, type ExecuteDraft } from "../lib/execute-draft.ts";
-import { Execute } from "./Execute.tsx";
+import { Execute, useRequestReplay } from "./Execute.tsx";
+import { Timeline } from "./Timeline.tsx";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -89,6 +90,99 @@ afterEach(() => {
 		act(() => root.unmount());
 		node.remove();
 	}
+});
+
+describe("Edit & Resend", () => {
+	const source = client({ appId: "42" });
+	const other = client({ clientId: "c-2", sessionId: "s-2" });
+	const select = vi.fn();
+	const save = vi.fn();
+	function Panel({ clients, event }: { clients: ClientStatus[]; event: Partial<WireEvent> }) {
+		const replay = useRequestReplay(select);
+		const events: WireEvent[] = [
+			{
+				id: 1,
+				seq: 1,
+				ts: 0,
+				clientId: "c-1",
+				runId: "run",
+				kind: "send",
+				direction: "out",
+				name: "VKWebAppGetUserInfo",
+				payload: { user_id: 1, request_id: "wire" },
+				...event,
+			},
+		];
+		return (
+			<>
+				<Timeline clients={clients} events={events} onEdit={replay.edit} />
+				<Execute
+					ref={replay.editor}
+					clients={clients}
+					events={events}
+					execute={execute}
+					draft={parseExecuteDraft({ v: 1, name: "Unrelated" })}
+					onDraftChange={save}
+				/>
+			</>
+		);
+	}
+	async function click(node: HTMLElement, label: string) {
+		await act(async () => {
+			[...node.querySelectorAll("button")].find(b => b.textContent === label)!.click();
+		});
+	}
+	async function open(event: Partial<WireEvent>) {
+		const view = await mount(<Panel clients={[source, other]} event={event} />);
+		await act(async () =>
+			view.node.querySelector<HTMLButtonElement>("[data-seq] > button")!.click(),
+		);
+		await click(view.node, "Edit & Resend");
+		expect(select).toHaveBeenCalledWith("execute");
+		expect(execute).not.toHaveBeenCalled();
+		return view;
+	}
+	it("sends only on demand to the source session, leaving the normal draft intact", async () => {
+		const { node, render } = await open({});
+		expect(JSON.parse(paramsField(node)!.value)).toEqual({ user_id: 1 });
+		await typeInto(paramsField(node)!, '{"user_id":2}');
+		await click(node, "Send");
+		expect(execute).toHaveBeenCalledWith("c-1", "VKWebAppGetUserInfo", { user_id: 2 }, "s-1");
+		await render(<Panel clients={[other]} event={{}} />);
+		expect(sendButton(node)!.disabled).toBe(true);
+		await render(<Panel clients={[client({ sessionId: "new" }), other]} event={{}} />);
+		expect(sendButton(node)!.disabled).toBe(true);
+		await click(node, "Back to draft");
+		expect(eventField(node)!.value).toBe("Unrelated");
+		expect(save).not.toHaveBeenCalled();
+	});
+	it("replaces a captured OK credential and waits for the panel's own token", async () => {
+		const { node } = await open({
+			name: "VKWebAppCallAPIMethod",
+			payload: {
+				use_local: true,
+				method: "users.getCurrentUser",
+				params: { access_token: "from-wire" },
+			},
+		});
+		expect(JSON.parse(paramsField(node)!.value).params).toEqual({
+			access_token: "{{local_access_token}}",
+		});
+		expect(sendButton(node)!.disabled).toBe(true);
+		execute.mockResolvedValueOnce({ status: "ok", payload: { local_access_token: "fresh" } });
+		await click(node, "Get OK token");
+		await click(node, "Send");
+		expect(execute).toHaveBeenLastCalledWith(
+			"c-1",
+			"VKWebAppCallAPIMethod",
+			{
+				use_local: true,
+				method: "users.getCurrentUser",
+				params: { access_token: "fresh" },
+			},
+			"s-1",
+		);
+	});
 });
 
 describe("Execute draft", () => {

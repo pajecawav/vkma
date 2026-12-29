@@ -12,6 +12,7 @@ import { type TimelineGroup, timelineJson } from "../lib/timeline-copy.ts";
 import { ClientSelect } from "./ClientSelect.tsx";
 import { CopyButton } from "./CopyButton.tsx";
 import { RequestGroup, EventRow } from "./EventRow.tsx";
+import type { Replay } from "./Execute.tsx";
 import { IconButton } from "./IconButton.tsx";
 import { EyeOffIcon, PauseIcon, PlayIcon, Settings2Icon, TrashIcon } from "./icons.tsx";
 import { IgnoredEventsEditor } from "./IgnoredEventsEditor.tsx";
@@ -81,7 +82,9 @@ export function Timeline({
 	hideClient = false,
 	emptyStateHint,
 	ignoredEvents,
+	onEdit,
 }: {
+	onEdit?: (request: Replay) => void;
 	events: WireEvent[];
 	clients: ClientInfo[];
 	/** Embedded mode: rows always belong to this panel's client. */
@@ -378,6 +381,7 @@ export function Timeline({
 						>
 							{group.head.kind === "send" ? (
 								<RequestGroup
+									onEdit={onEdit}
 									request={group.head}
 									response={group.response}
 									clients={clients}
