@@ -1,0 +1,57 @@
+{
+	"name": "@vkma.dev/ok-api-schema",
+	"version": "0.0.0",
+	"description": "Unofficial JSON Schema and TypeScript request types for the Odnoklassniki REST API",
+	"type": "module",
+	"license": "MIT",
+	"author": "pajecawav",
+	"homepage": "https://github.com/pajecawav/vkma/tree/master/packages/ok-api-schema#readme",
+	"repository": {
+		"type": "git",
+		"url": "git+https://github.com/pajecawav/vkma.git",
+		"directory": "packages/ok-api-schema"
+	},
+	"publishConfig": {
+		"access": "public"
+	},
+	"engines": {
+		"node": ">=22.18.0"
+	},
+	"sideEffects": false,
+	"main": "./dist/index.js",
+	"types": "./dist/index.d.ts",
+	"exports": {
+		".": {
+			"types": "./dist/index.d.ts",
+			"import": "./dist/index.js"
+		},
+		"./catalogue": {
+			"types": "./dist/catalogue.d.ts",
+			"import": "./dist/catalogue.js"
+		},
+		"./requests.json": "./schema/requests.json",
+		"./package.json": "./package.json"
+	},
+	"files": [
+		"dist",
+		"schema/requests.json",
+		"SOURCES.md"
+	],
+	"scripts": {
+		"update-schema": "node scripts/update.ts",
+		"generate": "node scripts/generate.ts",
+		"build": "pnpm generate && tsdown",
+		"dev": "pnpm generate && tsdown --watch",
+		"lint:package": "publint",
+		"test": "pnpm generate && vitest run"
+	},
+	"devDependencies": {
+		"@pajecawav/json2code": "catalog:",
+		"@types/node": "catalog:",
+		"ajv": "^8.20.0",
+		"cheerio": "^1.2.0",
+		"publint": "catalog:",
+		"tsdown": "catalog:",
+		"vitest": "catalog:"
+	}
+}

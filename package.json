@@ -15,7 +15,7 @@
 		"playground:tunnel": "pnpm playground:prepare && pnpm --filter @vkma.dev/playground dev:tunnel",
 		"playground:prepare": "pnpm --filter '@vkma.dev/playground^...' run build",
 		"format": "pt format",
-		"lint": "pnpm --filter @vkma.dev/api-schema --filter @vkma.dev/bridge-schema generate && pt lint",
+		"lint": "pnpm --filter @vkma.dev/api-schema --filter @vkma.dev/ok-api-schema --filter @vkma.dev/bridge-schema generate && pt lint",
 		"test": "pnpm -r --if-present test",
 		"update-schema": "git submodule update --remote packages/api-schema/schema && pnpm --filter @vkma.dev/api-schema generate",
 		"changeset:status": "changeset status --verbose",

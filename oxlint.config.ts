@@ -8,6 +8,7 @@ export default defineOxlintConfig({
 		"**/packages/api-schema/schema",
 		"**/packages/api-schema/src/generated",
 		"**/packages/api-schema/.schema-transformed",
+		"**/packages/ok-api-schema/src/generated",
 		"**/packages/bridge-schema/schema",
 		"**/packages/bridge-schema/src/generated",
 		"**/packages/bridge-schema/src/index.ts",

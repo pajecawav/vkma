@@ -1,0 +1,15 @@
+# OK REST request sources
+
+Checked 2026-12-29. **The [OK REST catalogue](https://apiok.ru/dev/methods/rest/) is still the official method reference.** Both [VK’s OK integration guide](https://dev.vk.ru/ru/ok/development/api) and [VK’s SDK guidance](https://github.com/VKCOM/vk-dev-agent-kit/blob/d5ad64b0e338583749667f0835ab9e6205904e6d/packages/dev-skills/vk-mini-apps-sdk-integration/references/vk-api.md) link to it. [OK moved creation of games and mini apps to VK Mini Apps](https://apiok.ru/apps/fast); that notice concerns registration, not retirement of REST.
+
+## What can be extracted
+
+- No public OK REST OpenAPI document, JSON Schema or documented request metadata feed was found in the [OK developer docs](https://apiok.ru/dev/), [OK repositories](https://github.com/orgs/odnoklassniki/repositories) or [VK repositories](https://github.com/orgs/VKCOM/repositories). [VKCOM/vk-api-schema](https://github.com/VKCOM/vk-api-schema) describes VK API, not OK.
+- The site’s [menu JSON](https://apiok.ru/res/menu.json) lists 35 groups and 194 entries under `dev → methods → rest` at inspection. Leaves contain only `title` and `url`. Use the supplied paths: [vk.notifications](https://apiok.ru/dev/methods/rest/vk.notifications/) is a dotted group.
+- Method pages contain HTML request tables and some `data-json` type hints. In [users.getInfo](https://apiok.ru/dev/methods/rest/users/users.getInfo), `uids` has the hint `"String"`, the label `String[]`, and prose specifying comma-separated IDs, at most 100. `fields` has an enum hint, yet VK’s example sends `"first_name,last_name"`. Requiredness, serialization and limits cannot be derived from the hints alone. [Common REST parameters](https://apiok.ru/dev/methods/) are documented separately.
+
+## What a mini app can call
+
+- For user calls, [VK’s OK guide](https://dev.vk.ru/en/ok/development/api) specifies `VKWebAppGetAuthToken` with `append_local: true`, then `VKWebAppCallAPIMethod` with top-level `use_local: true` and `params.access_token` set to `local_access_token`. The OK example omits VK’s `v`. [VK Bridge’s generic types](https://github.com/VKCOM/vk-bridge/blob/0ff94a5d2555c891c84180d0dd88b23cd0b8580b/packages/core/src/types/data.ts#L1125-L1129) differ; follow the [OK-specific event table](https://dev.vk.ru/ru/ok/development/bridge) for routing.
+- Catalogue membership does not imply client access. Check [app permissions](https://apiok.ru/ext/oauth/permissions) and session rules: [users.getCurrentUser](https://apiok.ru/dev/methods/rest/users/users.getCurrentUser) requires a session and `GET_EMAIL` for email; [payment.getDailyTransactionsFromServer](https://apiok.ru/dev/methods/rest/payment/payment.getDailyTransactionsFromServer) forbids a session. [callbacks.payment](https://apiok.ru/dev/methods/rest/callbacks/) is an incoming server notification.
+- For app calls, use [server-side signed REST](https://dev.vk.ru/en/ok/development/api). Keep the app secret on the server; [VK explicitly prohibits service-key calls through Bridge](https://dev.vk.ru/ru/bridge/VKWebAppCallAPIMethod).
