@@ -1,5 +1,6 @@
 import { redactPayload } from "@vkma.dev/protocol";
 import {
+	apiSummary,
 	formatDuration,
 	formatJson,
 	formatPayloadPreview,
@@ -66,6 +67,7 @@ const Row = memo(function Row({
 	const Chevron = open ? Icon16Dropdown : Icon16Chevron;
 	const call = replayCall(head);
 	const payload = call?.params ?? head.payload;
+	const api = apiSummary(head);
 	return (
 		<div className="event" data-open={open}>
 			<Tappable
@@ -77,11 +79,20 @@ const Row = memo(function Row({
 				<span className="event-line">
 					<Chevron className="muted" />
 					<Kind className={request ? "" : "muted"} />
-					<code>{head.name}</code>
+					<code>
+						{api ? (
+							<>
+								{api.service}
+								<span className="api-suffix"> API ·</span> {api.method}
+							</>
+						) : (
+							head.name
+						)}
+					</code>
 					{internal && <small>служ.</small>}
 					{!open && (
 						<span className="preview">
-							{formatPayloadPreview(redactPayload(payload, "preview"))}
+							{formatPayloadPreview(redactPayload(api?.params ?? payload, "preview"))}
 						</span>
 					)}
 					<time>{formatTime(head.ts).slice(0, 8)}</time>
@@ -99,6 +110,7 @@ const Row = memo(function Row({
 			</Tappable>
 			{open && (
 				<div className="event-body">
+					{api && <code className="response-name">{head.name}</code>}
 					<div className="json">
 						<JsonTree ru write={writeClipboard} value={payload} wrap={wrap} />
 					</div>

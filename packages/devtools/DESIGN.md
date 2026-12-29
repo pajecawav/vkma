@@ -69,13 +69,16 @@ event, matching the wire.
 - **Rail** — icon+label nav (Timeline / Execute / Clients); left column
   ≥640px, segmented top bar below (the panel lives in small overlays).
   Embedded panels drop the Clients entry.
-- **Timeline** — filter row (search, All/Requests/Events segmented
+- **Timeline** — filter row (search, All/Requests/Events/Errors/Unanswered segmented
   control, client switcher once more than one client is connected, pause
   with the buffered count pinned to its corner, copy filtered log, clear) over the ledger:
   request groups with nested responses, standalone event rows, payload
-  expands into a JsonTree with copy. The filter row is single only where
+  expands into a JsonTree with copy. API requests show the inner method;
+  below 384px the client badge shrinks to its dot and API labels to VK/OK.
+  Expanding reveals the Bridge name and Edit & Resend. Search matches names
+  (including regex) and literal text in masked JSON. The filter row is single only where
   everything fits at its natural size — the search keeps its 160px;
-  below 576px (768px with a client switcher), actions sit beside search
+  below 672px (896px with a client switcher), actions sit beside search
   and the selector and tabs move to the second row.
 - **Execute** — target select (hidden in embedded mode), event name input
   with the Base UI Autocomplete popup (bridge catalogue + session-seen

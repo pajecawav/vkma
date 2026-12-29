@@ -191,6 +191,88 @@ it("copies the filtered, paused ledger with complete pairs and no hidden rows or
 	expect(copy.disabled).toBe(true);
 });
 
+it("finds redacted request and response content as a pair and distinguishes errors from unanswered sends", async () => {
+	const send = {
+		...event(1),
+		kind: "send",
+		direction: "out",
+		name: "VKWebAppCallAPIMethod",
+	} as const;
+	const rows: WireEvent[] = [
+		{
+			...send,
+			payload: {
+				method: "users.get",
+				params: { user_ids: "8234", access_token: "wire-secret" },
+			},
+		},
+		{
+			...event(2),
+			name: "Failed",
+			kind: "response",
+			reqId: 1,
+			ok: false,
+			payload: {
+				error_data: { reason: "No access [42]", url: "https://app.test/?sign=wire-secret" },
+			},
+		},
+		{
+			...send,
+			id: 3,
+			seq: 3,
+			payload: { use_local: true, method: "users.getInfo", params: {} },
+		},
+		{
+			...event(4),
+			name: "OKWebAppCallAPIMethod",
+			kind: "send",
+			direction: "out",
+			payload: { method: "photos.getPhotos" },
+		},
+		{ ...event(5), payload: { keys: [{ key: "access_token", value: "wire-secret" }] } },
+		{ ...event(6), kind: "response", reqId: 0, ok: true },
+	];
+	const { node, render } = await mount(<Timeline clients={[client]} events={rows} />);
+	const visible = () =>
+		[...node.querySelectorAll("[data-seq]")].map(el => el.getAttribute("data-seq"));
+	const field = node.querySelector("input")!;
+	async function search(text: string) {
+		await act(async () => {
+			Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(
+				field,
+				text,
+			);
+			field.dispatchEvent(new Event("input", { bubbles: true }));
+		});
+	}
+	expect(node.textContent).toContain("VK API · users.get");
+	expect(node.textContent).toContain("OK API · users.getInfo");
+	expect(node.textContent).toContain("OK API · photos.getPhotos");
+	expect(node.textContent).not.toContain("wire-secret");
+	for (const term of ["8234", "NO ACCESS [42]", "error_data", "^users\\.get$", "^Failed$"]) {
+		await search(term);
+		expect(visible()).toEqual(["1", "2"]);
+	}
+	await search("wire-secret");
+	expect(visible()).toEqual([]);
+	await search("VKWebAppCallAPIMethod");
+	expect(visible()).toEqual(["3", "1", "2"]);
+	await act(async () => node.querySelector<HTMLButtonElement>('[aria-label="Errors"]')!.click());
+	expect(visible()).toEqual(["1", "2"]);
+	await search("");
+	await act(async () =>
+		node.querySelector<HTMLButtonElement>('[aria-label="Unanswered requests"]')!.click(),
+	);
+	expect(visible()).toEqual(["4", "3"]);
+	await render(
+		<Timeline
+			clients={[client]}
+			events={[...rows, { ...event(7), kind: "response", reqId: 3, ok: true }]}
+		/>,
+	);
+	expect(visible()).toEqual(["4"]);
+});
+
 describe("Timeline filter chrome", () => {
 	const chrome = (clients: ClientInfo[]) => (
 		<Timeline events={eventsUntil(3)} clients={clients} />
@@ -203,20 +285,20 @@ describe("Timeline filter chrome", () => {
 	it("keeps the search at its full width in the single row", async () => {
 		const { node } = await mount(chrome([client]));
 		const search = rows(node)[0]?.querySelector<HTMLInputElement>(
-			'input[aria-label="Filter by event name"]',
+			'input[aria-label="Search names, parameters and responses"]',
 		);
 		expect(search?.className).toContain("min-w-40");
 		expect(search?.className).not.toContain("min-w-24");
-		expect(search?.placeholder).toBe("Filter events…");
+		expect(search?.placeholder).toBe("Search events…");
 	});
 
 	it("switches to one row only where it fits, later with the client filter", async () => {
 		const one = rows((await mount(chrome([client]))).node);
-		expect(one[0]?.className).toContain("@xl:flex");
-		expect(one[1]?.className).toContain("@xl:hidden");
+		expect(one[0]?.className).toContain("@2xl:flex");
+		expect(one[1]?.className).toContain("@2xl:hidden");
 
 		const two = rows((await mount(chrome([client, { ...client, clientId: "c-2" }]))).node);
-		expect(two[0]?.className).toContain("@3xl:flex");
-		expect(two[1]?.className).toContain("@3xl:hidden");
+		expect(two[0]?.className).toContain("@4xl:flex");
+		expect(two[1]?.className).toContain("@4xl:hidden");
 	});
 });

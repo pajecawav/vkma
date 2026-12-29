@@ -77,13 +77,14 @@ export function ClientSelect({
 				aria-label={ariaLabel}
 				className={`flex min-w-0 cursor-pointer items-center rounded-md border border-neutral-200 bg-white text-left text-neutral-800 outline-none focus-visible:border-neutral-400 dark:border-neutral-800 dark:bg-neutral-900 dark:text-neutral-200 ${triggerSize} ${className ?? ""}`}
 			>
-				{/* The dot slot is always reserved: alignItemWithTrigger aligns
+				{/* Except for the narrow "All clients" trigger, reserve the dot slot:
+				    alignItemWithTrigger aligns
 				    the selected item's text with the Value's edge, so the chain
 				    [padding][dot][gap] must be identical in the trigger and the
 				    items. Otherwise the popup shifts horizontally. */}
 				<span
 					aria-hidden="true"
-					className={`size-1.5 shrink-0 rounded-[2px] ${selected?.clientId === undefined ? "bg-transparent" : clientColor(selected.clientId).dot}`}
+					className={`size-1.5 shrink-0 rounded-[2px] ${selected?.clientId === undefined ? "bg-transparent @max-sm:hidden" : clientColor(selected.clientId).dot}`}
 				/>
 				<BaseSelect.Value className="min-w-0 flex-1 truncate">
 					{selected?.label}

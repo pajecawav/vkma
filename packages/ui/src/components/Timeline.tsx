@@ -9,21 +9,32 @@ import {
 } from "../lib/ignored-events.ts";
 import { compileNameFilter } from "../lib/name-filter.ts";
 import { type TimelineGroup, timelineJson } from "../lib/timeline-copy.ts";
+import { timelineSearch } from "../lib/timeline-search.ts";
 import { ClientSelect } from "./ClientSelect.tsx";
 import { CopyButton } from "./CopyButton.tsx";
 import { RequestGroup, EventRow } from "./EventRow.tsx";
 import type { Replay } from "./Execute.tsx";
 import { IconButton } from "./IconButton.tsx";
-import { EyeOffIcon, PauseIcon, PlayIcon, Settings2Icon, TrashIcon } from "./icons.tsx";
+import {
+	ClockIcon,
+	EyeOffIcon,
+	PauseIcon,
+	PlayIcon,
+	Settings2Icon,
+	TrashIcon,
+	WarningIcon,
+} from "./icons.tsx";
 import { IgnoredEventsEditor } from "./IgnoredEventsEditor.tsx";
 import { Tooltip } from "./Tooltip.tsx";
 
-type EventFilter = "all" | "requests" | "events";
+type EventFilter = "all" | "requests" | "events" | "errors" | "unanswered";
 
-const FILTER_TABS: { id: EventFilter; label: string }[] = [
+const FILTER_TABS: { id: EventFilter; label: string; icon?: ReactNode }[] = [
 	{ id: "all", label: "All" },
 	{ id: "requests", label: "Requests" },
 	{ id: "events", label: "Events" },
+	{ id: "errors", label: "Errors", icon: <WarningIcon width={14} height={14} /> },
+	{ id: "unanswered", label: "Unanswered requests", icon: <ClockIcon width={14} height={14} /> },
 ];
 
 /** Everything the timeline needs to run the ignored-events feature. The
@@ -72,6 +83,12 @@ function buildGroups(events: WireEvent[], filter: EventFilter): TimelineGroup[] 
 	}
 	if (filter === "events") {
 		return groups.filter(group => group.head.kind === "event");
+	}
+	if (filter === "errors") {
+		return groups.filter(({ head, response }) => (response ?? head).ok === false);
+	}
+	if (filter === "unanswered") {
+		return groups.filter(({ head, response }) => head.kind === "send" && !response);
 	}
 	return groups;
 }
@@ -143,11 +160,11 @@ export function Timeline({
 	const groups = useMemo(() => {
 		// Match after pairing: even an exact method or response search keeps
 		// both halves together, and ignored requests never leak orphan replies.
-		const matches = compileNameFilter(query);
+		const matches = timelineSearch(query, compileNameFilter(query));
 		return buildGroups(visible, filter).filter(
 			({ head, response }) =>
 				!ignoredSet?.has(head.name.toLowerCase()) &&
-				(!matches || matches(head.name) || (response && matches(response.name))),
+				(matches(head) || (response && matches(response))),
 		);
 	}, [visible, filter, ignoredSet, query]);
 
@@ -174,6 +191,8 @@ export function Timeline({
 
 	const empty =
 		ordered.length === 0 &&
+		filter === "all" &&
+		clientFilter === "all" &&
 		query === "" &&
 		buffered === 0 &&
 		// "Waiting" only when nothing is actually being filtered away: an
@@ -184,21 +203,21 @@ export function Timeline({
 	// a stacked variant for narrow ones. Container queries pick the visible
 	// copy; display:none keeps the hidden one out of the a11y tree.
 	// A single row is only used where it fits at natural sizes — the search
-	// never shrinks below its placeholder. Budget ~527px for search (160),
-	// tabs (~171), five actions (156), gaps and padding (40), plus up to
-	// 184px with a client selector. Stack below 576 / 768px respectively.
+	// never shrinks below its placeholder. Budget ~591px for search (160),
+	// tabs (~227), five actions (156), gaps and padding (48), plus up to
+	// 184px with a client selector. Stack below 672 / 896px respectively.
 	// The select also stays rendered while a non-`all` filter is active
 	// even with a single client left. Otherwise the filter would pin the
 	// feed to a departed client with no control to reset it.
 	const showClientFilter = !hideClient && (clients.length > 1 || clientFilter !== "all");
 	const search = (className: string) => (
-		<Tooltip content="Case-insensitive; accepts regex (foo|bar, Get.*Info)">
+		<Tooltip content="Search names and JSON. Names also accept regex (foo|bar, Get.*Info).">
 			<input
 				type="search"
 				value={query}
 				onChange={event => setQuery(event.target.value)}
-				placeholder="Filter events…"
-				aria-label="Filter by event name"
+				placeholder="Search events…"
+				aria-label="Search names, parameters and responses"
 				className={`h-7 rounded-md border border-neutral-200 bg-white px-2.5 text-xs text-neutral-800 placeholder:text-neutral-400 focus:border-neutral-400 dark:border-neutral-800 dark:bg-neutral-900 dark:text-neutral-200 dark:placeholder:text-neutral-500 ${className}`}
 			/>
 		</Tooltip>
@@ -223,20 +242,22 @@ export function Timeline({
 			aria-label="Event type"
 		>
 			{FILTER_TABS.map(tab => (
-				<button
-					key={tab.id}
-					type="button"
-					role="tab"
-					aria-selected={filter === tab.id}
-					onClick={() => setFilter(tab.id)}
-					className={`h-6 rounded-[4px] px-2.5 text-xs font-medium ${
-						filter === tab.id
-							? "bg-neutral-800 text-white dark:bg-neutral-100 dark:text-neutral-900"
-							: "text-neutral-500 hover:text-neutral-800 dark:hover:text-neutral-200"
-					}`}
-				>
-					{tab.label}
-				</button>
+				<Tooltip key={tab.id} content={tab.label} disabled={!tab.icon}>
+					<button
+						type="button"
+						role="tab"
+						aria-label={tab.label}
+						aria-selected={filter === tab.id}
+						onClick={() => setFilter(tab.id)}
+						className={`grid h-6 place-items-center rounded-[4px] text-xs font-medium ${tab.icon ? "w-7" : "px-1.5 @sm:px-2.5"} ${
+							filter === tab.id
+								? "bg-neutral-800 text-white dark:bg-neutral-100 dark:text-neutral-900"
+								: "text-neutral-500 hover:text-neutral-800 dark:hover:text-neutral-200"
+						}`}
+					>
+						{tab.icon ?? tab.label}
+					</button>
+				</Tooltip>
 			))}
 		</div>
 	);
@@ -328,7 +349,7 @@ export function Timeline({
 		<section className="@container flex min-h-0 min-w-0 flex-1 flex-col" aria-label="Timeline">
 			<div
 				className={`hidden h-11 shrink-0 items-center gap-2 border-b border-neutral-200 px-3 dark:border-neutral-800 ${
-					showClientFilter ? "@3xl:flex" : "@xl:flex"
+					showClientFilter ? "@4xl:flex" : "@2xl:flex"
 				}`}
 			>
 				{search("min-w-40 max-w-56 flex-1")}
@@ -338,7 +359,7 @@ export function Timeline({
 			</div>
 			<div
 				className={`flex shrink-0 flex-col gap-1.5 border-b border-neutral-200 px-2 py-1.5 dark:border-neutral-800 ${
-					showClientFilter ? "@3xl:hidden" : "@xl:hidden"
+					showClientFilter ? "@4xl:hidden" : "@2xl:hidden"
 				}`}
 			>
 				<div className="flex items-center gap-2">

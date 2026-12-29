@@ -24,6 +24,7 @@ export type { TooltipProps, TooltipPlacement } from "./components/Tooltip.tsx";
 export { ClientDot } from "./components/ClientDot.tsx";
 export { StatusLine, STATUS_META } from "./components/StatusLine.tsx";
 export { Timeline } from "./components/Timeline.tsx";
+export { apiSummary, timelineSearch } from "./lib/timeline-search.ts";
 export type { IgnoredEventsControl } from "./components/Timeline.tsx";
 export { IgnoredEventsEditor } from "./components/IgnoredEventsEditor.tsx";
 export type { IgnoredEventsEditorProps } from "./components/IgnoredEventsEditor.tsx";

@@ -208,6 +208,9 @@ body {
 .event-line code {
 	flex-shrink: 0;
 	max-width: 65%;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
 }
 .event-line time {
 	margin-left: auto;
@@ -223,6 +226,11 @@ body {
 }
 .response {
 	padding-left: 24px;
+}
+@container (max-width: 383px) {
+	.api-suffix {
+		display: none;
+	}
 }
 @container (max-width: 530px) {
 	.filters {

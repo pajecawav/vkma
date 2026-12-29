@@ -15,6 +15,7 @@ export {
 	ArrowRight as ExecuteIcon,
 	Check as CheckIcon,
 	ChevronRight as ChevronIcon,
+	Clock as ClockIcon,
 	Copy as CopyIcon,
 	Crosshair as LocateIcon,
 	Diamond as DiamondIcon,

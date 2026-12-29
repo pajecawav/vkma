@@ -1,9 +1,10 @@
-import type { ClientInfo, WireEvent } from "@vkma.dev/protocol";
-import { memo, useState } from "react";
+import { redactPayload, type ClientInfo, type WireEvent } from "@vkma.dev/protocol";
+import { memo, useMemo, useState } from "react";
 import { clientColor } from "../lib/colors.ts";
 import { formatDuration, formatPayloadPreview, formatTime, shortId } from "../lib/format.ts";
 import { replayActions } from "../lib/sandbox-call.ts";
 import { scrubUrl } from "../lib/sensitive.ts";
+import { apiSummary } from "../lib/timeline-search.ts";
 import { ClientDot } from "./ClientDot.tsx";
 import { CopyButton } from "./CopyButton.tsx";
 import type { Replay } from "./Execute.tsx";
@@ -17,10 +18,10 @@ function ClientBadge({ clientId, clients }: { clientId: string; clients: ClientI
 	return (
 		<span
 			className={`inline-flex shrink-0 items-center gap-1 font-mono text-[11px] leading-none ${clientColor(clientId).text}`}
-			title={client ? scrubUrl(client.url) : "client disconnected"}
+			title={`${shortId(clientId)} · ${client ? scrubUrl(client.url) : "client disconnected"}`}
 		>
 			<ClientDot clientId={clientId} />
-			{shortId(clientId)}
+			<span className="sr-only @sm:not-sr-only">{shortId(clientId)}</span>
 		</span>
 	);
 }
@@ -98,9 +99,20 @@ const EventRow = memo(function Row({
 		event.kind === "send" ? "request" : event.kind === "response" ? "response" : "event";
 	const isError = event.kind === "response" && event.ok === false;
 	const isOkResponse = event.kind === "response" && event.ok === true;
-	const actions =
-		open && kind === "request" ? replayActions(event.name, event.payload) : undefined;
+	const actions = useMemo(
+		() =>
+			open && event.kind === "send" ? replayActions(event.name, event.payload) : undefined,
+		[open, event],
+	);
 	const source = actions && clients.find(c => c.clientId === event.clientId);
+	const api = apiSummary(event);
+	const preview = useMemo(
+		() =>
+			event.payload === undefined
+				? ""
+				: formatPayloadPreview(redactPayload(api?.params ?? event.payload, "preview")),
+		[api?.params, event.payload],
+	);
 
 	return (
 		<div data-seq={event.seq} className={`${indent ? "pl-5" : ""} ${animate ? "row-in" : ""}`}>
@@ -132,7 +144,14 @@ const EventRow = memo(function Row({
 				<span
 					className={`min-w-0 truncate font-mono text-[13px] ${isError ? "text-red-600 dark:text-red-400" : "text-neutral-800 dark:text-neutral-200"}`}
 				>
-					{event.name}
+					{api ? (
+						<>
+							{api.service}
+							<span className="hidden @sm:inline"> API ·</span> {api.method}
+						</>
+					) : (
+						event.name
+					)}
 				</span>
 				{requestTs !== undefined && (
 					<span className="shrink-0 font-mono text-[11px] tabular-nums text-neutral-400 dark:text-neutral-500">
@@ -144,7 +163,7 @@ const EventRow = memo(function Row({
 				)}
 				{isError && <CrossIcon width={12} height={12} className="shrink-0 text-red-500" />}
 				<span className="min-w-0 flex-1 truncate font-mono text-[11px] text-neutral-500 dark:text-neutral-400">
-					{formatPayloadPreview(event.payload)}
+					{preview}
 				</span>
 			</button>
 			{/* The panel shares the row's own inset (px-3), so the copy
@@ -166,6 +185,11 @@ const EventRow = memo(function Row({
 						</IconButton>
 					)}
 					<div className="min-w-0 flex-1">
+						{api && (
+							<code className="mb-1 block break-all text-xs text-neutral-500">
+								{event.name}
+							</code>
+						)}
 						<div className="scroll-area max-h-64 overflow-auto rounded-md border border-neutral-200 bg-white px-2 py-1 text-left dark:border-neutral-800 dark:bg-neutral-900">
 							<JsonTree value={event.payload} />
 						</div>
