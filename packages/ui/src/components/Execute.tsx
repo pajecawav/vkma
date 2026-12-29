@@ -47,6 +47,7 @@ import { IconButton } from "./IconButton.tsx";
 import { CheckIcon, CrossIcon, GlobeIcon, TimelineIcon } from "./icons.tsx";
 import { JsonTree } from "./JsonTree.tsx";
 import { ParamsEditor } from "./ParamsEditor.tsx";
+import { ParamsPreview, useParamsPreview } from "./ParamsPreview.tsx";
 import { ScopeOptions } from "./ScopeOptions.tsx";
 import { TokenInfo, useTokenExpired } from "./TokenInfo.tsx";
 import { Tooltip } from "./Tooltip.tsx";
@@ -355,6 +356,11 @@ export function Execute({
 	const session = live.find(item => item.clientId === activeTarget && item.local === local);
 	const tokenExpired = useTokenExpired(session);
 	const linked = hasTokenSlot(call);
+	const preview = useParamsPreview(
+		name,
+		paramsText,
+		!!call.name && (!!variables?.used || linked),
+	);
 	const missingToken =
 		linked && (!session || tokenExpired || api?.["access_token"] !== slotFor(call));
 	function load(request: Call) {
@@ -545,14 +551,40 @@ export function Execute({
 							/>
 						</div>
 
-						<div className="flex flex-col gap-1.5" onPaste={onPaste}>
+						<div
+							className="flex flex-col gap-1.5"
+							onPaste={preview.active ? undefined : onPaste}
+						>
 							{invalidPaste && (
 								<span role="status" className="text-xs text-red-500">
 									Paste a single bridge.send call with literal values only.
 								</span>
 							)}
 							<div className="flex items-center gap-2 text-xs font-medium text-neutral-500">
-								<label htmlFor="execute-params">Params</label>
+								{preview.available ? (
+									<div
+										role="group"
+										aria-label="Parameter view"
+										className="flex shrink-0 rounded-md border border-neutral-200 p-0.5 dark:border-neutral-800"
+									>
+										{["Params", "Preview"].map(label => {
+											const show = label === "Preview";
+											return (
+												<button
+													type="button"
+													key={label}
+													aria-pressed={preview.active === show}
+													onClick={() => preview.toggle(show)}
+													className="h-6 rounded-[4px] px-2 aria-pressed:bg-neutral-800 aria-pressed:text-white dark:aria-pressed:bg-neutral-100 dark:aria-pressed:text-neutral-900"
+												>
+													{label}
+												</button>
+											);
+										})}
+									</div>
+								) : (
+									<label htmlFor="execute-params">Params</label>
+								)}
 								{docs && (
 									<a
 										className="flex min-w-0 items-center gap-1 hover:underline"
@@ -572,7 +604,7 @@ export function Execute({
 									className="ml-auto"
 									size="sm"
 									label="Format JSON"
-									disabled={!!paramsError}
+									disabled={!!paramsError || preview.active}
 									onClick={() =>
 										setForm({
 											...form,
@@ -588,19 +620,28 @@ export function Execute({
 									text={() => callCode(call, appId, session?.scope)}
 								/>
 							</div>
-							<ParamsEditor
-								name={name}
-								value={paramsText}
-								onChange={text => setForm({ ...form, paramsText: text })}
-							>
-								{props => (
-									<textarea
-										{...props}
-										id="execute-params"
-										className="scroll-area rounded-md border border-neutral-200 bg-white p-2.5 font-mono text-xs leading-relaxed dark:border-neutral-800 dark:bg-neutral-900"
-									/>
-								)}
-							</ParamsEditor>
+							{preview.active && (
+								<ParamsPreview
+									original={call.params}
+									resolved={variables?.params ?? call.params}
+								/>
+							)}
+							<div hidden={preview.active}>
+								<ParamsEditor
+									name={name}
+									value={paramsText}
+									onChange={text => setForm({ ...form, paramsText: text })}
+								>
+									{props => (
+										<textarea
+											{...props}
+											id="execute-params"
+											aria-label="Params"
+											className="scroll-area rounded-md border border-neutral-200 bg-white p-2.5 font-mono text-xs leading-relaxed dark:border-neutral-800 dark:bg-neutral-900"
+										/>
+									)}
+								</ParamsEditor>
+							</div>
 							{missingLaunch && (
 								<span role="status" className="text-xs text-red-500">
 									Missing launch parameters: {missingLaunch}

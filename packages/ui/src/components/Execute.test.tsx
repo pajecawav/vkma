@@ -186,6 +186,38 @@ describe("Edit & Resend", () => {
 });
 
 describe("Execute draft", () => {
+	it("previews the current target's substitutions without sending, changing the draft or rendering secrets", async () => {
+		const view = (id: string) => (
+			<Execute
+				clients={[client({ launchParams: { vk_user_id: id } })]}
+				events={[]}
+				execute={execute}
+			/>
+		);
+		const { node, render } = await mount(view("42"));
+		const button = (label: string) =>
+			[...node.querySelectorAll("button")].find(b => b.textContent === label);
+		await typeInto(eventField(node)!, "VKWebAppCallAPIMethod");
+		expect(button("Preview")).toBeUndefined();
+		const text =
+			'{"method":"users.get","params":{"user_id":"{{vk_user_id}}","user_ids":"{{vk_user_id}},2","access_token":"{{access_token}}","secret":"private"}}';
+		await typeInto(paramsField(node)!, text);
+		await act(async () => button("Preview")!.click());
+		const pre = node.querySelector('pre[aria-label="Parameter preview"]')!;
+		expect(pre.querySelector("mark")!.textContent).toBe("42");
+		expect(JSON.parse(pre.textContent).params).toEqual({
+			user_id: 42,
+			user_ids: "42,2",
+			access_token: "[redacted]",
+			secret: "[redacted]",
+		});
+		await render(view("17"));
+		expect(JSON.parse(pre.textContent).params.user_id).toBe(17);
+		expect(sendButton(node)!.disabled).toBe(true);
+		await act(async () => button("Params")!.click());
+		expect(paramsField(node)!.value).toBe(text);
+		expect(execute).not.toHaveBeenCalled();
+	});
 	it("binds launch variables to the selected page and blocks missing ones", async () => {
 		const view = (launchParams: Record<string, string>) => (
 			<Execute clients={[client({ launchParams })]} events={[]} execute={execute} />

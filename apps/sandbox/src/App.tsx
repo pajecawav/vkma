@@ -553,6 +553,11 @@ export function App({
 					>
 						<Editor
 							{...run}
+							previewParams={
+								variables?.used || linked
+									? (variables?.params ?? call?.params)
+									: undefined
+							}
 							session={session}
 							tokenExpired={tokenExpired}
 							attachToken={() => {

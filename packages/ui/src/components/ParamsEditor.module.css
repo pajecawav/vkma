@@ -6,6 +6,29 @@
 	line-height: 1.5;
 	overflow-wrap: anywhere;
 }
+.preview {
+	box-sizing: border-box;
+	font: 13px/1.6 var(--font-mono, monospace);
+	min-height: 9rem;
+	max-height: clamp(150px, 30dvh, 360px);
+	overflow: auto;
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
+	margin: 0;
+	padding: 10px;
+	border: 1px solid color-mix(in srgb, currentColor 14%, transparent);
+	background: color-mix(in srgb, currentColor 3%, transparent);
+	border-radius: 7px;
+}
+.preview mark {
+	background: color-mix(
+		in srgb,
+		var(--vkui--color_text_accent_themed, currentColor) 16%,
+		transparent
+	);
+	color: inherit;
+	border-radius: 3px;
+}
 .menu {
 	max-height: 142px;
 	overflow: auto;

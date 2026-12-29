@@ -115,8 +115,25 @@ body {
 	resize: vertical;
 	overflow: auto;
 }
+.params-header {
+	container-type: inline-size;
+}
+.params-switch {
+	flex: 0 0 202px;
+}
+@container (max-width: 308px) {
+	.params-switch + .api-docs {
+		justify-content: center;
+		width: 36px;
+		min-height: 36px;
+	}
+	.params-switch + .api-docs code {
+		display: none;
+	}
+}
 .api-docs {
 	display: inline-flex;
+	min-width: 0;
 	align-items: center;
 	gap: 4px;
 	min-height: 28px;
@@ -126,6 +143,9 @@ body {
 }
 .api-docs:hover {
 	text-decoration: underline;
+}
+.api-docs svg {
+	flex-shrink: 0;
 }
 .api-docs code {
 	overflow: hidden;

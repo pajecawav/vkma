@@ -5,6 +5,8 @@ import {
 	formatJson,
 	JsonTree,
 	ParamsEditor,
+	ParamsPreview,
+	useParamsPreview,
 	ScopeOptions,
 	TokenInfo,
 	useCallPaste,
@@ -33,6 +35,7 @@ import {
 	IconButton,
 	Input,
 	Placeholder,
+	SegmentedControl,
 	Textarea,
 	Title,
 } from "@vkontakte/vkui";
@@ -229,6 +232,7 @@ export interface EditorProps {
 	attachToken: () => void;
 	missingToken: boolean;
 	missingLaunch?: string;
+	previewParams?: Record<string, unknown>;
 	save: () => void;
 	send: () => void;
 	stop: () => void;
@@ -290,6 +294,7 @@ export function Editor(props: EditorProps) {
 	const { draft, change, error, shareError, call, copy, result, delay, setDelay } = props;
 	const [timing, setTiming] = useState(false);
 	const [tree, setTree] = useState(false);
+	const preview = useParamsPreview(draft.name, draft.text, !!props.previewParams);
 	const api = apiParams(call);
 	const bridgeUrl = bridgeDocs(draft.name.trim());
 	const docs = apiDocs(call);
@@ -342,7 +347,7 @@ export function Editor(props: EditorProps) {
 					<Tool
 						label="Форматировать JSON"
 						icon={Icon20IndentIncreaseOutline}
-						disabled={!call}
+						disabled={!call || preview.active}
 						onClick={() =>
 							call &&
 							change({
@@ -365,8 +370,31 @@ export function Editor(props: EditorProps) {
 					Вставьте один вызов bridge.send с явными значениями без переменных и функций.
 				</div>
 			)}
-			<Flex justify="space-between" align="center" marginBlockStart={12} marginBlockEnd={4}>
-				<label htmlFor="params">Параметры</label>
+			<Flex
+				className="params-header"
+				gap={8}
+				noWrap
+				justify="space-between"
+				align="center"
+				marginBlockStart={12}
+				marginBlockEnd={4}
+			>
+				{preview.available ? (
+					<div className="params-switch">
+						<SegmentedControl
+							aria-label="Вид параметров"
+							size="m"
+							value={preview.active ? "preview" : "edit"}
+							onChange={value => preview.toggle(value === "preview")}
+							options={[
+								{ value: "edit", label: "Параметры" },
+								{ value: "preview", label: "Что уйдёт" },
+							]}
+						/>
+					</div>
+				) : (
+					<label htmlFor="params">Параметры</label>
+				)}
 				{docs && (
 					<a
 						className="api-docs"
@@ -380,23 +408,28 @@ export function Editor(props: EditorProps) {
 					</a>
 				)}
 			</Flex>
-			<ParamsEditor
-				ru
-				name={draft.name}
-				value={draft.text}
-				onChange={text => change({ ...draft, text, autoFill: false })}
-			>
-				{field => (
-					<Textarea
-						id="params"
-						className="params"
-						grow={false}
-						placeholder="{}"
-						status={error ? "error" : "default"}
-						slotProps={{ textArea: { ...field } }}
-					/>
-				)}
-			</ParamsEditor>
+			{preview.active && call && props.previewParams && (
+				<ParamsPreview ru original={call.params} resolved={props.previewParams} />
+			)}
+			<div hidden={preview.active}>
+				<ParamsEditor
+					ru
+					name={draft.name}
+					value={draft.text}
+					onChange={text => change({ ...draft, text, autoFill: false })}
+				>
+					{field => (
+						<Textarea
+							id="params"
+							className="params"
+							grow={false}
+							placeholder="{}"
+							status={error ? "error" : "default"}
+							slotProps={{ textArea: { ...field, "aria-label": "Параметры" } }}
+						/>
+					)}
+				</ParamsEditor>
+			</div>
 			{props.missingLaunch && (
 				<div role="status" className="failure help">
 					Нет параметров запуска: {props.missingLaunch}
