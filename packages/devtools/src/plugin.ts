@@ -22,7 +22,7 @@ export interface VkmaDevtoolsOptions {
 	 * Default `true`.
 	 */
 	alias?: boolean;
-	/** Capture outgoing call stacks and map them to Vite sources. Default false. */
+	/** Capture outgoing call stacks and map them to Vite sources. Default `true`. */
 	initiator?: boolean;
 	/**
 	 * Mount the panel as a dock inside Vite DevTools (`@vitejs/devtools`)
@@ -72,12 +72,13 @@ export function vkmaDevtools(options: VkmaDevtoolsOptions = {}): PluginOption[] 
 		return [];
 	}
 	const base = options.base ?? "/__vkma/";
+	const initiator = options.initiator ?? true;
 	let resolveFrame: ReturnType<typeof viteInitiator> | undefined;
-	const definition = options.initiator
+	const definition = initiator
 		? withInitiator(frame => resolveFrame?.(frame) ?? frame)
 		: vkmaDevframe;
-	const core = vkmaCorePlugin(base, options, server => {
-		if (options.initiator) {
+	const core = vkmaCorePlugin(base, { ...options, initiator }, server => {
+		if (initiator) {
 			resolveFrame = viteInitiator(server);
 		}
 	});

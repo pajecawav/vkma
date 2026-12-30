@@ -42,7 +42,7 @@ vkmaDevtoolsRsbuild({
     base: "/__vkma/",
     alias: true,
     fabPosition: "bottom-left",
-    initiator: false,
+    initiator: true,
     mcp: false,
     allowedOrigins: false,
 });
@@ -54,7 +54,7 @@ vkmaDevtoolsRsbuild({
 | `base`           | `string`                                          | `"/__vkma/"`    | Начало адресов панели и MCP-сервера                                                                        |
 | `alias`          | `boolean`                                         | `true`          | Подмена импортов `@vkontakte/vk-bridge`; `false` — если приложение импортирует `@vkma.dev/bridge` напрямую |
 | `fabPosition`    | `"bottom-left"` \| `"bottom"` \| `"bottom-right"` | `"bottom-left"` | Начальное положение плавающей кнопки; выбор из панели запоминается на origin и побеждает                   |
-| `initiator`      | `boolean`                                         | `false`         | Показывать стек вызовов `bridge.send` в журнале с координатами в собранном JavaScript                      |
+| `initiator`      | `boolean`                                         | `true`          | Показывать стек вызовов `bridge.send` в журнале с координатами в собранном JavaScript                      |
 | `mcp`            | `boolean` или объект `McpRouteOptions`            | `false`         | MCP-инструменты на `<base>__mcp`                                                                           |
 | `allowedOrigins` | `false` или список origin                         | `false`         | Проверка `Origin` у WebSocket-соединений                                                                   |
 

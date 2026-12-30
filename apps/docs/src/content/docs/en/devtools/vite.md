@@ -38,7 +38,7 @@ vkmaDevtools({
     base: "/__vkma/",
     alias: true,
     fabPosition: "bottom-left",
-    initiator: false,
+    initiator: true,
     mcp: false,
     allowedOrigins: false,
     hub: false,
@@ -50,7 +50,7 @@ vkmaDevtools({
 | `enabled`        | `boolean`                                         | `true`          | `false` disables the panel, collector, Bridge rewrite, MCP route and VKMA dock in Vite DevTools |
 | `base`           | `string`                                          | `"/__vkma/"`    | Base for the panel and the [MCP route](/en/devtools/mcp/)                                       |
 | `alias`          | `boolean`                                         | `true`          | Alias `@vkontakte/vk-bridge` → `@vkma.dev/bridge` in the dev build                              |
-| `initiator`      | `boolean`                                         | `false`         | Capture `bridge.send` call stacks for Timeline                                                  |
+| `initiator`      | `boolean`                                         | `true`          | Capture `bridge.send` call stacks for Timeline                                                  |
 | `fabPosition`    | `"bottom-left"` \| `"bottom"` \| `"bottom-right"` | `"bottom-left"` | Initial FAB placement; a placement picked in the panel is remembered per origin and wins        |
 | `mcp`            | `boolean` or an `McpRouteOptions` object          | `false`         | [MCP tools](/en/devtools/mcp/) at `<base>__mcp` for AI agents                                   |
 | `allowedOrigins` | `false` or a list of origins                      | `false`         | WebSocket `Origin` check; `false` means any origin (the OTP gate stays the trust boundary)      |
@@ -59,7 +59,11 @@ vkmaDevtools({
 
 The button position selected in the panel is saved for the dev server's origin and overrides `fabPosition`.
 
-To find a call site, enable `vkmaDevtools({ initiator: true })`, reload the app and expand a request in Timeline. Click the file next to **Initiator** to open it in the editor on the dev server machine. Expand **Call stack** to see additional frames when available. Without a matching source map you see coordinates in the JavaScript the browser loaded. Stack capture adds work to each send, so it is off by default.
+To find a call site, expand a request in Timeline. Click the underlined filename next to **Initiator** to open it in the editor on the dev server machine. If another package in the workspace sent the request, its name appears next to the file. Without a matching source map you see coordinates in the JavaScript the browser loaded.
+
+Click the arrow next to **Initiator** to expand the stack. Frames from `node_modules` and those marked in the source map’s `ignoreList` are hidden by default. **Show … ignored frames** restores them in their original order. If all frames are hidden, expand **Dependency stack** instead.
+
+The plugin captures a stack on each `bridge.send`. To disable capture, for example while profiling the app, set `vkmaDevtools({ initiator: false })` and reload the app.
 
 To disable the plugin for a single run, configure `vkmaDevtools({ enabled: process.env.VKMA_DEVTOOLS !== "0" })`. Then `VKMA_DEVTOOLS=0 pnpm dev` starts the app without the panel or Bridge interception.
 

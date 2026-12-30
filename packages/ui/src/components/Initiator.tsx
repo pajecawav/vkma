@@ -2,16 +2,23 @@ import type { CallFrame } from "@vkma.dev/protocol";
 import { useState } from "react";
 import { useI18n } from "../i18n.tsx";
 import { ChevronIcon } from "./icons.tsx";
+import { Tooltip } from "./Tooltip.tsx";
+
+// Bundled dependencies often have no source map in the dev server's graph.
+// Classify by provenance rather than a list of framework or function names.
+function ignored(frame: CallFrame) {
+	return frame.ignored ?? /(?:^|\/)(?:node_modules|\.vite\/deps|@vite)(?:\/|$)/.test(frame.file);
+}
 
 function Location({ frame }: { frame: CallFrame }) {
 	const { t } = useI18n();
 	const [failed, setFailed] = useState(false);
-	const { editor, file, line, column } = frame;
+	const { editor, file, line, column, library } = frame;
 	const label = `${file}:${line}:${column}`;
-	if (!editor) {
-		return <code className="break-all">{label}</code>;
-	}
 	const open = async () => {
+		if (!editor) {
+			return;
+		}
 		setFailed(false);
 		try {
 			const target = encodeURIComponent(`${editor.file}:${line}:${column}`);
@@ -23,16 +30,38 @@ function Location({ frame }: { frame: CallFrame }) {
 			setFailed(true);
 		}
 	};
+	const link = editor
+		? "underline decoration-neutral-400 underline-offset-2 group-hover:decoration-current"
+		: "";
+	const location = (
+		<>
+			{library && (
+				<span className="mr-1.5 shrink-[999] truncate font-sans text-neutral-500 dark:text-neutral-400">
+					{library}
+				</span>
+			)}
+			<span className={`truncate ${link}`}>{file.split("/").at(-1) || "/"}</span>
+			<span className={`shrink-0 ${link}`}>
+				:{line}:{column}
+			</span>
+		</>
+	);
 	return (
 		<>
-			<button
-				type="button"
-				aria-label={t.openEditor(label)}
-				onClick={() => void open()}
-				className="min-h-7 text-left font-mono break-all underline decoration-neutral-400 underline-offset-2 hover:decoration-current"
-			>
-				{label}
-			</button>
+			<Tooltip content={label} className="break-all font-mono">
+				{editor ? (
+					<button
+						type="button"
+						aria-label={t.openEditor(label)}
+						onClick={() => void open()}
+						className="group flex min-w-0 items-baseline py-1.5 font-mono"
+					>
+						{location}
+					</button>
+				) : (
+					<code className="flex min-w-0 items-baseline py-1.5">{location}</code>
+				)}
+			</Tooltip>
 			{failed && (
 				<span role="alert" className="text-red-600 dark:text-red-400">
 					{t.editorError}
@@ -44,40 +73,83 @@ function Location({ frame }: { frame: CallFrame }) {
 
 export function Initiator({ frames }: { frames: CallFrame[] }) {
 	const { t } = useI18n();
-	const [first] = frames;
-	if (!first) {
+	const [expanded, setExpanded] = useState(false);
+	const [showIgnored, setShowIgnored] = useState(false);
+	const visible = frames.filter(frame => !ignored(frame));
+	const first = visible[0];
+	const hidden = frames.length - visible.length;
+	const expandable = !first || frames.length > 1;
+	const title = first ? t.initiator : t.dependencyStack(hidden);
+	if (!frames.length) {
 		return null;
 	}
 	return (
-		<div className="mb-1 text-xs text-neutral-800 dark:text-neutral-200">
-			<div className="flex min-h-7 flex-wrap items-center gap-x-2">
-				<span className="text-neutral-500 dark:text-neutral-400">{t.initiator}</span>
-				<Location frame={first} />
-				{frames.length === 1 && first.name && (
-					<code className="break-all">{first.name}</code>
+		<div className="mb-1 max-w-sm text-xs text-neutral-800 dark:text-neutral-200">
+			<div className="flex min-h-7 items-baseline gap-2">
+				{expandable ? (
+					<button
+						data-testid="toggle-stack"
+						type="button"
+						aria-expanded={expanded}
+						onClick={() => setExpanded(value => !value)}
+						className="flex shrink-0 items-baseline gap-1 py-1.5 text-neutral-600 hover:text-neutral-900 dark:text-neutral-400 dark:hover:text-neutral-100"
+					>
+						<ChevronIcon
+							width={12}
+							height={12}
+							className={`self-center ${expanded ? "rotate-90" : ""}`}
+						/>
+						{title}
+					</button>
+				) : (
+					<span className="text-neutral-500 dark:text-neutral-400">{title}</span>
+				)}
+				{!expanded && first && <Location frame={first} />}
+				{!expandable && first?.name && (
+					<Tooltip content={first.name} className="break-all font-mono">
+						<code className="truncate text-neutral-500 dark:text-neutral-400">
+							{first.name}
+						</code>
+					</Tooltip>
 				)}
 			</div>
-			{frames.length > 1 && (
-				<details className="group">
-					<summary className="flex min-h-7 w-fit cursor-pointer list-none items-center gap-1 text-neutral-600 hover:text-neutral-900 dark:text-neutral-400 dark:hover:text-neutral-100">
-						<ChevronIcon width={12} height={12} className="group-open:rotate-90" />
-						{t.callStack} ({frames.length})
-					</summary>
-					<ol className="mb-1 pl-4">
-						{frames.map((frame, index) => (
-							// A captured stack is immutable and recursion repeats the same location.
-							// oxlint-disable-next-line react/no-array-index-key
-							<li key={index} className="flex min-h-7 flex-wrap items-center gap-x-2">
-								{frame.name && (
-									<code className="break-all text-neutral-500 dark:text-neutral-400">
-										{frame.name}
-									</code>
-								)}
-								<Location frame={frame} />
-							</li>
-						))}
+			{expanded && (
+				<div className="pl-4">
+					<ol>
+						{frames.map((frame, index) => {
+							const muted = ignored(frame);
+							if (muted && first && !showIgnored) {
+								return null;
+							}
+							// The stack is immutable and recursion repeats the same location.
+							return (
+								<li
+									// oxlint-disable-next-line react/no-array-index-key
+									key={index}
+									className={`flex min-h-7 items-baseline justify-between gap-2 ${muted ? "text-neutral-500 dark:text-neutral-400" : ""}`}
+								>
+									<Tooltip content={frame.name} className="break-all font-mono">
+										<code className="max-w-[45%] truncate">
+											{frame.name ?? t.anonymous}
+										</code>
+									</Tooltip>
+									<Location frame={frame} />
+								</li>
+							);
+						})}
 					</ol>
-				</details>
+					{first && hidden > 0 && (
+						<button
+							data-testid="toggle-ignored-frames"
+							type="button"
+							aria-expanded={showIgnored}
+							onClick={() => setShowIgnored(value => !value)}
+							className="min-h-7 text-neutral-500 underline-offset-2 hover:underline dark:text-neutral-400"
+						>
+							{t.toggleIgnoredFrames(hidden, showIgnored)}
+						</button>
+					)}
+				</div>
 			)}
 		</div>
 	);

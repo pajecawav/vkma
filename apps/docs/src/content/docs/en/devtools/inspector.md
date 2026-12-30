@@ -49,6 +49,8 @@ The page's CSP may block the script. In Android WebView, connecting after the ap
 
 The service event `VKWebAppSettings` never appears in the timeline.
 
+To see call sites, turn on **Capture call stacks** in **Connect** and copy the updated tag or `import()` for the next page load. This adds `&initiator=1` to the script URL. Expand a request in Timeline to see **Initiator** with the filename, line and column in the loaded JavaScript. Hover over the file to see its path. If the stack contains only dependencies, expand **Dependency stack**. Transport-level stacks may start inside Bridge. Earlier calls cannot be traced retroactively. Capture is off by default.
+
 ## Permissions and data
 
 | Action           | Result                                              |

@@ -1,5 +1,6 @@
 import type { TapEvent } from "@vkma.dev/protocol/schemas";
 import { afterEach, describe, expect, it } from "vitest";
+import type { InspectEvent } from "../../shared/protocol.ts";
 import { InspectorCapture, type BridgeHandle, type SpyBridge } from "./index.ts";
 
 /**
@@ -53,6 +54,50 @@ function fakeTap(history: TapEvent[] = []): FakeTap & {
 }
 
 describe("InspectorCapture", () => {
+	it("traces only opted-in sends and carries the raw stack across tap replay dedupe", () => {
+		setAndroidBridge({ VKWebAppRun: () => "native" });
+		const rows: InspectEvent[] = [];
+		const event = {
+			id: 1,
+			ts: 1,
+			direction: "out",
+			kind: "send",
+			name: "VKWebAppRun",
+			payload: { request_id: "r1" },
+		} satisfies TapEvent;
+		const tap = fakeTap([event, { ...event, id: 2, payload: { request_id: "missed" } }]);
+		const capture = new InspectorCapture(true);
+		const original = Object.getOwnPropertyDescriptor(Error, "prepareStackTrace");
+		try {
+			Error.prepareStackTrace = () =>
+				"Error\n at wrapper (https://inspect.test/inspector.js?k=secret:1:5)\n at run (https://app.test/app.js?sign=secret:42:2)";
+			callAndroid("VKWebAppRun", event.payload);
+			capture.finalize({ tap, send: async () => ({}) }, row => rows.push(row));
+			Error.prepareStackTrace = () => `Error
+    at Object.emit (https://app.test/bundle.js:1:40)
+    at https://app.test/bundle.js:1:50
+    at Object.send (https://app.test/bundle.js:1:60)
+    at click (https://app.test/app.js:16:10)`;
+			const untraced: InspectEvent[] = [];
+			new InspectorCapture().finalize({ tap, send: async () => ({}) }, row =>
+				untraced.push(row),
+			);
+			tap.emit({ ...event, id: 3, payload: { request_id: "live" } });
+			expect(untraced.at(-1)).not.toHaveProperty("initiator");
+		} finally {
+			if (original) {
+				Object.defineProperty(Error, "prepareStackTrace", original);
+			} else {
+				Reflect.deleteProperty(Error, "prepareStackTrace");
+			}
+		}
+		expect(rows.map(row => row.initiator)).toEqual([
+			[{ file: "/app.js", name: "run", line: 42, column: 2 }],
+			undefined,
+			[{ file: "/app.js", name: "click", line: 16, column: 10 }],
+		]);
+	});
+
 	it("bounds the resolving buffer: hostile spam drops oldest", () => {
 		setAndroidBridge({ VKWebAppPing: () => "native" });
 		const rows: TapEvent[] = [];

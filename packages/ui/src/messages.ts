@@ -77,7 +77,10 @@ const en = {
 	hide: (name: string) => `Hide ${name}`,
 	editorError: "Couldn’t reach the editor",
 	initiator: "Initiator",
-	callStack: "Call stack",
+	dependencyStack: (n: number) => `Dependency stack (${n})`,
+	anonymous: "(anonymous)",
+	toggleIgnoredFrames: (n: number, visible: boolean) =>
+		`${visible ? "Hide" : "Show"} ${n} ignored ${n === 1 ? "frame" : "frames"}`,
 	openEditor: (label: string) => `Open ${label} in editor`,
 	clientDisconnected: "client disconnected",
 	requestHint: "request (app → VK)",
@@ -226,7 +229,10 @@ const ru: typeof en = {
 	hide: (name: string) => `Скрывать ${name}`,
 	editorError: "Не удалось открыть редактор",
 	initiator: "Источник вызова",
-	callStack: "Стек вызовов",
+	dependencyStack: (n: number) => `Стек зависимостей (${n})`,
+	anonymous: "(без имени)",
+	toggleIgnoredFrames: (n: number, visible: boolean) =>
+		`${visible ? "Скрыть" : "Показать"} исключённые кадры (${n})`,
 	openEditor: (label: string) => `Открыть ${label} в редакторе`,
 	clientDisconnected: "клиент отключён",
 	requestHint: "запрос (приложение → VK)",

@@ -5,6 +5,8 @@ import type { ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { DEFAULT_IGNORED_SETTINGS } from "../lib/ignored-events.ts";
+import { UiProvider } from "../provider.tsx";
+import { LanguageSwitch } from "./LanguageSwitch.tsx";
 import { Timeline } from "./Timeline.tsx";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -68,6 +70,66 @@ const pauseButton = (node: HTMLElement) =>
 
 const resumeButton = (node: HTMLElement) =>
 	node.querySelector<HTMLButtonElement>('button[data-testid="resume"]');
+
+describe("Timeline initiator", () => {
+	const request = { ...event(1), kind: "send", direction: "out" } as const;
+	const runtime = {
+		file: "/node_modules/.vite/deps/vue.js",
+		name: "dispatch",
+		line: 42,
+		column: 8,
+	};
+	const source = { file: "src/App.vue", name: "invite", line: 12, column: 5 };
+	const click = async (node: HTMLElement, id: string) => {
+		await act(async () =>
+			node.querySelector<HTMLButtonElement>(`[data-testid="${id}"]`)!.click(),
+		);
+	};
+
+	it("shows the Vue source once and lets users restore ignored frames in stack order", async () => {
+		const initiator = [
+			runtime,
+			source,
+			{ file: "vendor.js", line: 7, column: 1, ignored: true },
+		];
+		const { node } = await mount(
+			<UiProvider>
+				<LanguageSwitch />
+				<Timeline clients={[client]} events={[{ ...request, initiator }]} />
+			</UiProvider>,
+		);
+		await act(async () => node.querySelector<HTMLButtonElement>("[data-seq] button")!.click());
+		expect(node.textContent).toContain("App.vue:12:5");
+		expect(node.textContent).not.toContain("vue.js");
+		expect(node.textContent).toContain("Источник вызова");
+		await click(node, "toggle-stack");
+		expect(node.textContent?.match(/App\.vue:12:5/g)).toHaveLength(1);
+		expect(node.textContent).not.toContain("dispatch");
+		expect(node.textContent).toContain("Показать исключённые кадры (2)");
+		await click(node, "toggle-ignored-frames");
+		expect(node.textContent).toMatch(/vue\.js.*App\.vue.*vendor\.js/);
+		expect(node.textContent).toContain("(без имени)");
+		await click(node, "language-switch");
+		expect(node.textContent).toContain("Initiator");
+		expect(node.textContent).toContain("(anonymous)");
+		expect(node.textContent).toContain("Hide 2 ignored frames");
+		await click(node, "toggle-ignored-frames");
+		expect(node.textContent).not.toContain("dispatch");
+		expect(node.textContent).toContain("Show 2 ignored frames");
+		await click(node, "language-switch");
+	});
+
+	it("keeps a dependency-only trace accessible without naming the renderer as initiator", async () => {
+		const { node } = await mount(
+			<Timeline clients={[client]} events={[{ ...request, initiator: [runtime] }]} />,
+		);
+		await act(async () => node.querySelector<HTMLButtonElement>("[data-seq] button")!.click());
+		expect(node.textContent).not.toContain("Источник вызова");
+		expect(node.textContent).toContain("Стек зависимостей (1)");
+		await click(node, "toggle-stack");
+		expect(node.textContent).toContain("vue.js:42:8");
+	});
+});
 
 describe("Timeline pause", () => {
 	it("shows the buffered count on the pause button, not in a button of its own", async () => {

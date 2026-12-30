@@ -29,11 +29,15 @@ export function SetupPanel({
 	onOpenChange: (open: boolean) => void;
 }) {
 	const t = useMessages();
-	const scriptUrl = connection.scriptUrl;
+	const [trace, setTrace] = useState(false);
+	const scriptUrl =
+		trace && connection.scriptUrl.includes("?")
+			? `${connection.scriptUrl}&initiator=1`
+			: connection.scriptUrl;
 	const snippet = `<script src="${scriptUrl}"></script>`;
 	const importLine = `import("${scriptUrl}")`;
 	const [appId, setAppId] = useState(sandboxAppId);
-	const fragment = scriptUrl.split("?")[1];
+	const fragment = connection.scriptUrl.split("?")[1];
 
 	return (
 		<Modal open={open} onOpenChange={onOpenChange} actions={<LanguageSwitch />} title={t.title}>
@@ -50,6 +54,22 @@ export function SetupPanel({
 					extra={<span className="hidden sm:inline">{t.direct}</span>}
 					title={t.directHint}
 				/>
+
+				<div className="flex items-center justify-between gap-3">
+					<div>
+						<h3 className="text-xs font-semibold text-neutral-900 dark:text-neutral-100">
+							{t.captureStacks}
+						</h3>
+						<p className="text-xs leading-relaxed text-neutral-500">
+							{t.captureStacksHint}
+						</p>
+					</div>
+					<Switch
+						checked={trace}
+						onCheckedChange={setTrace}
+						ariaLabel={t.captureStacks}
+					/>
+				</div>
 
 				<section className="flex flex-col gap-2">
 					<h3 className="text-xs font-semibold text-neutral-900 dark:text-neutral-100">

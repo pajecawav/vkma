@@ -1,11 +1,11 @@
 import { createVKBridge } from "@vkma.dev/bridge";
 import { EXEC_TIMEOUT_MS } from "@vkma.dev/protocol";
-import type { TapEvent } from "@vkma.dev/protocol/schemas";
 import { BRIDGE_WAIT_MS, FLUSH_MS, HEARTBEAT_MS } from "../shared/config.ts";
 import {
 	EXECUTE_REQUEST_ID_PREFIX,
 	PROTOCOL_VERSION,
 	type InspectExecuteMessage,
+	type InspectEvent,
 	type InspectExecResultMessage,
 	type InspectHelloMessage,
 } from "../shared/protocol.ts";
@@ -47,7 +47,9 @@ async function main(): Promise<void> {
 
 	// Hooks go in BEFORE anything else: the app's bridge module may be
 	// the very next script tag, and it freezes transport refs at import.
-	const capture = new InspectorCapture();
+	const capture = new InspectorCapture(
+		sourceUrl !== undefined && new URL(sourceUrl).searchParams.get("initiator") === "1",
+	);
 	const identity = createIdentity(() => {
 		// A connection has one identity. Reconnect under the fresh id.
 		transport.drop();
@@ -67,7 +69,7 @@ async function main(): Promise<void> {
 			bridge.send(name as never, params as never, { timeout: EXEC_TIMEOUT_MS }),
 	});
 
-	const queue: TapEvent[] = [];
+	const queue: InspectEvent[] = [];
 	const flush = (): void => {
 		if (queue.length === 0) {
 			return;

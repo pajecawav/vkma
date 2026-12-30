@@ -9,7 +9,7 @@
  * exec-result) flow ONLY after the answering peer signs the challenge.
  * See shared/signing.ts and inspector/dial-trust.ts.
  */
-import type { ClientInfo } from "@vkma.dev/protocol";
+import type { CallFrame, ClientInfo } from "@vkma.dev/protocol";
 import type { TapEvent } from "@vkma.dev/protocol/schemas";
 
 export const PROTOCOL_VERSION = 2 as const;
@@ -37,11 +37,13 @@ export interface InspectHelloMessage {
 	resumeKey: string;
 }
 
+export type InspectEvent = TapEvent & { initiator?: CallFrame[] };
+
 export interface InspectEventsMessage {
 	v: typeof PROTOCOL_VERSION;
 	t: "events";
 	clientId: string;
-	events: TapEvent[];
+	events: InspectEvent[];
 }
 
 export interface InspectExecResultMessage {

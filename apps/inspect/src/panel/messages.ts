@@ -27,6 +27,9 @@ const en = {
 	error: "Signaling error",
 	direct: "· WebRTC direct, no relays",
 	directHint: "Peer-to-peer: STUN only, no TURN relay exists in the config",
+	captureStacks: "Capture call stacks",
+	captureStacksHint:
+		"Include script paths and function names in Timeline. Copy the updated script tag or console import and reload the app.",
 	script: "In the mini app page — first in",
 	scriptHint:
 		"The tag must load BEFORE the app bundle: vk-bridge freezes its transport references at import, and the inspector wraps the native bridge first. Works on the phone (VK webview), in iframes and in production builds.",
@@ -89,6 +92,9 @@ const ru: typeof en = {
 	error: "Ошибка подключения",
 	direct: "· WebRTC без ретрансляторов",
 	directHint: "Прямое соединение через STUN. TURN-серверы не используются.",
+	captureStacks: "Собирать стеки вызовов",
+	captureStacksHint:
+		"В журнале появятся пути к скриптам и имена функций. Скопируйте обновлённый тег или код для консоли и перезагрузите приложение.",
 	script: "Вставьте скрипт в начало",
 	scriptHint:
 		"Загрузите скрипт до кода приложения. При импорте vk-bridge сохраняет ссылки на транспорт, поэтому инспектору нужно подключиться раньше. Работает на телефоне в WebView VK, во фреймах и в продакшене.",

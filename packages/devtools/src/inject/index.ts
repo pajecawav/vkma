@@ -82,7 +82,7 @@ const base =
 
 /**
  * Plugin options carried alongside the base (`__VKMA_DEVTOOLS_CONFIG__`,
- * emitted only when non-default). Values are untrusted page-reachable
+ * omitted when capture is off and the FAB has no override). Values are untrusted page-reachable
  * JSON: everything flows through normalizers before use.
  */
 const pluginConfig =

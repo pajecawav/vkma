@@ -42,3 +42,13 @@ at fn (https://cdn.test/app.js?access_token=secret:5:13)`;
 		]),
 	).toEqual([frame]);
 });
+
+test("linked files stay private behind a custom Vite base and in the remote inspector", () => {
+	const trace = "at fn (https://app.test/base/@fs/home/user/private/hook.js?t=1:2:3)";
+	expect(parseInitiator(trace, undefined, false)).toBeUndefined();
+	const frames = parseInitiator(trace, "https://app.test", false);
+	expect(frames?.[0]?.file).toMatch(/^\/@linked\/\w+\/hook\.js$/);
+	expect(
+		readFrames([{ file: "/base/@fs/home/user/app.ts", line: 2, column: 3 }]),
+	).toBeUndefined();
+});
