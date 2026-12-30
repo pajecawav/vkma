@@ -59,7 +59,9 @@ vkmaDevtools({
 
 The button position selected in the panel is saved for the dev server's origin and overrides `fabPosition`.
 
-To find a call site, enable `vkmaDevtools({ initiator: true })`, reload the app and expand a request in Timeline. Click the file next to **Initiator** to open it in the editor on the dev server machine. Expand **Call stack** to see additional frames when available. Without a matching source map you see coordinates in the JavaScript the browser loaded. Stack capture adds work to each send, so it is off by default.
+To find a call site, enable `vkmaDevtools({ initiator: true })`, reload the app and expand a request in Timeline. Click the underlined filename next to **Initiator** to open it in the editor on the dev server machine. If another package in the workspace sent the request, its name appears next to the file. Without a matching source map you see coordinates in the JavaScript the browser loaded.
+
+Click the arrow next to **Initiator** to expand the stack. Frames from `node_modules` and those marked in the source map’s `ignoreList` are hidden by default. **Show … ignored frames** restores them in their original order. If all frames are hidden, expand **Dependency stack** instead. Stack capture adds work to each send, so it is off by default.
 
 To disable the plugin for a single run, configure `vkmaDevtools({ enabled: process.env.VKMA_DEVTOOLS !== "0" })`. Then `VKMA_DEVTOOLS=0 pnpm dev` starts the app without the panel or Bridge interception.
 

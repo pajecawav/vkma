@@ -4,10 +4,23 @@ export interface CallFrame {
 	line: number;
 	column: number;
 	name?: string;
+	/** Server-derived source map hint, never trusted from a page. */
+	ignored?: boolean;
+	library?: string;
 	editor?: { file: string; base: string };
 }
 
 export const MAX_FRAMES = 10;
+
+/** Match Vite file URLs against the server's module graph without transmitting
+ * absolute paths. This is a lookup hint only, not an editor target. */
+export function linkedModuleKey(path: string): string {
+	let hash = 5381;
+	for (let i = 0; i < path.length; i++) {
+		hash = (Math.imul(hash, 33) + path.charCodeAt(i)) >>> 0;
+	}
+	return `/@linked/${hash.toString(36)}/${path.slice(path.lastIndexOf("/") + 1)}`;
+}
 
 /** Rebuild rather than spread foreign frames: no raw URLs or client-supplied editor targets. */
 export function readFrames(value: unknown): CallFrame[] | undefined {
@@ -26,7 +39,7 @@ export function readFrames(value: unknown): CallFrame[] | undefined {
 			!file.startsWith("/") ||
 			/[?#:\\\s]/.test(file) ||
 			file.startsWith("//") ||
-			file.startsWith("/@fs/") ||
+			file.includes("/@fs/") ||
 			!Number.isSafeInteger(line) ||
 			line < 1 ||
 			!Number.isSafeInteger(column) ||
@@ -80,7 +93,20 @@ export function parseInitiator(
 		} catch {
 			continue;
 		}
-		const file = url.pathname;
+		let file = url.pathname;
+		const fsIndex = file.indexOf("/@fs/");
+		if (fsIndex !== -1) {
+			// Only the same-origin dev collector can resolve these. Inspector
+			// must never forward the machine path, even behind a custom base.
+			if (!origin || url.origin !== origin) {
+				continue;
+			}
+			try {
+				file = linkedModuleKey(decodeURI(file.slice(fsIndex)));
+			} catch {
+				continue;
+			}
+		}
 		if (direct && file.endsWith("/inject.js")) {
 			// Execute originates in the collector, not in application code.
 			return undefined;
