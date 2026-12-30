@@ -1,6 +1,9 @@
-import type { TapEvent } from "@vkma.dev/protocol/schemas";
 import { MAX_EVENTS } from "../shared/config.ts";
-import { PROTOCOL_VERSION, type InspectEventsMessage } from "../shared/protocol.ts";
+import {
+	PROTOCOL_VERSION,
+	type InspectEvent,
+	type InspectEventsMessage,
+} from "../shared/protocol.ts";
 
 /**
  * The wire bound on one events batch is absolute (the host drops whole
@@ -10,7 +13,7 @@ import { PROTOCOL_VERSION, type InspectEventsMessage } from "../shared/protocol.
  * would drop the WHOLE thing, hiding exactly the traffic an operator
  * needs to see.
  */
-export function eventBatches(queue: TapEvent[], clientId: string): InspectEventsMessage[] {
+export function eventBatches(queue: InspectEvent[], clientId: string): InspectEventsMessage[] {
 	const batches: InspectEventsMessage[] = [];
 	for (let start = 0; start < queue.length; start += MAX_EVENTS) {
 		batches.push({

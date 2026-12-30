@@ -29,6 +29,21 @@ const tapEvent = {
 };
 
 describe("inspect message boundary", () => {
+	it("keeps script coordinates but never accepts editor targets or raw launch URLs", () => {
+		const frame = { file: "/app.js", name: "init", line: 12, column: 8 };
+		const batch = eventsMessageSchema.parse({
+			v: PROTOCOL_VERSION,
+			t: "events",
+			clientId: "c1",
+			events: [
+				{ ...tapEvent, initiator: [{ ...frame, editor: { file: "unknown", base: "/" } }] },
+				{ ...tapEvent, initiator: [{ ...frame, file: "/app.js?sign=secret" }] },
+				{ ...tapEvent, initiator: null },
+			],
+		});
+		expect(batch.events.map(row => row.initiator)).toEqual([[frame], undefined, undefined]);
+	});
+
 	it("parses a hello", () => {
 		expect(
 			parseInspectorMessage({ v: PROTOCOL_VERSION, t: "hello", resumeKey, info: clientInfo }),

@@ -1,4 +1,6 @@
+import { captureInitiator, type CallFrame } from "@vkma.dev/protocol";
 import type { TapEvent } from "@vkma.dev/protocol/schemas";
+import type { InspectEvent } from "../../shared/protocol.ts";
 import { RequestJoiner } from "./join.ts";
 import { installNativeCapture } from "./native.ts";
 import { installWebCapture } from "./web.ts";
@@ -55,12 +57,12 @@ export class InspectorCapture {
 
 	private readonly joiner = new RequestJoiner();
 	private counter = 0;
-	private buffer: TapEvent[] = [];
+	private buffer: InspectEvent[] = [];
 	/** Bound on resolving-phase rows: ten seconds of hostile native
 	 * spam must not grow the page's memory unchecked (drop-oldest, the
 	 * newest traffic is what an operator opens the panel for). */
 	private static readonly BUFFER_CAP = 1_000;
-	private sink: (event: TapEvent) => void = event => {
+	private sink: (event: InspectEvent) => void = event => {
 		this.buffer.push(event);
 		if (this.buffer.length > InspectorCapture.BUFFER_CAP) {
 			this.buffer.shift();
@@ -76,7 +78,7 @@ export class InspectorCapture {
 	 * license for the raw layers to skip a send. */
 	private readonly issuedExecIds = new Set<string>();
 
-	public constructor() {
+	public constructor(private readonly trace = false) {
 		installNativeCapture(call => this.onOutgoing(call.name, call.params));
 		installWebCapture({
 			onIncoming: (type, data) => this.onIncoming(type, data),
@@ -86,7 +88,7 @@ export class InspectorCapture {
 
 	/** The direct-handle verdict, once. The raw layers stay live in every
 	 * mode; the tap contributes outgoing rows only. */
-	public finalize(handle: BridgeHandle | undefined, sink: (event: TapEvent) => void): void {
+	public finalize(handle: BridgeHandle | undefined, sink: (event: InspectEvent) => void): void {
 		if (this.mode !== "resolving") {
 			return;
 		}
@@ -94,7 +96,20 @@ export class InspectorCapture {
 		if (handle !== undefined) {
 			this.mode = "direct";
 			this.handle = handle;
-			const onTap = (event: TapEvent): void => {
+			// A replay has no live caller. Reuse a stack only if we actually
+			// intercepted this request synchronously while waiting for the tap.
+			const buffered = new Map<string, CallFrame[]>();
+			if (this.trace) {
+				for (const event of this.buffer) {
+					if (event.initiator && isPlainObject(event.payload)) {
+						const key = wireRequestId(event.payload);
+						if (key !== undefined) {
+							buffered.set(key, event.initiator);
+						}
+					}
+				}
+			}
+			const onTap = (event: TapEvent, replay = false): void => {
 				if (event.direction !== "out" || event.name === "vk-connect") {
 					return; // incoming is owned by the raw layers in every mode
 				}
@@ -108,6 +123,13 @@ export class InspectorCapture {
 					this.noteSunkOut(requestId);
 					this.joiner.record(requestId, id);
 				}
+				let initiator: CallFrame[] | undefined;
+				if (this.trace && !replay) {
+					initiator = captureInitiator();
+				} else if (replay && requestId !== undefined) {
+					initiator = buffered.get(requestId);
+					buffered.delete(requestId);
+				}
 				sink({
 					id,
 					ts: event.ts,
@@ -115,6 +137,7 @@ export class InspectorCapture {
 					kind: "send",
 					name: event.name,
 					payload: event.payload,
+					...(initiator && { initiator }),
 				});
 			};
 			// Live first, then the ring catch-up, in one turn: nothing is
@@ -122,8 +145,9 @@ export class InspectorCapture {
 			// before anything new, whichever collector attached before us.
 			handle.tap.subscribe(onTap);
 			for (const event of handle.tap.drain()) {
-				onTap(event);
+				onTap(event, true);
 			}
+			buffered.clear();
 			// The catch-up covers the page load's outgoing traffic; the
 			// spy-era buffer keeps everything it does NOT already carry
 			// (incoming rows, sends the tap never saw, host reconstruction),
@@ -228,6 +252,7 @@ export class InspectorCapture {
 		if (requestId !== undefined) {
 			this.joiner.record(requestId, id);
 		}
+		const initiator = this.trace ? captureInitiator(undefined, false) : undefined;
 		this.sink({
 			id,
 			ts: Date.now(),
@@ -235,6 +260,7 @@ export class InspectorCapture {
 			kind: "send",
 			name,
 			payload: params,
+			...(initiator && { initiator }),
 		});
 	}
 
