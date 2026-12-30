@@ -9,7 +9,7 @@ import {
 	WarningIcon,
 } from "@vkma.dev/ui";
 import { sandboxAppId } from "@vkma.dev/ui/sandbox-call";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import type { InspectConnection } from "./connection.ts";
 import { useMessages } from "./messages.ts";
 
@@ -21,15 +21,20 @@ import { useMessages } from "./messages.ts";
  */
 export function SetupPanel({
 	connection,
+	start,
+	notices,
 	open,
 	onOpenChange,
 }: {
 	connection: InspectConnection;
+	start: boolean;
+	notices: ReactNode;
 	open: boolean;
 	onOpenChange: (open: boolean) => void;
 }) {
 	const t = useMessages();
 	const [trace, setTrace] = useState(false);
+	const [method, setMethod] = useState<"scriptTab" | "consoleTab" | "sandbox">("scriptTab");
 	const scriptUrl =
 		trace && connection.scriptUrl.includes("?")
 			? `${connection.scriptUrl}&initiator=1`
@@ -39,8 +44,9 @@ export function SetupPanel({
 	const [appId, setAppId] = useState(sandboxAppId);
 	const fragment = connection.scriptUrl.split("?")[1];
 
-	return (
-		<Modal open={open} onOpenChange={onOpenChange} actions={<LanguageSwitch />} title={t.title}>
+	const contents = (
+		<>
+			{notices}
 			<div className="flex flex-col gap-5 px-5 py-4">
 				<StatusLine
 					status={connection.status}
@@ -55,39 +61,37 @@ export function SetupPanel({
 					title={t.directHint}
 				/>
 
-				<div className="flex items-center justify-between gap-3">
-					<div>
-						<h3 className="text-xs font-semibold text-neutral-900 dark:text-neutral-100">
-							{t.captureStacks}
-						</h3>
-						<p className="text-xs leading-relaxed text-neutral-500">
-							{t.captureStacksHint}
-						</p>
-					</div>
-					<Switch
-						checked={trace}
-						onCheckedChange={setTrace}
-						ariaLabel={t.captureStacks}
-					/>
+				<div className="flex flex-wrap gap-1" role="group" aria-label={t.title}>
+					{(["scriptTab", "consoleTab", "sandbox"] as const).map(item => (
+						<Button
+							key={item}
+							variant={method === item ? "solid" : "ghost"}
+							aria-pressed={method === item}
+							onClick={() => setMethod(item)}
+						>
+							{item === "sandbox" ? "Sandbox" : t[item]}
+						</Button>
+					))}
 				</div>
-
-				<section className="flex flex-col gap-2">
-					<h3 className="text-xs font-semibold text-neutral-900 dark:text-neutral-100">
-						{t.script} <code className="font-mono">&lt;head&gt;</code>
-					</h3>
-					<p className="text-xs leading-relaxed text-neutral-500">{t.scriptHint}</p>
-					<CopyInput value={snippet} ariaLabel={t.snippet} />
-				</section>
-
-				<section className="flex flex-col gap-2">
-					<h3 className="text-xs font-semibold text-neutral-900 dark:text-neutral-100">
-						{t.console}
-					</h3>
-					<p className="text-xs leading-relaxed text-neutral-500">{t.consoleHint}</p>
-					<CopyInput value={importLine} ariaLabel={t.importLine} />
-				</section>
-
-				{fragment && (
+				{!fragment ? (
+					<p className="text-xs">{t.settling}</p>
+				) : method === "scriptTab" ? (
+					<section className="flex flex-col gap-2">
+						<h3 className="text-xs font-semibold text-neutral-900 dark:text-neutral-100">
+							{t.script} <code className="font-mono">&lt;head&gt;</code>
+						</h3>
+						<p className="text-xs leading-relaxed text-neutral-500">{t.scriptHint}</p>
+						<CopyInput value={snippet} ariaLabel={t.snippet} />
+					</section>
+				) : method === "consoleTab" ? (
+					<section className="flex flex-col gap-2">
+						<h3 className="text-xs font-semibold text-neutral-900 dark:text-neutral-100">
+							{t.console}
+						</h3>
+						<p className="text-xs leading-relaxed text-neutral-500">{t.consoleHint}</p>
+						<CopyInput value={importLine} ariaLabel={t.importLine} />
+					</section>
+				) : (
 					<section className="flex flex-col gap-2">
 						<h3 className="text-xs font-semibold text-neutral-900 dark:text-neutral-100">
 							{t.sandbox}
@@ -109,59 +113,99 @@ export function SetupPanel({
 						)}
 					</section>
 				)}
-
-				<section className="flex flex-col gap-2">
+				{method !== "sandbox" && (
 					<div className="flex items-center justify-between gap-3">
 						<div>
 							<h3 className="text-xs font-semibold text-neutral-900 dark:text-neutral-100">
-								{t.approval}
+								{t.captureStacks}
 							</h3>
-							<p className="text-xs text-neutral-500">{t.approvalHint}</p>
+							<p className="text-xs leading-relaxed text-neutral-500">
+								{t.captureStacksHint}
+							</p>
 						</div>
 						<Switch
-							checked={connection.gateEnabled}
-							onCheckedChange={connection.setGateEnabled}
-							ariaLabel={t.approval}
+							checked={trace}
+							onCheckedChange={setTrace}
+							ariaLabel={t.captureStacks}
 						/>
 					</div>
-					<p className="flex gap-2 rounded-lg border border-amber-200 bg-amber-50 p-2.5 text-[11px] leading-relaxed text-amber-800 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-300">
-						<WarningIcon className="shrink-0" />
-						<span>{t.warning}</span>
-					</p>
-				</section>
+				)}
+				<p className="flex gap-2 rounded-lg border border-amber-200 bg-amber-50 p-2.5 text-[11px] leading-relaxed text-amber-800 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-300">
+					<WarningIcon className="shrink-0" />
+					<span>{t.warning}</span>
+				</p>
+				<details className="border-t border-neutral-200 pt-3 dark:border-neutral-800">
+					<summary className="cursor-pointer text-xs font-semibold">{t.settings}</summary>
+					<div className="mt-4 flex flex-col gap-4">
+						<section className="flex flex-col gap-2">
+							<div className="flex items-center justify-between gap-3">
+								<div>
+									<h3 className="text-xs font-semibold text-neutral-900 dark:text-neutral-100">
+										{t.approval}
+									</h3>
+									<p className="text-xs text-neutral-500">{t.approvalHint}</p>
+								</div>
+								<Switch
+									checked={connection.gateEnabled}
+									onCheckedChange={connection.setGateEnabled}
+									ariaLabel={t.approval}
+								/>
+							</div>
+						</section>
 
-				<section className="flex flex-col gap-2">
-					<h3 className="text-xs font-semibold text-neutral-900 dark:text-neutral-100">
-						{t.id}
-					</h3>
-					<div className="flex items-center gap-2">
-						<code className="min-w-0 flex-1 truncate rounded-md bg-neutral-100 px-2.5 py-1.5 font-mono text-[11px] text-neutral-600 dark:bg-neutral-800 dark:text-neutral-400">
-							{connection.peerId ?? t.settling}
-						</code>
-						{/* No tooltip: the paragraph below already explains what
-						    rotating does, since it would only repeat it. */}
-						<Button variant="outline" size="md" onClick={connection.rotate}>
-							<RefreshIcon />
-							{t.rotate}
-						</Button>
-					</div>
-					<p className="text-[11px] leading-relaxed text-neutral-500">{t.rotateHint}</p>
-					<div className="flex items-center justify-between gap-3 border-t border-neutral-200 pt-3 dark:border-neutral-800">
-						<div>
+						<section className="flex flex-col gap-2">
 							<h3 className="text-xs font-semibold text-neutral-900 dark:text-neutral-100">
-								{t.pin}
+								{t.id}
 							</h3>
-							<p className="text-xs text-neutral-500">{t.pinHint}</p>
-						</div>
-						<Switch
-							checked={connection.pinned}
-							onCheckedChange={connection.setPinned}
-							ariaLabel={t.pin}
-							tooltip={t.pinTooltip}
-						/>
+							<div className="flex items-center gap-2">
+								<code className="min-w-0 flex-1 truncate rounded-md bg-neutral-100 px-2.5 py-1.5 font-mono text-[11px] text-neutral-600 dark:bg-neutral-800 dark:text-neutral-400">
+									{connection.peerId ?? t.settling}
+								</code>
+								{/* No tooltip: the paragraph below already explains what
+						    rotating does, since it would only repeat it. */}
+								<Button variant="outline" size="md" onClick={connection.rotate}>
+									<RefreshIcon />
+									{t.rotate}
+								</Button>
+							</div>
+							<p className="text-[11px] leading-relaxed text-neutral-500">
+								{t.rotateHint}
+							</p>
+							<div className="flex items-center justify-between gap-3 border-t border-neutral-200 pt-3 dark:border-neutral-800">
+								<div>
+									<h3 className="text-xs font-semibold text-neutral-900 dark:text-neutral-100">
+										{t.pin}
+									</h3>
+									<p className="text-xs text-neutral-500">{t.pinHint}</p>
+								</div>
+								<Switch
+									checked={connection.pinned}
+									onCheckedChange={connection.setPinned}
+									ariaLabel={t.pin}
+									tooltip={t.pinTooltip}
+								/>
+							</div>
+						</section>
 					</div>
-				</section>
+				</details>
 			</div>
+		</>
+	);
+	if (start) {
+		return (
+			<main className="scroll-area min-h-0 flex-1 overflow-y-auto">
+				<div className="mx-auto max-w-xl py-5 sm:py-12">
+					<header className="px-5">
+						<h1 className="text-lg font-semibold">{t.title}</h1>
+					</header>
+					{contents}
+				</div>
+			</main>
+		);
+	}
+	return (
+		<Modal open={open} onOpenChange={onOpenChange} actions={<LanguageSwitch />} title={t.title}>
+			{contents}
 		</Modal>
 	);
 }

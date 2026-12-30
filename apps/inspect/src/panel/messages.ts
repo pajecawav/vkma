@@ -1,6 +1,10 @@
 import { useI18n } from "@vkma.dev/ui";
 const en = {
-	idTaken: 'This panel ID is already in use. Click "Connect", then "Rotate".',
+	idTaken: 'This panel ID is already in use. Click "Rotate" in connection settings.',
+	openTimeline: "Open timeline",
+	settings: "Connection settings",
+	scriptTab: "Script",
+	consoleTab: "Console",
 	signingFailed: "Could not create the signing key.",
 	idFailed: "Could not get a panel ID.",
 	connect: "Connect",
@@ -33,7 +37,7 @@ const en = {
 	scriptHint:
 		"Load the inspector first because vk-bridge saves references to native methods when your app imports it. This works in the VK mobile WebView, in iframes and in production builds.",
 	snippet: "Script tag",
-	console: "Or use the console",
+	console: "Run in the console",
 	consoleHint:
 		"Run this code in your mini app's console. If the app has already loaded, the inspector may miss some calls. On vk.com, the page's content security policy may block the import.",
 	importLine: "Console import",
@@ -64,7 +68,11 @@ const en = {
 };
 
 const ru: typeof en = {
-	idTaken: 'Этот ID уже занят. Нажмите "Подключить", затем "Сменить ID".',
+	idTaken: "Этот ID уже занят. Нажмите «Сменить ID» в настройках подключения.",
+	openTimeline: "Открыть журнал",
+	settings: "Настройки подключения",
+	scriptTab: "Скрипт",
+	consoleTab: "Консоль",
 	signingFailed: "Не удалось создать ключ подписи.",
 	idFailed: "Не удалось получить ID панели.",
 	connect: "Подключить",
@@ -97,7 +105,7 @@ const ru: typeof en = {
 	scriptHint:
 		"Загрузите инспектор до запуска приложения, пока vk-bridge не сохранил ссылки на нативные методы. Этот способ работает в мобильном WebView VK, во фреймах и в продакшене.",
 	snippet: "Код для вставки на страницу",
-	console: "Или через консоль",
+	console: "Выполните в консоли",
 	consoleHint:
 		"Выполните код в консоли мини-приложения. Если приложение уже загрузилось, инспектор может пропустить часть вызовов. На vk.com политика безопасности страницы может запретить импорт.",
 	importLine: "Код для консоли",

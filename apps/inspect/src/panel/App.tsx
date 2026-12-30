@@ -14,14 +14,25 @@ import {
 	type Section,
 } from "@vkma.dev/ui";
 import { platformLabel, shortId } from "@vkma.dev/ui";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type { InspectRuntime } from "../host/runtime.ts";
 import { useInspect, type InspectConnection } from "./connection.ts";
 import { useIgnoredEventsSettings } from "./ignored-events.ts";
 import { useMessages } from "./messages.ts";
 import { SetupPanel } from "./SetupPanel.tsx";
 
-const SECTION_KEY = "vkma:section";
+const SECTION_KEY = "vkma:inspect:section";
+
+function savedSection(): Section | undefined {
+	try {
+		const section = sessionStorage.getItem(SECTION_KEY);
+		return section === "timeline" || section === "clients" || section === "execute"
+			? section
+			: undefined;
+	} catch {
+		return undefined;
+	}
+}
 
 // Sorted once at module scope, the catalogue is frozen data.
 const SUGGESTED_EVENTS = Object.keys(catalogue.props).toSorted((a, b) => a.localeCompare(b));
@@ -35,9 +46,21 @@ const IGNORE_SUGGESTIONS = [
 export function App({ runtime }: { runtime: InspectRuntime }) {
 	const t = useMessages();
 	const connection = useInspect(runtime);
-	// The setup sheet opens by default while nothing has connected yet.
-	// The first-run flow IS "copy the snippet into your mini app".
-	const [setupOpen, setSetupOpen] = useState(() => connection.clients.length === 0);
+	const [setupOpen, setSetupOpen] = useState(false);
+	const [section, setSection] = useState(savedSection);
+	if (!section && connection.clients.length) {
+		setSection("timeline");
+	}
+	useEffect(() => {
+		if (section) {
+			try {
+				sessionStorage.setItem(SECTION_KEY, section);
+			} catch {
+				// The in-memory flag still survives disconnects.
+			}
+		}
+	}, [section]);
+	const notices = <ConnectionNotices connection={connection} />;
 
 	return (
 		<div className="flex h-dvh flex-col">
@@ -46,38 +69,61 @@ export function App({ runtime }: { runtime: InspectRuntime }) {
 				onReconnect={connection.reconnect}
 				capture={captureOf(connection.clients)}
 				actions={
-					<Button variant="outline" size="sm" onClick={() => setSetupOpen(true)}>
-						<GlobeIcon className="@max-sm:hidden" />
-						{t.connect}
-					</Button>
+					!section ? (
+						<Button onClick={() => setSection("timeline")}>{t.openTimeline}</Button>
+					) : (
+						<Button variant="outline" size="sm" onClick={() => setSetupOpen(true)}>
+							<GlobeIcon className="@max-sm:hidden" />
+							{t.connect}
+						</Button>
+					)
 				}
 			/>
-			{(connection.approvals.length > 0 || connection.status === "error") && (
-				<div className="flex flex-col gap-2 border-b border-neutral-200 bg-neutral-50 px-4 py-2.5 dark:border-neutral-800 dark:bg-neutral-900">
-					{connection.status === "error" && (
-						<p className="text-xs leading-relaxed text-red-600 dark:text-red-400">
-							{connection.lastError ?? t.signalingError}{" "}
-							<button
-								type="button"
-								onClick={connection.reconnect}
-								className="font-medium underline underline-offset-2"
-							>
-								{t.retry}
-							</button>
-						</p>
-					)}
-					{connection.approvals.map(request => (
-						<ApprovalCard
-							key={request.requestId}
-							request={request}
-							onApprove={connection.approve}
-							onDeny={connection.deny}
-						/>
-					))}
-				</div>
+			{section && !setupOpen && notices}
+			{section && (
+				<Sections section={section} setSection={setSection} connection={connection} />
 			)}
-			<Sections connection={connection} />
-			<SetupPanel connection={connection} open={setupOpen} onOpenChange={setSetupOpen} />
+			<SetupPanel
+				connection={connection}
+				start={!section}
+				open={setupOpen}
+				onOpenChange={setSetupOpen}
+				notices={notices}
+			/>
+		</div>
+	);
+}
+
+function ConnectionNotices({ connection }: { connection: InspectConnection }) {
+	const t = useMessages();
+	if (!connection.approvals.length && connection.status !== "error") {
+		return null;
+	}
+	return (
+		<div
+			className="scroll-area sticky top-0 z-10 flex max-h-[42dvh] shrink-0 flex-col gap-2 overflow-y-auto border-b border-neutral-200 bg-neutral-50 px-4 py-2.5 dark:border-neutral-800 dark:bg-neutral-900"
+			aria-live="polite"
+		>
+			{connection.status === "error" && (
+				<p className="text-xs leading-relaxed text-red-600 dark:text-red-400">
+					{connection.lastError ?? t.signalingError}{" "}
+					<button
+						type="button"
+						onClick={connection.reconnect}
+						className="font-medium underline underline-offset-2"
+					>
+						{t.retry}
+					</button>
+				</p>
+			)}
+			{connection.approvals.map(request => (
+				<ApprovalCard
+					key={request.requestId}
+					request={request}
+					onApprove={connection.approve}
+					onDeny={connection.deny}
+				/>
+			))}
 		</div>
 	);
 }
@@ -99,7 +145,7 @@ function ApprovalCard({
 	return (
 		<div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
 			<ClientDot clientId={info.clientId} />
-			<span className="text-xs font-medium text-neutral-900 dark:text-neutral-100">
+			<span className="min-w-0 break-all text-xs font-medium text-neutral-900 dark:text-neutral-100">
 				{info.appId ? t.app(info.appId) : t.unknown}
 				{host ? <span className="font-normal text-neutral-400"> · {host}</span> : null}
 			</span>
@@ -149,12 +195,16 @@ function captureOf(clients: ClientStatus[]): CaptureMode | undefined {
 		: undefined;
 }
 
-function Sections({ connection }: { connection: InspectConnection }) {
+function Sections({
+	connection,
+	section,
+	setSection,
+}: {
+	connection: InspectConnection;
+	section: Section;
+	setSection: (section: Section) => void;
+}) {
 	const t = useMessages();
-	const [section, setSection] = useState<Section>(() => {
-		const stored = localStorage.getItem(SECTION_KEY);
-		return stored === "execute" || stored === "clients" ? stored : "timeline";
-	});
 	const ignoredEvents = useIgnoredEventsSettings();
 	const replay = useRequestReplay(setSection);
 
