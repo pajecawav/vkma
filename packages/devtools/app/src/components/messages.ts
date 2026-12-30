@@ -1,37 +1,35 @@
 import { useI18n } from "@vkma.dev/ui";
 const en = {
 	connecting: "Connecting to the dev server…",
-	auth: "Authorization required",
+	auth: "Verify this browser",
 	authHint:
-		"This dev server only accepts trusted connections. Request a code — it prints in the dev server terminal — and enter it here once per browser.",
-	requesting: "Requested…",
+		"Request a code, then copy it here from the terminal where you started the dev server. You only need to do this once per browser.",
+	requesting: "Requesting code…",
 	request: "Request a code",
 	checking: "Checking…",
 	trust: "Trust this browser",
-	wrong: "That code did not work — it may have expired. Request a new one.",
-	tip: "Tip: the terminal also prints a one-click link.",
+	wrong: "The code is incorrect or has expired. Request a new one.",
+	tip: "You can also sign in using the link in the terminal.",
 	error: "Connection error",
 	disconnected: "Disconnected",
-	disconnectedHint:
-		"The dev server link dropped — it may be restarting. Reconnect when it is back.",
+	disconnectedHint: "Check that the dev server is running, then reconnect.",
 	reconnect: "Reconnect",
 };
 
 const ru: typeof en = {
 	connecting: "Подключение к серверу разработки…",
-	auth: "Требуется авторизация",
+	auth: "Подтвердите вход в этом браузере",
 	authHint:
-		"Сервер принимает только доверенные подключения. Запросите код и введите его из терминала сервера. Это нужно сделать один раз для каждого браузера.",
+		'Нажмите "Получить код". Введите код из терминала, где вы запустили сервер разработки. Для каждого браузера это нужно сделать один раз.',
 	requesting: "Запрашиваем…",
 	request: "Получить код",
 	checking: "Проверяем…",
 	trust: "Доверять браузеру",
 	wrong: "Код не подошёл или устарел. Запросите новый.",
-	tip: "В терминале также есть ссылка для входа в один клик.",
+	tip: "Можно войти и по ссылке из терминала.",
 	error: "Ошибка подключения",
 	disconnected: "Нет связи",
-	disconnectedHint:
-		"Связь с сервером разработки потеряна. Возможно, он перезапускается. Подключитесь снова, когда он заработает.",
+	disconnectedHint: "Проверьте, запущен ли сервер разработки, и подключитесь снова.",
 	reconnect: "Подключиться снова",
 };
 

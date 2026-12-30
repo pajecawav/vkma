@@ -62,7 +62,7 @@ To see call sites, turn on **Capture call stacks** in **Connect** and copy the u
 
 The panel receives full launch parameters, including `sign` and `access_token`. Blurring values in the interface does not remove them from the data. Do not publish the snippet, and connect only pages you trust.
 
-The panel ID survives a tab reload. A new tab gets a different ID by default. Enable **Pin** if you need the snippet to work after closing the tab. Copy a new snippet whenever the ID changes.
+Reloading the tab keeps the same panel ID. A new tab gets a different ID by default. Turn on **Keep the same ID across tabs** to reuse the code after you close and reopen the panel. Copy the new code whenever the ID changes.
 
 ## If a page does not connect
 

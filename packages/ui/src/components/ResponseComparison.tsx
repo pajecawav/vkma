@@ -135,7 +135,7 @@ export function ResponseComparison({
 						</p>
 					)}
 					<p className="px-3 py-1.5 text-[11px] text-neutral-500 dark:text-neutral-400">
-						{diff?.truncated && t.truncated}
+						{diff?.truncated && `${t.truncated} `}
 						{t.maskHint}
 					</p>
 				</div>

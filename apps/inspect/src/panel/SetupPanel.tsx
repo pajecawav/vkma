@@ -121,7 +121,7 @@ export function SetupPanel({
 						<Switch
 							checked={connection.gateEnabled}
 							onCheckedChange={connection.setGateEnabled}
-							ariaLabel={t.toggle}
+							ariaLabel={t.approval}
 						/>
 					</div>
 					<p className="flex gap-2 rounded-lg border border-amber-200 bg-amber-50 p-2.5 text-[11px] leading-relaxed text-amber-800 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-300">

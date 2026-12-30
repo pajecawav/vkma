@@ -142,9 +142,7 @@ describe("Timeline pause", () => {
 		await render(timeline(eventsUntil(6)));
 
 		const resume = resumeButton(node);
-		expect(resume?.getAttribute("aria-label")).toBe(
-			"Возобновить обновление журнала. Новых событий: 4",
-		);
+		expect(resume?.getAttribute("aria-label")).toBe("Снять журнал с паузы. Новых событий: 4");
 		expect(resume?.textContent).toBe("4");
 		// The view stayed frozen at the pause point.
 		expect(node.querySelectorAll("[data-seq]")).toHaveLength(2);
@@ -163,9 +161,7 @@ describe("Timeline pause", () => {
 		await act(async () => {
 			pauseButton(node)?.click();
 		});
-		expect(resumeButton(node)?.getAttribute("aria-label")).toBe(
-			"Возобновить обновление журнала",
-		);
+		expect(resumeButton(node)?.getAttribute("aria-label")).toBe("Снять журнал с паузы");
 		expect(resumeButton(node)?.textContent).toBe("");
 	});
 });

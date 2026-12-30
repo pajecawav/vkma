@@ -1,41 +1,41 @@
 import { useI18n } from "@vkma.dev/ui";
 const en = {
-	noTab: "This panel has no tab to watch.",
+	noTab: "The extension couldn't identify the active tab.",
 	waitingHint:
-		"Open a mini app — every request and event lands here, through the app’s own @vkma.dev/bridge when it has one, or through the traffic sniffer when it doesn’t.",
-	executeEmpty: "No mini app clients yet. Open one — then execute bridge events here.",
-	clientsEmpty: "No mini app frames yet — clients appear here as soon as one loads.",
+		"Open a mini app to see its requests and events. If the app doesn't use @vkma.dev/bridge, the extension captures messages between the app and VK.",
+	executeEmpty: "Open a mini app to call Bridge methods here.",
+	clientsEmpty: "Each mini app appears here when its frame loads.",
 	noBridge:
-		"No vkma bridge on this page — traffic is captured via the sniffer (spy mode). Events and execute still work.",
-	noTabs: "Nothing is being watched yet",
-	pending: "The watched tabs host no devtools panel yet",
-	open: "Open a VK page with a mini app in any tab — it appears here automatically.",
-	reload: "The host script injects on page load — reload a watched VK tab and its traffic appears here.",
+		"The extension didn't detect @vkma.dev/bridge. It captures messages between the app and VK instead. You can still view events and call methods.",
+	noTabs: "No VK tabs open",
+	pending: "The extension hasn't connected to any VK tabs",
+	open: "Open a VK mini app in any tab to see its requests and events here.",
+	reload: "Reload the VK tab. The extension starts capturing messages when the page loads.",
 	openSide: "Open the side panel for this tab",
 	connecting: "Connecting to this tab…",
-	noHost: "No devtools host on this tab",
+	noHost: "The extension couldn't connect to this tab",
 	noHostHint:
-		"The panel watches one tab. Open a VK page with a mini app (vk.com, vk.ru and friends), then reopen this panel.",
+		"Open a mini app in this tab, for example on vk.com or vk.ru, then reopen the panel.",
 	retry: "Retry",
 };
 
 const ru: typeof en = {
-	noTab: "Не удалось определить вкладку для наблюдения.",
+	noTab: "Не удалось определить активную вкладку.",
 	waitingHint:
-		"Откройте мини-приложение. Здесь появятся его запросы и события. Если в приложении нет @vkma.dev/bridge, трафик перехватит сниффер.",
+		"Откройте мини-приложение, чтобы увидеть его запросы и события. Если приложение не использует @vkma.dev/bridge, расширение перехватит сообщения между приложением и VK.",
 	executeEmpty: "Откройте мини-приложение, чтобы вызывать здесь методы Bridge.",
-	clientsEmpty: "Клиенты появятся здесь, когда загрузится фрейм мини-приложения.",
+	clientsEmpty: "Мини-приложение появится здесь, когда загрузится его фрейм.",
 	noBridge:
-		"На странице нет vkma bridge. Трафик перехватывает сниффер. Просмотр событий и вызов методов доступны.",
-	noTabs: "Нет вкладок для наблюдения",
-	pending: "Расширение ещё не подключилось к вкладкам",
-	open: "Откройте страницу VK с мини-приложением в любой вкладке. Она появится здесь автоматически.",
-	reload: "Скрипт расширения запускается при загрузке страницы. Обновите вкладку VK, чтобы увидеть её трафик.",
+		"Расширение не нашло @vkma.dev/bridge и перехватывает сообщения между приложением и VK. Вы по-прежнему можете смотреть события и вызывать методы.",
+	noTabs: "Нет открытых вкладок VK",
+	pending: "Нет связи с открытыми вкладками VK",
+	open: "Откройте мини-приложение VK в любой вкладке. Здесь появятся его запросы и события.",
+	reload: "Обновите вкладку VK. Расширение начинает получать сообщения при загрузке страницы.",
 	openSide: "Открыть боковую панель для этой вкладки",
-	connecting: "Подключение к вкладке…",
+	connecting: "Подключение ко вкладке…",
 	noHost: "Расширение не подключено к этой вкладке",
 	noHostHint:
-		"Панель следит за одной вкладкой. Откройте страницу VK с мини-приложением (например, на vk.com или vk.ru), а затем снова откройте панель.",
+		"Откройте в этой вкладке мини-приложение, например на vk.com или vk.ru. Затем откройте панель заново.",
 	retry: "Повторить",
 };
 
