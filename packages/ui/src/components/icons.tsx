@@ -21,6 +21,7 @@ export {
 	Diamond as DiamondIcon,
 	Ellipsis as MoreIcon,
 	ExternalLink as ExternalLinkIcon,
+	Eye as EyeIcon,
 	EyeOff as EyeOffIcon,
 	Globe as GlobeIcon,
 	Monitor as ClientsIcon,

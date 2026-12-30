@@ -5,42 +5,16 @@ import type { ReactNode } from "react";
 import { useI18n } from "../i18n.tsx";
 import { clientColor } from "../lib/colors.ts";
 import { platformLabel, relativeTime, shortId } from "../lib/format.ts";
-import { SENSITIVE_PARAMS, scrubUrl } from "../lib/sensitive.ts";
+import { scrubUrl } from "../lib/sensitive.ts";
 import { ClientDot } from "./ClientDot.tsx";
 import { CopyButton } from "./CopyButton.tsx";
 import { IconButton } from "./IconButton.tsx";
 import { ChevronIcon, CrossIcon, LocateIcon, PlatformIcon, WarningIcon } from "./icons.tsx";
-
-function LaunchParams({ params }: { params: Record<string, string> }) {
-	const { t } = useI18n();
-	const entries = Object.entries(params).toSorted(([a], [b]) => a.localeCompare(b));
-	if (entries.length === 0) {
-		return <p className="px-9 py-2 text-xs text-neutral-400">{t.noLaunch}</p>;
-	}
-	return (
-		<dl className="grid grid-cols-[minmax(96px,auto)_1fr] gap-x-4 gap-y-1 px-9 py-2">
-			{entries.map(([key, value]) => (
-				<div key={key} className="col-span-2 grid grid-cols-subgrid">
-					<dt className="truncate font-mono text-[11px] text-neutral-400" title={key}>
-						{key}
-					</dt>
-					{/* The value renders in full (break-all), no reveal hint.
-					    Sensitive values stay blurred and hinted nowhere. */}
-					<dd
-						className={`break-all font-mono text-[11px] text-neutral-600 dark:text-neutral-300 ${
-							SENSITIVE_PARAMS.has(key) ? "blur-sm" : ""
-						}`}
-					>
-						{value}
-					</dd>
-				</div>
-			))}
-		</dl>
-	);
-}
+import { LaunchParams } from "./LaunchParams.tsx";
 
 function ClientCard({
 	client,
+	active,
 	bridgeWarning,
 	copyUrl,
 	onDelete,
@@ -49,6 +23,7 @@ function ClientCard({
 	focused,
 }: {
 	client: ClientStatus;
+	active: boolean;
 	bridgeWarning?: ReactNode;
 	/** Puts the copy-url action in the card's header (see `Clients.copyUrl`). */
 	copyUrl?: boolean;
@@ -198,7 +173,14 @@ function ClientCard({
 					>
 						{client.ua}
 					</p>
-					<LaunchParams params={client.launchParams ?? {}} />
+					{active && (
+						<div className="px-3 py-2 text-xs">
+							<LaunchParams
+								key={client.sessionId}
+								params={client.launchParams ?? {}}
+							/>
+						</div>
+					)}
 					{actions}
 				</div>
 			)}
@@ -208,6 +190,7 @@ function ClientCard({
 
 export function Clients({
 	clients,
+	active = true,
 	emptyState,
 	bridgeWarning,
 	copyUrl,
@@ -217,6 +200,7 @@ export function Clients({
 	focusedClientId,
 }: {
 	clients: ClientStatus[];
+	active?: boolean;
 	/** Overrides the "no clients" card (surfaces with other capture modes). */
 	emptyState?: ReactNode;
 	/** Overrides the bridge-not-detected warning for surfaces where a
@@ -280,6 +264,7 @@ export function Clients({
 							<ClientCard
 								key={client.clientId}
 								client={client}
+								active={active}
 								bridgeWarning={bridgeWarning}
 								copyUrl={copyUrl}
 								onDelete={onDeleteClient}

@@ -1,5 +1,4 @@
 import bridge, { bridgeTap } from "@vkma.dev/bridge";
-import { redactPayload } from "@vkma.dev/protocol";
 import {
 	defineView,
 	Modals,
@@ -9,7 +8,7 @@ import {
 	useNavigator,
 	type AppHandle,
 } from "@vkma.dev/router/preset";
-import { JsonTree, useTokenExpired } from "@vkma.dev/ui";
+import { LaunchParams, useTokenExpired } from "@vkma.dev/ui";
 import { VKMA_LOGO_PATH } from "@vkma.dev/ui/logo-path";
 import {
 	Icon16CheckOutline,
@@ -193,13 +192,7 @@ export function LaunchInfo() {
 					)}
 				</Flex>
 			</Flex>
-			<div className="json">
-				<JsonTree
-					ru
-					write={writeClipboard}
-					value={redactPayload(Object.fromEntries(launch), "clipboard")}
-				/>
-			</div>
+			<LaunchParams params={launchValues} write={writeClipboard} />
 		</Sheet>
 	);
 }

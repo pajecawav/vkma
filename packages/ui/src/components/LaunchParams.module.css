@@ -1,0 +1,51 @@
+.fields {
+	container-type: inline-size;
+	margin: 0;
+	font:
+		12px/1.5 ui-monospace,
+		monospace;
+	overflow-wrap: anywhere;
+}
+.row {
+	display: grid;
+	align-items: baseline;
+	grid-template-columns: minmax(0, 42%) minmax(0, 1fr);
+	gap: 0 12px;
+	padding: 2px 0;
+}
+.row dt {
+	opacity: 0.76;
+}
+.row dd {
+	display: flex;
+	align-items: center;
+	min-width: 0;
+	margin: 0;
+}
+.row code {
+	flex: 1;
+	min-width: 0;
+	font: inherit;
+}
+.row button {
+	display: grid;
+	place-items: center;
+	flex: none;
+	width: 28px;
+	height: 28px;
+	padding: 0;
+	background: none;
+	border: none;
+	border-radius: 6px;
+	cursor: pointer;
+	color: inherit;
+}
+.row button:hover {
+	background: color-mix(in srgb, currentColor 9%, transparent);
+}
+@container (max-width: 380px) {
+	.row {
+		grid-template-columns: minmax(0, 1fr);
+		padding: 5px 0;
+	}
+}

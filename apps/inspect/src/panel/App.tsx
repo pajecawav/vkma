@@ -206,6 +206,7 @@ function Sections({ connection }: { connection: InspectConnection }) {
 				className={`flex min-h-0 min-w-0 flex-1 flex-col ${section === "clients" ? "" : "hidden"}`}
 			>
 				<Clients
+					active={section === "clients"}
 					clients={connection.clients}
 					emptyState={
 						<p className="rounded-lg border border-neutral-200 bg-white p-4 text-xs leading-relaxed text-neutral-500 dark:border-neutral-800 dark:bg-neutral-900">

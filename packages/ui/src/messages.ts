@@ -33,6 +33,9 @@ const en = {
 	offline: "offline",
 	copyUrl: "Copy the page URL",
 	copyFullUrl: "Copy the original page URL, including tokens",
+	copyParam: "Copy",
+	showParam: "Show",
+	hideParam: "Hide",
 	blockedSandbox: (field?: string) =>
 		field
 			? `Can't share ${field}: private data or URL parameters`
@@ -198,6 +201,9 @@ const ru: typeof en = {
 	offline: "не в сети",
 	copyUrl: "Скопировать адрес страницы",
 	copyFullUrl: "Скопировать исходный адрес страницы вместе с токенами",
+	copyParam: "Скопировать",
+	showParam: "Показать",
+	hideParam: "Скрыть",
 	blockedSandbox: (field?: string) =>
 		field
 			? `Нельзя передать ${field} в Sandbox: закрытые данные или параметры URL`

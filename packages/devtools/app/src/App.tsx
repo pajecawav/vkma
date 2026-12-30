@@ -131,6 +131,7 @@ export function App() {
 								className={`flex min-h-0 min-w-0 flex-1 flex-col ${section === "clients" ? "" : "hidden"}`}
 							>
 								<Clients
+									active={section === "clients"}
 									clients={connection.clients}
 									copyUrl
 									onDeleteClient={clientId => {

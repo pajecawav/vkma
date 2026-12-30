@@ -67,6 +67,32 @@ afterEach(() => {
 });
 
 describe("Clients copy-url action", () => {
+	it("copies a launch field without revealing it and closes reveals on tab or session change", async () => {
+		const view = (sessionId: string, active = true) => (
+			<Clients
+				active={active}
+				clients={[
+					client({ sessionId, launchParams: { sign: "launch-sign", vk_user_id: "42" } }),
+				]}
+			/>
+		);
+		const node = await mount(view("s1"));
+		const click = async (selector: string) =>
+			act(async () => node.querySelector<HTMLButtonElement>(selector)!.click());
+		await click("button[aria-expanded]");
+		await click('button[aria-label="Скопировать sign"]');
+		expect(writeText).toHaveBeenCalledWith("launch-sign");
+		expect(node.innerHTML).not.toContain("launch-sign");
+		const root = mounted.at(-1)!.root;
+		await click('button[aria-label="Показать sign"]');
+		expect(node.textContent).toContain("launch-sign");
+		await act(async () => root.render(view("s2")));
+		expect(node.innerHTML).not.toContain("launch-sign");
+		await click('button[aria-label="Показать sign"]');
+		await act(async () => root.render(view("s2", false)));
+		await act(async () => root.render(view("s2")));
+		expect(node.innerHTML).not.toContain("launch-sign");
+	});
 	it("copies the original url, never the masked one the card renders", async () => {
 		const node = await mount(<Clients clients={[client()]} copyUrl />);
 		const action = copyAction(node);
