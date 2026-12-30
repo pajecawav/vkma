@@ -1,12 +1,14 @@
 import { Button, CheckIcon } from "@vkma.dev/ui";
 import { useState } from "react";
 import type { VkmaConnection } from "../lib/rpc.ts";
+import { useMessages } from "./messages.ts";
 
 /**
  * Full-panel gate for the states where the panel cannot work yet:
  * the trust handshake (unauthorized) and dead transports.
  */
 export function StatusGate({ connection }: { connection: VkmaConnection }) {
+	const t = useMessages();
 	const [code, setCode] = useState("");
 	const [requesting, setRequesting] = useState(false);
 	const [submitting, setSubmitting] = useState(false);
@@ -15,7 +17,7 @@ export function StatusGate({ connection }: { connection: VkmaConnection }) {
 	if (connection.status === "connecting") {
 		return (
 			<Center>
-				<p className="text-sm text-neutral-500">Connecting to the dev server…</p>
+				<p className="text-sm text-neutral-500">{t.connecting}</p>
 			</Center>
 		);
 	}
@@ -23,13 +25,12 @@ export function StatusGate({ connection }: { connection: VkmaConnection }) {
 	if (connection.status === "unauthorized") {
 		return (
 			<Center>
-				<h1 className="text-sm font-semibold">Authorization required</h1>
+				<h1 className="text-sm font-semibold">{t.auth}</h1>
 				<p className="mt-2 max-w-72 text-center text-xs leading-relaxed text-neutral-500">
-					This dev server only accepts trusted connections. Request a code — it prints in
-					the dev server terminal — and enter it here once per browser.
+					{t.authHint}
 				</p>
 				<div className="mt-5 flex flex-col items-center gap-2.5">
-					<div className="flex gap-2">
+					<div className="flex flex-wrap justify-center gap-2">
 						<input
 							type="text"
 							inputMode="numeric"
@@ -44,7 +45,7 @@ export function StatusGate({ connection }: { connection: VkmaConnection }) {
 							className="h-9 w-36 rounded-md border border-neutral-300 bg-white text-center font-mono text-lg tracking-[0.3em] dark:border-neutral-700 dark:bg-neutral-900"
 						/>
 					</div>
-					<div className="flex gap-2">
+					<div className="flex flex-wrap justify-center gap-2">
 						<Button
 							variant="outline"
 							size="md"
@@ -56,7 +57,7 @@ export function StatusGate({ connection }: { connection: VkmaConnection }) {
 									.finally(() => setRequesting(false));
 							}}
 						>
-							{requesting ? "Requested…" : "Request a code"}
+							{requesting ? t.requesting : t.request}
 						</Button>
 						<Button
 							variant="solid"
@@ -74,18 +75,13 @@ export function StatusGate({ connection }: { connection: VkmaConnection }) {
 									.finally(() => setSubmitting(false));
 							}}
 						>
-							{submitting ? "Checking…" : "Trust this browser"}
+							{submitting ? t.checking : t.trust}
 						</Button>
 					</div>
-					{wrong && (
-						<p className="text-xs text-red-500">
-							That code did not work — it may have expired. Request a new one.
-						</p>
-					)}
+					{wrong && <p className="text-xs text-red-500">{t.wrong}</p>}
 					{code.length >= 4 && !wrong && (
 						<p className="flex items-center gap-1.5 text-xs text-neutral-400">
-							<CheckIcon width={12} height={12} /> Tip: the terminal also prints a
-							one-click link.
+							<CheckIcon width={12} height={12} /> {t.tip}
 						</p>
 					)}
 				</div>
@@ -97,10 +93,10 @@ export function StatusGate({ connection }: { connection: VkmaConnection }) {
 		return (
 			<Center>
 				<h1 className="text-sm font-semibold">
-					{connection.status === "error" ? "Connection error" : "Disconnected"}
+					{connection.status === "error" ? t.error : t.disconnected}
 				</h1>
 				<p className="mt-2 max-w-72 text-center text-xs leading-relaxed text-neutral-500">
-					The dev server link dropped — it may be restarting. Reconnect when it is back.
+					{t.disconnectedHint}
 				</p>
 				{connection.lastError && (
 					<p className="mt-3 max-w-80 break-words rounded-md bg-neutral-100 px-2.5 py-1.5 font-mono text-[11px] leading-relaxed text-neutral-500 dark:bg-neutral-800/60">
@@ -108,7 +104,7 @@ export function StatusGate({ connection }: { connection: VkmaConnection }) {
 					</p>
 				)}
 				<Button variant="solid" size="md" onClick={connection.reconnect} className="mt-5">
-					Reconnect
+					{t.reconnect}
 				</Button>
 			</Center>
 		);

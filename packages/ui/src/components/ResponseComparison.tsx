@@ -1,5 +1,6 @@
 import type { ClientInfo, WireEvent } from "@vkma.dev/protocol";
 import { useMemo, useState } from "react";
+import { useI18n } from "../i18n.tsx";
 import { formatTime, platformLabel, shortId } from "../lib/format.ts";
 import { diffResponses } from "../lib/response-diff.ts";
 import { ClientDot } from "./ClientDot.tsx";
@@ -12,11 +13,12 @@ export interface SelectedResponse {
 }
 
 function Source({ event, clients }: { event: WireEvent; clients: ClientInfo[] }) {
+	const { locale } = useI18n();
 	const client = clients.find(item => item.clientId === event.clientId);
 	return (
 		<div className="flex flex-wrap items-center gap-x-1.5 text-xs font-medium">
 			<ClientDot clientId={event.clientId} />
-			{client && platformLabel(client.platform)}
+			{client && platformLabel(client.platform, locale)}
 			<code>{shortId(event.clientId)}</code>
 			<time className="font-mono text-[11px] font-normal text-neutral-500 dark:text-neutral-400">
 				{formatTime(event.ts)}
@@ -36,6 +38,7 @@ export function ResponseComparison({
 	clients: ClientInfo[];
 	close: () => void;
 }) {
+	const { t } = useI18n();
 	const [onlyChanges, setOnlyChanges] = useState(true);
 	const left = first.event.payload;
 	const right = second?.event.payload;
@@ -51,7 +54,8 @@ export function ResponseComparison({
 
 	return (
 		<section
-			aria-label="Response comparison"
+			data-testid="comparison"
+			aria-label={t.comparison}
 			className="flex max-h-[42dvh] shrink-0 flex-col border-b border-neutral-200 bg-white text-xs dark:border-neutral-800 dark:bg-neutral-900"
 		>
 			<div className="flex items-center gap-2 px-3 py-1">
@@ -66,10 +70,10 @@ export function ResponseComparison({
 							onChange={e => setOnlyChanges(e.target.checked)}
 							className="accent-neutral-800 dark:accent-neutral-200"
 						/>
-						Only differences
+						{t.onlyDiff}
 					</label>
 				)}
-				<IconButton label="Close comparison" onClick={close}>
+				<IconButton label={t.closeDiff} onClick={close}>
 					<CrossIcon width={14} height={14} />
 				</IconButton>
 			</div>
@@ -79,14 +83,14 @@ export function ResponseComparison({
 					className="flex flex-wrap items-baseline gap-x-3 gap-y-1 px-3 pb-2"
 				>
 					<Source event={first.event} clients={clients} />
-					<span>Select Compare on another response.</span>
+					<span>{t.compareHint}</span>
 				</div>
 			) : (
 				<div className="scroll-area min-h-0 overflow-y-auto">
 					<table className="w-full table-fixed text-left [overflow-wrap:anywhere]">
 						<thead className="sticky top-0 bg-neutral-50 dark:bg-neutral-950">
 							<tr>
-								<th className="px-3 py-2 font-medium">JSON path</th>
+								<th className="px-3 py-2 font-medium">{t.path}</th>
 								{[first, second].map(({ event, method }) => (
 									<th
 										key={`${event.runId}:${event.clientId}:${event.seq}`}
@@ -113,12 +117,12 @@ export function ResponseComparison({
 										<td
 											className={`px-2 py-1.5 ${a !== b ? "bg-red-500/10" : ""}`}
 										>
-											{a ?? <em>Absent</em>}
+											{a ?? <em>{t.absent}</em>}
 										</td>
 										<td
 											className={`px-2 py-1.5 ${a !== b ? "bg-emerald-500/10" : ""}`}
 										>
-											{b ?? <em>Absent</em>}
+											{b ?? <em>{t.absent}</em>}
 										</td>
 									</tr>
 								);
@@ -127,12 +131,12 @@ export function ResponseComparison({
 					</table>
 					{!diff?.changes.length && (
 						<p role="status" className="px-3 py-3">
-							No differences in the visible data.
+							{t.noDiff}
 						</p>
 					)}
 					<p className="px-3 py-1.5 text-[11px] text-neutral-500 dark:text-neutral-400">
-						{diff?.truncated && "Showing the first 200 rows. "}Credentials masked ·
-						request_id ignored
+						{diff?.truncated && `${t.truncated} `}
+						{t.maskHint}
 					</p>
 				</div>
 			)}

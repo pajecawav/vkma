@@ -2,6 +2,7 @@ import type { ClientStatus } from "@vkma.dev/protocol";
 import { CLIENT_PALETTE, clientColorIndex } from "@vkma.dev/protocol";
 import { useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
+import { useI18n } from "../i18n.tsx";
 import { clientColor } from "../lib/colors.ts";
 import { platformLabel, relativeTime, shortId } from "../lib/format.ts";
 import { SENSITIVE_PARAMS, scrubUrl } from "../lib/sensitive.ts";
@@ -11,13 +12,10 @@ import { IconButton } from "./IconButton.tsx";
 import { ChevronIcon, CrossIcon, LocateIcon, PlatformIcon, WarningIcon } from "./icons.tsx";
 
 function LaunchParams({ params }: { params: Record<string, string> }) {
+	const { t } = useI18n();
 	const entries = Object.entries(params).toSorted(([a], [b]) => a.localeCompare(b));
 	if (entries.length === 0) {
-		return (
-			<p className="px-9 py-2 text-xs text-neutral-400">
-				No launch params on this page (standalone run).
-			</p>
-		);
+		return <p className="px-9 py-2 text-xs text-neutral-400">{t.noLaunch}</p>;
 	}
 	return (
 		<dl className="grid grid-cols-[minmax(96px,auto)_1fr] gap-x-4 gap-y-1 px-9 py-2">
@@ -61,6 +59,7 @@ function ClientCard({
 	 * auto-clears from the parent after the fade. */
 	focused?: boolean;
 }) {
+	const { t, locale } = useI18n();
 	const [open, setOpen] = useState(false);
 	const cardRef = useRef<HTMLLIElement>(null);
 
@@ -103,7 +102,7 @@ function ClientCard({
 						 * card): an unwrapping row would paint the id chip over the
 						 * metadata on its right. */}
 						<span className="flex flex-wrap items-center gap-2 text-sm font-medium">
-							{platformLabel(client.platform)}
+							{platformLabel(client.platform, locale)}
 							<span
 								className={`inline-flex items-center gap-1 font-mono text-[11px] font-normal ${clientColor(client.clientId).text}`}
 								title={client.clientId}
@@ -113,7 +112,7 @@ function ClientCard({
 							</span>
 							{!client.online && (
 								<span className="rounded-[4px] bg-neutral-200 px-1.5 py-0.5 text-[10px] font-medium leading-none text-neutral-600 dark:bg-neutral-700 dark:text-neutral-300">
-									offline
+									{t.offline}
 								</span>
 							)}
 							{!client.bridge && (
@@ -133,11 +132,14 @@ function ClientCard({
 						 * the header then holds up to two actions, and the label with its
 						 * id chip should keep its line. The id stays readable in the url row. */}
 						{client.appId !== undefined && (
-							<span className={copyUrl ? "hidden @sm:inline" : undefined}>
-								app {client.appId}
+							<span
+								data-testid="app-id"
+								className={copyUrl ? "hidden @sm:inline" : undefined}
+							>
+								{t.app(client.appId)}
 							</span>
 						)}
-						{relativeTime(client.connectedAt)}
+						{relativeTime(client.connectedAt, locale)}
 						<ChevronIcon
 							width={13}
 							height={13}
@@ -152,13 +154,10 @@ function ClientCard({
 				 * nothing to give: copying it would only wipe the clipboard. */}
 				{copyUrl && client.url !== "" && (
 					<CopyButton
+						data-testid="copy-url"
 						className="mr-2"
 						text={client.url}
-						label={
-							scrubUrl(client.url) === client.url
-								? "Copy the page URL"
-								: "Copy the original page URL (tokens included)"
-						}
+						label={scrubUrl(client.url) === client.url ? t.copyUrl : t.copyFullUrl}
 					/>
 				)}
 				{/* Locate is a SIBLING of the toggle, like remove. Inside it
@@ -168,7 +167,7 @@ function ClientCard({
 					<IconButton
 						size="sm"
 						className="mr-2"
-						label="Show this client's frame on the page"
+						label={t.locate}
 						onClick={() => onLocate(client.clientId)}
 					>
 						<LocateIcon width={12} height={12} />
@@ -178,7 +177,7 @@ function ClientCard({
 					<IconButton
 						size="sm"
 						className="mr-2"
-						label="Remove this client from the registry (its timeline history stays)"
+						label={t.remove}
 						onClick={() => onDelete(client.clientId)}
 					>
 						<CrossIcon width={12} height={12} />
@@ -190,12 +189,7 @@ function ClientCard({
 					{!client.bridge && (
 						<p className="mx-3 mb-2 flex items-start gap-2 rounded-md bg-amber-500/10 p-2.5 text-[11px] leading-relaxed text-amber-700 dark:text-amber-300">
 							<WarningIcon width={13} height={13} className="mt-0.5 shrink-0" />
-							{bridgeWarning ?? (
-								<>
-									Bridge not detected: this page does not import @vkma.dev/bridge,
-									so only launch params are reported.
-								</>
-							)}
+							{bridgeWarning ?? t.noBridge}
 						</p>
 					)}
 					<p
@@ -251,11 +245,12 @@ export function Clients({
 	 * clears it when the flash expires. */
 	focusedClientId?: string;
 }) {
+	const { t } = useI18n();
 	const offline = clients.filter(client => !client.online);
 	return (
 		<section
 			className="scroll-area min-h-0 min-w-0 flex-1 overflow-y-auto p-4 sm:p-6"
-			aria-label="Clients"
+			aria-label={t.clients}
 		>
 			{/* The card-width container the header's container queries read
 			 * (the cards stretch to this column). */}
@@ -270,14 +265,13 @@ export function Clients({
 						}}
 						className="self-end rounded-md px-2 py-1 text-[11px] font-medium text-neutral-400 hover:bg-neutral-100 hover:text-neutral-700 dark:hover:bg-neutral-800 dark:hover:text-neutral-200"
 					>
-						Remove offline ({offline.length})
+						{t.removeOffline(offline.length)}
 					</button>
 				)}
 				{clients.length === 0 ? (
 					(emptyState ?? (
 						<p className="rounded-lg border border-neutral-200 bg-white p-4 text-xs leading-relaxed text-neutral-500 dark:border-neutral-800 dark:bg-neutral-900">
-							No connected clients. Open the mini app served by this dev server —
-							desktop tab or phone — and it appears here.
+							{t.clientsEmpty}
 						</p>
 					))
 				) : (

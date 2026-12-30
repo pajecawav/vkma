@@ -59,6 +59,7 @@ export function ParamsPreview({
 			<pre
 				className={styles.preview}
 				tabIndex={0}
+				data-testid="parameter-preview"
 				aria-label={ru ? "Предпросмотр параметров" : "Parameter preview"}
 			>
 				{previewLines(original, resolved)}

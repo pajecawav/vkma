@@ -8,6 +8,8 @@ sidebar:
 
 Open `/__vkma/` on your dev server or click the floating button on the app page. The terminal prints the panel URL at startup. The panel has Timeline, Execute and Clients sections. The theme follows the system and can be changed in the header.
 
+The interface defaults to Russian. Select **EN** next to the theme button to switch to English, or **RU** to switch back. On narrow panels, open the ⋯ menu and select **Switch to English**. The panel remembers the language for this server origin. Filters, expanded rows and request drafts survive the switch.
+
 ## Timeline
 
 The log groups requests with their responses and shows host events separately:

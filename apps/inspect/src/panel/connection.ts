@@ -3,6 +3,7 @@ import { useCallback, useEffect, useState } from "react";
 import type { InspectClientStatus } from "../host/host.ts";
 import type { ApprovalRequest, InspectRuntime } from "../host/runtime.ts";
 import { absorbEvents } from "./absorb.ts";
+import { useMessages } from "./messages.ts";
 
 /**
  * The panel's data layer, the extension adapter's in-process
@@ -44,6 +45,7 @@ export interface InspectConnection {
 }
 
 export function useInspect(runtime: InspectRuntime): InspectConnection {
+	const t = useMessages();
 	const { host } = runtime;
 
 	const [events, setEvents] = useState<WireEvent[]>(() => host.snapshot().events);
@@ -156,7 +158,7 @@ export function useInspect(runtime: InspectRuntime): InspectConnection {
 		status,
 		events,
 		clients,
-		lastError: peerStatus.lastError,
+		lastError: peerStatus.issue ? t[peerStatus.issue] : peerStatus.lastError,
 		execute,
 		deleteClients,
 		gateEnabled,

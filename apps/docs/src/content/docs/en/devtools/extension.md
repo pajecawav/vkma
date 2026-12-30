@@ -30,6 +30,8 @@ No capture configuration is needed. The extension works with `@vkma.dev/bridge` 
 
 Open the side panel from the floating-button panel. On narrow screens, the action is in the ⋯ menu. Firefox has no side panel.
 
+The extension defaults to Russian. Select **EN** in the header or **Switch to English** in the ⋯ menu on narrow panels. The extension saves the choice and updates all open extension panels immediately.
+
 ## Install from the repository
 
 The extension is not in the extension stores yet. It is built from the repository. You need Node >= 22.18 and pnpm:

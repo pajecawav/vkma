@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useI18n } from "../i18n.tsx";
 import {
 	DEFAULT_IGNORED_EVENTS,
 	ignoreName,
@@ -55,6 +56,7 @@ function Chip({
  * or free-form.
  */
 export function IgnoredEventsEditor({ settings, onChange, suggestions }: IgnoredEventsEditorProps) {
+	const { t } = useI18n();
 	const [draft, setDraft] = useState("");
 
 	const add = () => {
@@ -66,18 +68,18 @@ export function IgnoredEventsEditor({ settings, onChange, suggestions }: Ignored
 		<div className="flex w-80 max-w-(--available-width) flex-col gap-3 p-3.5">
 			<label className="flex items-center justify-between gap-3">
 				<span className="text-xs font-medium text-neutral-800 dark:text-neutral-200">
-					Hide ignored events
+					{t.hideIgnored}
 				</span>
 				<Switch
 					checked={settings.enabled}
 					onCheckedChange={enabled => onChange({ ...settings, enabled })}
-					ariaLabel="Hide ignored events"
+					ariaLabel={t.hideIgnored}
 				/>
 			</label>
 
 			<section className="flex flex-col gap-1.5">
 				<h3 className="text-[11px] font-medium text-neutral-500 dark:text-neutral-400">
-					Defaults
+					{t.defaults}
 				</h3>
 				<div className="flex flex-wrap gap-1.5">
 					{DEFAULT_IGNORED_EVENTS.map(name => {
@@ -86,7 +88,7 @@ export function IgnoredEventsEditor({ settings, onChange, suggestions }: Ignored
 							<Chip
 								key={name}
 								active={ignored}
-								title={ignored ? `Stop hiding ${name}` : `Hide ${name}`}
+								title={ignored ? t.unhide(name) : t.hide(name)}
 								onClick={() =>
 									onChange({
 										...settings,
@@ -105,12 +107,11 @@ export function IgnoredEventsEditor({ settings, onChange, suggestions }: Ignored
 
 			<section className="flex flex-col gap-1.5">
 				<h3 className="text-[11px] font-medium text-neutral-500 dark:text-neutral-400">
-					Added
+					{t.added}
 				</h3>
 				{settings.extra.length === 0 ? (
 					<p className="text-[11px] leading-relaxed text-neutral-400 dark:text-neutral-500">
-						Nothing added yet — ignore a row right from the timeline, or add a name
-						below.
+						{t.noneAdded}
 					</p>
 				) : (
 					<div className="flex flex-wrap gap-1.5">
@@ -122,7 +123,7 @@ export function IgnoredEventsEditor({ settings, onChange, suggestions }: Ignored
 								<span className="truncate">{name}</span>
 								<button
 									type="button"
-									title={`Stop hiding ${name}`}
+									title={t.unhide(name)}
 									onClick={() =>
 										onChange({
 											...settings,
@@ -156,17 +157,17 @@ export function IgnoredEventsEditor({ settings, onChange, suggestions }: Ignored
 						onChange(ignoreName(settings, name));
 						setDraft("");
 					}}
-					ariaLabel="Event name to ignore"
-					placeholder="Add an event name…"
+					ariaLabel={t.ignoreName}
+					placeholder={t.addName}
 					className="min-w-0 flex-1"
 				/>
 				<Button variant="outline" size="md" type="submit" disabled={draft.trim() === ""}>
-					Add
+					{t.add}
 				</Button>
 			</form>
 
 			<p className="border-t border-neutral-100 pt-2.5 text-[11px] leading-relaxed text-neutral-400 dark:border-neutral-800/60 dark:text-neutral-500">
-				A hidden request takes its response with it; events hide one by one.
+				{t.ignoreHelp}
 			</p>
 		</div>
 	);

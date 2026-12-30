@@ -53,7 +53,7 @@ export function createInspectRuntime(): InspectRuntime {
 			currentPublicKey = key.publicKey;
 		})
 		.catch(() => {
-			status = { state: "error", lastError: "Could not create the signing key." };
+			status = { state: "error", issue: "signingFailed" };
 			statusHub.publish(status);
 		});
 
@@ -75,7 +75,7 @@ export function createInspectRuntime(): InspectRuntime {
 			peer.start(id);
 		})
 		.catch(() => {
-			status = { state: "error", lastError: "Could not settle a peer id." };
+			status = { state: "error", issue: "idFailed" };
 			statusHub.publish(status);
 		});
 

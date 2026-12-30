@@ -161,12 +161,9 @@ const rootPath: TreePath = [];
 
 function PropertyActions({ path }: { path: TreePath }) {
 	const { value, ru, write = copyText } = useContext(TreeContext);
-	const [message, setMessage] = useState("");
+	const [copied, setCopied] = useState<boolean>();
 	async function copy(text: string) {
-		const ok = await write(text);
-		setMessage(
-			ok ? (ru ? "Скопировано" : "Copied") : ru ? "Ошибка копирования" : "Copy failed",
-		);
+		setCopied(await write(text));
 	}
 	return (
 		<div className={styles.actions}>
@@ -176,8 +173,27 @@ function PropertyActions({ path }: { path: TreePath }) {
 			<button type="button" onClick={() => void copy(propertyPath(path))}>
 				{ru ? "Копировать путь" : "Copy path"}
 			</button>
-			<span role="status">{message}</span>
+			<span role="status">
+				{copied === undefined
+					? null
+					: copied
+						? ru
+							? "Скопировано"
+							: "Copied"
+						: ru
+							? "Ошибка копирования"
+							: "Copy failed"}
+			</span>
 		</div>
+	);
+}
+
+function ShowMore({ count }: { count: number }) {
+	const { ru } = useContext(TreeContext);
+	return (
+		<>
+			{ru ? "Показать ещё" : "show more"} {count}
+		</>
 	);
 }
 
@@ -268,7 +284,7 @@ const JsonNode = memo(function JsonNode({ name, value, root, parent }: JsonNodeP
 								setShownCount(count => count + CHUNK_SIZE);
 							}}
 						>
-							show more {Math.min(CHUNK_SIZE, remaining)}
+							<ShowMore count={Math.min(CHUNK_SIZE, remaining)} />
 						</button>
 					)}
 					{Array.isArray(value) && (

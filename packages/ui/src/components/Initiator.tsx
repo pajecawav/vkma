@@ -1,5 +1,6 @@
 import type { CallFrame } from "@vkma.dev/protocol";
 import { useState } from "react";
+import { useI18n } from "../i18n.tsx";
 import { ChevronIcon } from "./icons.tsx";
 import { Tooltip } from "./Tooltip.tsx";
 
@@ -10,6 +11,7 @@ function ignored(frame: CallFrame) {
 }
 
 function Location({ frame }: { frame: CallFrame }) {
+	const { t } = useI18n();
 	const [failed, setFailed] = useState(false);
 	const { editor, file, line, column, library } = frame;
 	const label = `${file}:${line}:${column}`;
@@ -50,7 +52,7 @@ function Location({ frame }: { frame: CallFrame }) {
 				{editor ? (
 					<button
 						type="button"
-						aria-label={`Open ${label} in editor`}
+						aria-label={t.openEditor(label)}
 						onClick={() => void open()}
 						className="group flex min-w-0 items-baseline py-1.5 font-mono"
 					>
@@ -62,7 +64,7 @@ function Location({ frame }: { frame: CallFrame }) {
 			</Tooltip>
 			{failed && (
 				<span role="alert" className="text-red-600 dark:text-red-400">
-					Couldn’t reach the editor
+					{t.editorError}
 				</span>
 			)}
 		</>
@@ -70,13 +72,14 @@ function Location({ frame }: { frame: CallFrame }) {
 }
 
 export function Initiator({ frames }: { frames: CallFrame[] }) {
+	const { t } = useI18n();
 	const [expanded, setExpanded] = useState(false);
 	const [showIgnored, setShowIgnored] = useState(false);
 	const visible = frames.filter(frame => !ignored(frame));
 	const first = visible[0];
 	const hidden = frames.length - visible.length;
 	const expandable = !first || frames.length > 1;
-	const title = first ? "Initiator" : `Dependency stack (${hidden})`;
+	const title = first ? t.initiator : t.dependencyStack(hidden);
 	if (!frames.length) {
 		return null;
 	}
@@ -85,6 +88,7 @@ export function Initiator({ frames }: { frames: CallFrame[] }) {
 			<div className="flex min-h-7 items-baseline gap-2">
 				{expandable ? (
 					<button
+						data-testid="toggle-stack"
 						type="button"
 						aria-expanded={expanded}
 						onClick={() => setExpanded(value => !value)}
@@ -126,7 +130,7 @@ export function Initiator({ frames }: { frames: CallFrame[] }) {
 								>
 									<Tooltip content={frame.name} className="break-all font-mono">
 										<code className="max-w-[45%] truncate">
-											{frame.name ?? "(anonymous)"}
+											{frame.name ?? t.anonymous}
 										</code>
 									</Tooltip>
 									<Location frame={frame} />
@@ -136,13 +140,13 @@ export function Initiator({ frames }: { frames: CallFrame[] }) {
 					</ol>
 					{first && hidden > 0 && (
 						<button
+							data-testid="toggle-ignored-frames"
 							type="button"
 							aria-expanded={showIgnored}
 							onClick={() => setShowIgnored(value => !value)}
 							className="min-h-7 text-neutral-500 underline-offset-2 hover:underline dark:text-neutral-400"
 						>
-							{showIgnored ? "Hide" : "Show"} {hidden} ignored{" "}
-							{hidden === 1 ? "frame" : "frames"}
+							{t.toggleIgnoredFrames(hidden, showIgnored)}
 						</button>
 					)}
 				</div>

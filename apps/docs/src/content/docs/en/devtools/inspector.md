@@ -10,7 +10,7 @@ Open a game or mini app inside VK on your phone and the inspector panel on your 
 
 ## Connecting a page
 
-1. Open [inspect.vkma.dev](https://inspect.vkma.dev) on your computer and click **Connect**.
+1. Open [inspect.vkma.dev](https://inspect.vkma.dev) on your computer. Select **EN** in the setup window to switch from Russian to English. If the window is closed, click **Connect** in the header.
 2. Copy the entire generated `<script>` tag. Keep both URL parameters, `id` and `k`.
 3. Add the tag first in `<head>`, before the app scripts.
 4. Open the game or mini app inside VK. Approve its connection in the panel with **Allow** or **Always allow**.
@@ -62,7 +62,7 @@ To see call sites, turn on **Capture call stacks** in **Connect** and copy the u
 
 The panel receives full launch parameters, including `sign` and `access_token`. Blurring values in the interface does not remove them from the data. Do not publish the snippet, and connect only pages you trust.
 
-The panel ID survives a tab reload. A new tab gets a different ID by default. Enable **Pin** if you need the snippet to work after closing the tab. Copy a new snippet whenever the ID changes.
+Reloading the tab keeps the same panel ID. A new tab gets a different ID by default. Turn on **Keep the same ID across tabs** to reuse the code after you close and reopen the panel. Copy the new code whenever the ID changes.
 
 ## If a page does not connect
 

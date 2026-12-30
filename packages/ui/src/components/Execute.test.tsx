@@ -5,8 +5,10 @@ import type { ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { EMPTY_PARAMS, parseExecuteDraft, type ExecuteDraft } from "../lib/execute-draft.ts";
+import { UiProvider } from "../provider.tsx";
 import { Execute, useRequestReplay } from "./Execute.tsx";
 import { Timeline } from "./Timeline.tsx";
+import { TopBar } from "./TopBar.tsx";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -61,12 +63,14 @@ const paramsField = (node: HTMLElement): HTMLTextAreaElement | null =>
 	node.querySelector<HTMLTextAreaElement>("textarea");
 
 const eventField = (node: HTMLElement): HTMLInputElement | null =>
-	node.querySelector<HTMLInputElement>('input[aria-label="Event"]');
+	node.querySelector<HTMLInputElement>("#execute-event");
 
-const sendButton = (node: HTMLElement): HTMLButtonElement | undefined =>
-	[...node.querySelectorAll<HTMLButtonElement>("button")].find(
-		button => button.textContent === "Send",
-	);
+const action = (node: HTMLElement, id: string) =>
+	node.querySelector<HTMLButtonElement>(`button[data-testid="${id}"]`);
+const sendButton = (node: HTMLElement) => action(node, "send");
+const click = async (node: HTMLElement, id: string) => {
+	await act(async () => action(node, id)!.click());
+};
 
 /** Types as a keystroke does: through the prototype's setter, so React's
  * value tracker sees a change, then the event it listens for. */
@@ -89,6 +93,38 @@ afterEach(() => {
 	for (const { root, node } of mounted.splice(0)) {
 		act(() => root.unmount());
 		node.remove();
+	}
+});
+
+it("switches the live panel without losing filters or a draft and remembers the choice", async () => {
+	const panel = (
+		<UiProvider>
+			<TopBar status="connected" onReconnect={() => {}} />
+			<Timeline clients={[client()]} events={[]} />
+			<Execute clients={[client()]} events={[]} execute={execute} />
+		</UiProvider>
+	);
+	const { node, render } = await mount(panel);
+	try {
+		expect(document.documentElement.lang).toBe("ru");
+		expect(sendButton(node)?.textContent).toBe("Отправить");
+		await typeInto(eventField(node)!, "VKWebAppInit");
+		await typeInto(paramsField(node)!, '{"name":"Запрос"}');
+		await click(node, "filter-requests");
+		await click(node, "language-switch");
+		expect(document.documentElement.lang).toBe("en");
+		expect(sendButton(node)?.textContent).toBe("Send");
+		expect(action(node, "filter-requests")?.getAttribute("aria-selected")).toBe("true");
+		expect(action(node, "filter-requests")?.textContent).toBe("Requests");
+		expect(eventField(node)?.value).toBe("VKWebAppInit");
+		expect(paramsField(node)?.value).toBe('{"name":"Запрос"}');
+		await render(null);
+		await render(panel);
+		expect(sendButton(node)?.textContent).toBe("Send");
+		await click(node, "language-switch");
+		expect(document.documentElement.lang).toBe("ru");
+	} finally {
+		localStorage.clear();
 	}
 });
 
@@ -127,19 +163,12 @@ describe("Edit & Resend", () => {
 			</>
 		);
 	}
-	async function click(node: HTMLElement, label: string) {
-		await act(async () => {
-			[...node.querySelectorAll("button")]
-				.find(b => (b.getAttribute("aria-label") ?? b.textContent) === label)!
-				.click();
-		});
-	}
 	async function open(event: Partial<WireEvent>) {
 		const view = await mount(<Panel clients={[source, other]} event={event} />);
 		await act(async () =>
 			view.node.querySelector<HTMLButtonElement>("[data-seq] > button")!.click(),
 		);
-		await click(view.node, "Edit & Resend");
+		await click(view.node, "edit-resend");
 		expect(select).toHaveBeenCalledWith("execute");
 		expect(execute).not.toHaveBeenCalled();
 		return view;
@@ -148,13 +177,13 @@ describe("Edit & Resend", () => {
 		const { node, render } = await open({});
 		expect(JSON.parse(paramsField(node)!.value)).toEqual({ user_id: 1 });
 		await typeInto(paramsField(node)!, '{"user_id":2}');
-		await click(node, "Send");
+		await click(node, "send");
 		expect(execute).toHaveBeenCalledWith("c-1", "VKWebAppGetUserInfo", { user_id: 2 }, "s-1");
 		await render(<Panel clients={[other]} event={{}} />);
 		expect(sendButton(node)!.disabled).toBe(true);
 		await render(<Panel clients={[client({ sessionId: "new" }), other]} event={{}} />);
 		expect(sendButton(node)!.disabled).toBe(true);
-		await click(node, "Back to draft");
+		await click(node, "back-to-draft");
 		expect(eventField(node)!.value).toBe("Unrelated");
 		expect(save).not.toHaveBeenCalled();
 	});
@@ -172,8 +201,8 @@ describe("Edit & Resend", () => {
 		});
 		expect(sendButton(node)!.disabled).toBe(true);
 		execute.mockResolvedValueOnce({ status: "ok", payload: { local_access_token: "fresh" } });
-		await click(node, "Get OK token");
-		await click(node, "Send");
+		await click(node, "get-ok-token");
+		await click(node, "send");
 		expect(execute).toHaveBeenLastCalledWith(
 			"c-1",
 			"VKWebAppCallAPIMethod",
@@ -197,15 +226,13 @@ describe("Execute draft", () => {
 			/>
 		);
 		const { node, render } = await mount(view("42"));
-		const button = (label: string) =>
-			[...node.querySelectorAll("button")].find(b => b.textContent === label);
 		await typeInto(eventField(node)!, "VKWebAppCallAPIMethod");
-		expect(button("Preview")).toBeUndefined();
+		expect(action(node, "preview")).toBeNull();
 		const text =
 			'{"method":"users.get","params":{"user_id":"{{vk_user_id}}","user_ids":"{{vk_user_id}},2","access_token":"{{access_token}}","secret":"private"}}';
 		await typeInto(paramsField(node)!, text);
-		await act(async () => button("Preview")!.click());
-		const pre = node.querySelector('pre[aria-label="Parameter preview"]')!;
+		await click(node, "preview");
+		const pre = node.querySelector('pre[data-testid="parameter-preview"]')!;
 		expect(pre.querySelector("mark")!.textContent).toBe("42");
 		expect(JSON.parse(pre.textContent).params).toEqual({
 			user_id: 42,
@@ -216,7 +243,7 @@ describe("Execute draft", () => {
 		await render(view("17"));
 		expect(JSON.parse(pre.textContent).params.user_id).toBe(17);
 		expect(sendButton(node)!.disabled).toBe(true);
-		await act(async () => button("Params")!.click());
+		await click(node, "params");
 		expect(paramsField(node)!.value).toBe(text);
 		expect(execute).not.toHaveBeenCalled();
 	});
@@ -240,16 +267,9 @@ describe("Execute draft", () => {
 		const { node } = await mount(
 			<Execute clients={[client({ appId: "42" })]} events={[]} execute={execute} />,
 		);
-		const click = async (label: string) => {
-			await act(async () => {
-				[...node.querySelectorAll("button")]
-					.find(button => button.textContent === label)!
-					.click();
-			});
-		};
 		await typeInto(eventField(node)!, "VKWebAppCallAPIMethod");
 		execute.mockResolvedValueOnce({ status: "ok", payload: { access_token: "vk-only" } });
-		await click("Get token");
+		await click(node, "get-token");
 		const vkDraft = paramsField(node)!.value;
 		await typeInto(
 			paramsField(node)!,
@@ -260,22 +280,22 @@ describe("Execute draft", () => {
 			status: "ok",
 			payload: { local_access_token: "expired-credential", expires: 10, scope: "photos" },
 		});
-		await click("Get OK token");
+		await click(node, "get-ok-token");
 		expect(sendButton(node)?.disabled).toBe(true);
-		expect(node.textContent).toContain("photos · Token expired");
+		expect(node.textContent).toContain("photos · Токен истёк");
 		expect(node.textContent).not.toContain("expired-credential");
 		execute.mockResolvedValueOnce({
 			status: "ok",
 			payload: { local_access_token: "ok-only", access_token: "other", expires: 0 },
 		});
-		await click("Get OK token");
+		await click(node, "get-ok-token");
 		expect(execute).toHaveBeenLastCalledWith(
 			"c-1",
 			"VKWebAppGetAuthToken",
 			{ app_id: 42, scope: "", append_local: true },
 			"s-1",
 		);
-		await click("Send");
+		await click(node, "send");
 		expect(execute).toHaveBeenLastCalledWith(
 			"c-1",
 			"VKWebAppCallAPIMethod",
@@ -283,7 +303,7 @@ describe("Execute draft", () => {
 			"s-1",
 		);
 		await typeInto(paramsField(node)!, vkDraft);
-		await click("Send");
+		await click(node, "send");
 		expect(execute).toHaveBeenLastCalledWith(
 			"c-1",
 			"VKWebAppCallAPIMethod",
@@ -307,22 +327,14 @@ describe("Execute draft", () => {
 			/>
 		);
 		const { node, render } = await mount(view("c-1", "s-1"));
-		const click = async (label: string) => {
-			const button = [...node.querySelectorAll("button")].find(
-				item => item.textContent === label,
-			)!;
-			await act(async () => {
-				button.click();
-			});
-		};
 		await typeInto(eventField(node)!, "VKWebAppCallAPIMethod");
 		await typeInto(paramsField(node)!, '{"method":"users.get","params":{"v":"5.131"}}');
 		await typeInto(
-			node.querySelector<HTMLInputElement>('[aria-label="Token scope"]')!,
+			node.querySelector<HTMLInputElement>('[data-testid="token-scope"]')!,
 			"friends",
 		);
 		execute.mockResolvedValueOnce({ status: "ok", payload: { access_token: "session-only" } });
-		await click("Get token");
+		await click(node, "get-token");
 		expect(execute).toHaveBeenLastCalledWith(
 			"c-1",
 			"VKWebAppGetAuthToken",
@@ -331,7 +343,7 @@ describe("Execute draft", () => {
 		);
 		expect(node.textContent).not.toContain("session-only");
 		expect(paramsField(node)?.value).toContain("{{access_token}}");
-		await click("Send");
+		await click(node, "send");
 		expect(execute).toHaveBeenLastCalledWith(
 			"c-1",
 			"VKWebAppCallAPIMethod",
@@ -365,15 +377,8 @@ describe("Execute draft", () => {
 			paramsText: '{"method":"users.get","params":{"v":"5.131"}}',
 		});
 		const { node, render } = await mount(view(initial));
-		const click = async (label: string) => {
-			await act(async () => {
-				[...node.querySelectorAll("button")]
-					.find(item => item.textContent === label)!
-					.click();
-			});
-		};
 		execute.mockResolvedValueOnce({ status: "ok", payload: { access_token: "private-token" } });
-		await click("Get token");
+		await click(node, "get-token");
 		const saved = save.mock.calls[0]![0];
 		expect(JSON.parse(saved.paramsText)).toEqual({
 			method: "users.get",
@@ -381,7 +386,7 @@ describe("Execute draft", () => {
 		});
 		await render(view(saved));
 		expect(sendButton(node)?.disabled).toBe(false);
-		await click("Forget token");
+		await click(node, "forget-token");
 		expect(JSON.parse(save.mock.calls[1]![0].paramsText).params.access_token).toBe("");
 		expect(JSON.stringify(save.mock.calls)).not.toContain("private-token");
 		await render(view(saved));
@@ -410,14 +415,8 @@ describe("Execute draft", () => {
 				onDraftChange={save}
 			/>,
 		);
-		const click = (label: string) =>
-			act(() => {
-				[...node.querySelectorAll("button")]
-					.find(item => item.textContent === label)!
-					.click();
-			});
-		click("Get token");
-		click("Cancel");
+		await click(node, "get-token");
+		await click(node, "cancel");
 		await act(async () => {
 			resolve({ status: "ok", payload: { access_token: "cancelled" } });
 		});
@@ -434,8 +433,8 @@ describe("Execute draft", () => {
 		});
 		await typeInto(eventField(node)!, "VKWebAppStorageGet");
 		await typeInto(paramsField(node)!, '{"keys":true}');
-		expect(node.textContent).toContain("$.keys: expected Array<string>");
-		const format = node.querySelector<HTMLButtonElement>('[aria-label="Format JSON"]')!;
+		expect(node.textContent).toContain("$.keys: ожидается Array<string>");
+		const format = action(node, "format-json")!;
 		act(() => format.click());
 		expect(paramsField(node)?.value).toBe('{\n  "keys": true\n}');
 		await act(async () => {

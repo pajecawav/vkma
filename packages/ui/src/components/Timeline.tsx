@@ -2,6 +2,7 @@ import { Popover } from "@base-ui/react/popover";
 import type { ClientInfo, WireEvent } from "@vkma.dev/protocol";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
+import { useI18n } from "../i18n.tsx";
 import {
 	ignoreName,
 	type IgnoredEventsSettings,
@@ -46,12 +47,12 @@ function lookup(events: WireEvent[], ref?: ResponseRef) {
 	return event && { event, method: ref.method };
 }
 
-const FILTER_TABS: { id: EventFilter; label: string; icon?: ReactNode }[] = [
-	{ id: "all", label: "All" },
-	{ id: "requests", label: "Requests" },
-	{ id: "events", label: "Events" },
-	{ id: "errors", label: "Errors", icon: <WarningIcon width={14} height={14} /> },
-	{ id: "unanswered", label: "Unanswered requests", icon: <ClockIcon width={14} height={14} /> },
+const FILTER_TABS: { id: EventFilter; icon?: ReactNode }[] = [
+	{ id: "all" },
+	{ id: "requests" },
+	{ id: "events" },
+	{ id: "errors", icon: <WarningIcon width={14} height={14} /> },
+	{ id: "unanswered", icon: <ClockIcon width={14} height={14} /> },
 ];
 
 /** Everything the timeline needs to run the ignored-events feature. The
@@ -128,6 +129,7 @@ export function Timeline({
 	/** Enables the ignored-events eye cluster and the row-level ignore action. */
 	ignoredEvents?: IgnoredEventsControl;
 }) {
+	const { t } = useI18n();
 	const [query, setQuery] = useState("");
 	const [filter, setFilter] = useState<EventFilter>("all");
 	/** `"all"` or a scoped clientId. */
@@ -249,27 +251,27 @@ export function Timeline({
 	// feed to a departed client with no control to reset it.
 	const showClientFilter = !hideClient && (clients.length > 1 || clientFilter !== "all");
 	const search = (className: string) => (
-		<Tooltip content="Search names and JSON. Names also accept regex (foo|bar, Get.*Info).">
+		<Tooltip content={t.searchHelp}>
 			<input
 				type="search"
 				value={query}
 				onChange={event => setQuery(event.target.value)}
-				placeholder="Search events…"
-				aria-label="Search names, parameters and responses"
+				placeholder={t.search}
+				aria-label={t.searchLabel}
 				className={`h-7 rounded-md border border-neutral-200 bg-white px-2.5 text-xs text-neutral-800 placeholder:text-neutral-400 focus:border-neutral-400 dark:border-neutral-800 dark:bg-neutral-900 dark:text-neutral-200 dark:placeholder:text-neutral-500 ${className}`}
 			/>
 		</Tooltip>
 	);
 	const clientSelect = (className: string) => (
-		<Tooltip content="Show events of one client">
+		<Tooltip content={t.filterClient}>
 			<ClientSelect
 				size="sm"
 				className={className}
-				ariaLabel="Client"
+				ariaLabel={t.client}
 				clients={clients}
 				value={clientFilter}
 				onValueChange={setClientFilter}
-				allValue={{ value: "all", label: "All clients" }}
+				allValue={{ value: "all", label: t.allClients }}
 			/>
 		</Tooltip>
 	);
@@ -277,14 +279,15 @@ export function Timeline({
 		<div
 			className="flex h-7 shrink-0 items-center rounded-md border border-neutral-200 p-0.5 dark:border-neutral-800"
 			role="tablist"
-			aria-label="Event type"
+			aria-label={t.eventType}
 		>
 			{FILTER_TABS.map(tab => (
-				<Tooltip key={tab.id} content={tab.label} disabled={!tab.icon}>
+				<Tooltip key={tab.id} content={t[tab.id]} disabled={!tab.icon}>
 					<button
 						type="button"
 						role="tab"
-						aria-label={tab.label}
+						aria-label={t[tab.id]}
+						data-testid={`filter-${tab.id}`}
 						aria-selected={filter === tab.id}
 						onClick={() => setFilter(tab.id)}
 						className={`grid h-6 place-items-center rounded-[4px] text-xs font-medium ${tab.icon ? "w-7" : "px-1.5 @sm:px-2.5"} ${
@@ -293,7 +296,7 @@ export function Timeline({
 								: "text-neutral-500 hover:text-neutral-800 dark:hover:text-neutral-200"
 						}`}
 					>
-						{tab.icon ?? tab.label}
+						{tab.icon ?? t[tab.id]}
 					</button>
 				</Tooltip>
 			))}
@@ -304,11 +307,7 @@ export function Timeline({
 			{ignoredEvents && (
 				<>
 					<IconButton
-						label={
-							ignoredEvents.settings.enabled
-								? "Show ignored events"
-								: "Hide ignored events"
-						}
+						label={ignoredEvents.settings.enabled ? t.showIgnored : t.hideIgnored}
 						active={ignoredEvents.settings.enabled}
 						onClick={() =>
 							ignoredEvents.onChange({
@@ -322,7 +321,7 @@ export function Timeline({
 					<Popover.Root>
 						<Popover.Trigger
 							render={
-								<IconButton label="Edit ignored events">
+								<IconButton label={t.editIgnored}>
 									<Settings2Icon width={14} height={14} />
 								</IconButton>
 							}
@@ -335,9 +334,7 @@ export function Timeline({
 								className="z-50"
 							>
 								<Popover.Popup className="z-50 rounded-lg bg-white shadow-lg ring-1 ring-neutral-200 outline-none transition-[opacity,scale] duration-150 ease-[cubic-bezier(0.2,0,0,1)] motion-reduce:transition-none dark:bg-neutral-900 dark:ring-neutral-800 data-[ending-style]:scale-95 data-[ending-style]:opacity-0 data-[starting-style]:scale-95 data-[starting-style]:opacity-0 [transform-origin:var(--transform-origin)]">
-									<Popover.Title className="sr-only">
-										Ignored events
-									</Popover.Title>
+									<Popover.Title className="sr-only">{t.ignored}</Popover.Title>
 									<IgnoredEventsEditor
 										settings={ignoredEvents.settings}
 										onChange={ignoredEvents.onChange}
@@ -353,13 +350,8 @@ export function Timeline({
 			    count rides on the button. A separate "N new — resume" button
 			    once lived here and was the widest thing in the row. */}
 			<IconButton
-				label={
-					paused && buffered > 0
-						? `Resume live tail — ${buffered} new event${buffered === 1 ? "" : "s"} buffered`
-						: paused
-							? "Resume live tail"
-							: "Pause live tail"
-				}
+				data-testid={paused ? "resume" : "pause"}
+				label={paused && buffered > 0 ? t.buffered(buffered) : paused ? t.resume : t.pause}
 				onClick={() => setPaused(value => !value)}
 				active={paused || undefined}
 				badge={paused && buffered > 0 ? buffered : undefined}
@@ -371,14 +363,16 @@ export function Timeline({
 				)}
 			</IconButton>
 			<CopyButton
+				data-testid="copy-log"
 				size="md"
-				label="Copy filtered log as JSON"
+				label={t.copyLog}
 				text={() => timelineJson(ordered)}
 				disabled={ordered.length === 0}
 				className="disabled:pointer-events-none disabled:opacity-40"
 			/>
 			<IconButton
-				label="Clear timeline"
+				data-testid="clear-log"
+				label={t.clearLog}
 				onClick={() => {
 					setPair([]);
 					setClearSeq(maxSeq);
@@ -390,7 +384,10 @@ export function Timeline({
 	);
 
 	return (
-		<section className="@container flex min-h-0 min-w-0 flex-1 flex-col" aria-label="Timeline">
+		<section
+			className="@container flex min-h-0 min-w-0 flex-1 flex-col"
+			aria-label={t.timeline}
+		>
 			<div
 				className={`hidden h-11 shrink-0 items-center gap-2 border-b border-neutral-200 px-3 dark:border-neutral-800 ${
 					showClientFilter ? "@4xl:flex" : "@2xl:flex"
@@ -410,7 +407,7 @@ export function Timeline({
 					{search("min-w-0 flex-1")}
 					{actions}
 				</div>
-				<div className="flex min-w-0 items-center gap-2">
+				<div className="flex min-w-0 items-center justify-between gap-2">
 					{showClientFilter && clientSelect("max-w-40")}
 					{tabs}
 				</div>
@@ -428,13 +425,12 @@ export function Timeline({
 				{empty ? (
 					<div className="flex h-full min-h-48 flex-col items-center justify-center gap-2 px-6 text-center">
 						<p className="text-sm font-medium text-neutral-700 dark:text-neutral-300">
-							Waiting for bridge traffic
+							{t.waiting}
 						</p>
 						<p className="max-w-64 text-xs leading-relaxed text-neutral-500 dark:text-neutral-400">
 							{emptyStateHint ?? (
 								<>
-									Open your mini app — every request and event lands here. Nothing
-									yet? Make sure the app imports{" "}
+									{t.waitingHint}{" "}
 									<code className="font-mono">@vkma.dev/bridge</code>.
 								</>
 							)}
@@ -442,7 +438,7 @@ export function Timeline({
 					</div>
 				) : groups.length === 0 ? (
 					<p className="px-4 py-8 text-center text-xs text-neutral-500 dark:text-neutral-400">
-						No events match the filter.
+						{t.noMatch}
 					</p>
 				) : (
 					// the ref-derived freeze baseline flows in via animateFloor

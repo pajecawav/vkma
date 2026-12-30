@@ -1,9 +1,10 @@
 import { Select as BaseSelect } from "@base-ui/react/select";
 import type { ClientInfo } from "@vkma.dev/protocol";
 import type { ComponentPropsWithoutRef } from "react";
+import { useI18n } from "../i18n.tsx";
 import { clientColor } from "../lib/colors.ts";
 import { platformLabel, shortId } from "../lib/format.ts";
-import { CheckIcon, ChevronIcon } from "./icons.tsx";
+import { CheckIcon, ChevronIcon, ClientsIcon } from "./icons.tsx";
 
 interface Option {
 	value: string;
@@ -24,10 +25,6 @@ export interface ClientSelectProps extends ComponentPropsWithoutRef<"button"> {
 	className?: string;
 }
 
-function clientLabel(client: ClientInfo): string {
-	return `${platformLabel(client.platform)} · ${shortId(client.clientId)}`;
-}
-
 /**
  * A client picker in panel chrome: every client carries its deterministic
  * color dot (same palette as the timeline badges) in both the trigger and
@@ -46,11 +43,12 @@ export function ClientSelect({
 	className,
 	...rest
 }: ClientSelectProps) {
+	const { locale } = useI18n();
 	const options: Option[] = [
 		...(allValue ? [{ value: allValue.value, label: allValue.label }] : []),
 		...clients.map(client => ({
 			value: client.clientId,
-			label: clientLabel(client),
+			label: `${platformLabel(client.platform, locale)} · ${shortId(client.clientId)}`,
 			clientId: client.clientId,
 		})),
 	];
@@ -84,10 +82,17 @@ export function ClientSelect({
 				    items. Otherwise the popup shifts horizontally. */}
 				<span
 					aria-hidden="true"
-					className={`size-1.5 shrink-0 rounded-[2px] ${selected?.clientId === undefined ? "bg-transparent @max-sm:hidden" : clientColor(selected.clientId).dot}`}
+					className={`size-1.5 shrink-0 rounded-[2px] ${selected?.clientId === undefined ? "bg-transparent @max-[26rem]:hidden" : clientColor(selected.clientId).dot}`}
 				/>
 				<BaseSelect.Value className="min-w-0 flex-1 truncate">
-					{selected?.label}
+					{allValue && selected?.value === allValue.value ? (
+						<>
+							<ClientsIcon className="hidden @max-[26rem]:block" aria-hidden="true" />
+							<span className="@max-[26rem]:sr-only">{selected.label}</span>
+						</>
+					) : (
+						selected?.label
+					)}
 				</BaseSelect.Value>
 				<BaseSelect.Icon aria-hidden="true" className="shrink-0 text-neutral-400">
 					<ChevronIcon width={12} height={12} className="rotate-90" />

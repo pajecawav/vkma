@@ -5,6 +5,8 @@ import type { ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { DEFAULT_IGNORED_SETTINGS } from "../lib/ignored-events.ts";
+import { UiProvider } from "../provider.tsx";
+import { LanguageSwitch } from "./LanguageSwitch.tsx";
 import { Timeline } from "./Timeline.tsx";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -64,10 +66,10 @@ const event = (seq: number): WireEvent => ({
 const eventsUntil = (last: number) => Array.from({ length: last }, (_, i) => event(i + 1));
 
 const pauseButton = (node: HTMLElement) =>
-	node.querySelector<HTMLButtonElement>('button[aria-label="Pause live tail"]');
+	node.querySelector<HTMLButtonElement>('button[data-testid="pause"]');
 
 const resumeButton = (node: HTMLElement) =>
-	node.querySelector<HTMLButtonElement>('button[aria-label^="Resume live tail"]');
+	node.querySelector<HTMLButtonElement>('button[data-testid="resume"]');
 
 describe("Timeline initiator", () => {
 	const request = { ...event(1), kind: "send", direction: "out" } as const;
@@ -78,28 +80,43 @@ describe("Timeline initiator", () => {
 		column: 8,
 	};
 	const source = { file: "src/App.vue", name: "invite", line: 12, column: 5 };
-	const click = async (node: HTMLElement, label: string) => {
-		const button = [...node.querySelectorAll("button")].find(
-			item => item.textContent === label,
+	const click = async (node: HTMLElement, id: string) => {
+		await act(async () =>
+			node.querySelector<HTMLButtonElement>(`[data-testid="${id}"]`)!.click(),
 		);
-		await act(async () => button!.click());
 	};
 
 	it("shows the Vue source once and lets users restore ignored frames in stack order", async () => {
-		const initiator = [runtime, source, { ...runtime, file: "vendor.js", ignored: true }];
+		const initiator = [
+			runtime,
+			source,
+			{ file: "vendor.js", line: 7, column: 1, ignored: true },
+		];
 		const { node } = await mount(
-			<Timeline clients={[client]} events={[{ ...request, initiator }]} />,
+			<UiProvider>
+				<LanguageSwitch />
+				<Timeline clients={[client]} events={[{ ...request, initiator }]} />
+			</UiProvider>,
 		);
 		await act(async () => node.querySelector<HTMLButtonElement>("[data-seq] button")!.click());
 		expect(node.textContent).toContain("App.vue:12:5");
 		expect(node.textContent).not.toContain("vue.js");
-		await click(node, "Initiator");
+		expect(node.textContent).toContain("Источник вызова");
+		await click(node, "toggle-stack");
 		expect(node.textContent?.match(/App\.vue:12:5/g)).toHaveLength(1);
 		expect(node.textContent).not.toContain("dispatch");
-		await click(node, "Show 2 ignored frames");
+		expect(node.textContent).toContain("Показать исключённые кадры (2)");
+		await click(node, "toggle-ignored-frames");
 		expect(node.textContent).toMatch(/vue\.js.*App\.vue.*vendor\.js/);
-		await click(node, "Hide 2 ignored frames");
+		expect(node.textContent).toContain("(без имени)");
+		await click(node, "language-switch");
+		expect(node.textContent).toContain("Initiator");
+		expect(node.textContent).toContain("(anonymous)");
+		expect(node.textContent).toContain("Hide 2 ignored frames");
+		await click(node, "toggle-ignored-frames");
 		expect(node.textContent).not.toContain("dispatch");
+		expect(node.textContent).toContain("Show 2 ignored frames");
+		await click(node, "language-switch");
 	});
 
 	it("keeps a dependency-only trace accessible without naming the renderer as initiator", async () => {
@@ -107,8 +124,9 @@ describe("Timeline initiator", () => {
 			<Timeline clients={[client]} events={[{ ...request, initiator: [runtime] }]} />,
 		);
 		await act(async () => node.querySelector<HTMLButtonElement>("[data-seq] button")!.click());
-		expect(node.textContent).not.toContain("Initiator");
-		await click(node, "Dependency stack (1)");
+		expect(node.textContent).not.toContain("Источник вызова");
+		expect(node.textContent).toContain("Стек зависимостей (1)");
+		await click(node, "toggle-stack");
 		expect(node.textContent).toContain("vue.js:42:8");
 	});
 });
@@ -124,15 +142,11 @@ describe("Timeline pause", () => {
 		await render(timeline(eventsUntil(6)));
 
 		const resume = resumeButton(node);
-		expect(resume?.getAttribute("aria-label")).toBe("Resume live tail — 4 new events buffered");
+		expect(resume?.getAttribute("aria-label")).toBe("Снять журнал с паузы. Новых событий: 4");
 		expect(resume?.textContent).toBe("4");
 		// The view stayed frozen at the pause point.
 		expect(node.querySelectorAll("[data-seq]")).toHaveLength(2);
-		expect(
-			[...node.querySelectorAll("button")].some(button =>
-				/new — resume/.test(button.textContent ?? ""),
-			),
-		).toBe(false);
+		expect(pauseButton(node)).toBeNull();
 
 		await act(async () => {
 			resume?.click();
@@ -147,7 +161,7 @@ describe("Timeline pause", () => {
 		await act(async () => {
 			pauseButton(node)?.click();
 		});
-		expect(resumeButton(node)?.getAttribute("aria-label")).toBe("Resume live tail");
+		expect(resumeButton(node)?.getAttribute("aria-label")).toBe("Снять журнал с паузы");
 		expect(resumeButton(node)?.textContent).toBe("");
 	});
 });
@@ -194,7 +208,7 @@ it("copies the filtered, paused ledger with complete pairs and no hidden rows or
 		},
 	];
 	const { node, render } = await mount(timeline(rows));
-	const copy = node.querySelector<HTMLButtonElement>('[aria-label="Copy filtered log as JSON"]')!;
+	const copy = node.querySelector<HTMLButtonElement>('[data-testid="copy-log"]')!;
 	const field = node.querySelector("input")!;
 	await act(async () => {
 		pauseButton(node)!.click();
@@ -223,14 +237,12 @@ it("copies the filtered, paused ledger with complete pairs and no hidden rows or
 	expect(JSON.parse(text)[0]).not.toHaveProperty("ok");
 	expect(secret.value).toBe("private");
 	expect(copy.querySelector(".lucide-check")).not.toBeNull();
-	const requests = [...node.querySelectorAll<HTMLButtonElement>('[role="tab"]')].find(
-		tab => tab.textContent === "Requests",
-	)!;
+	const requests = node.querySelector<HTMLButtonElement>('[data-testid="filter-requests"]')!;
 	await act(async () => requests.click());
 	await act(async () => copy.click());
 	expect(JSON.parse(writeText.mock.calls[1]![0])).toMatchObject([{ seq: 6 }, { seq: 1 }]);
 	await act(async () =>
-		node.querySelector<HTMLButtonElement>('[aria-label="Clear timeline"]')!.click(),
+		node.querySelector<HTMLButtonElement>('[data-testid="clear-log"]')!.click(),
 	);
 	expect(copy.disabled).toBe(true);
 });
@@ -301,11 +313,13 @@ it("finds redacted request and response content as a pair and distinguishes erro
 	expect(visible()).toEqual([]);
 	await search("VKWebAppCallAPIMethod");
 	expect(visible()).toEqual(["3", "1", "2"]);
-	await act(async () => node.querySelector<HTMLButtonElement>('[aria-label="Errors"]')!.click());
+	await act(async () =>
+		node.querySelector<HTMLButtonElement>('[data-testid="filter-errors"]')!.click(),
+	);
 	expect(visible()).toEqual(["1", "2"]);
 	await search("");
 	await act(async () =>
-		node.querySelector<HTMLButtonElement>('[aria-label="Unanswered requests"]')!.click(),
+		node.querySelector<HTMLButtonElement>('[data-testid="filter-unanswered"]')!.click(),
 	);
 	expect(visible()).toEqual(["4", "3"]);
 	await render(
@@ -349,14 +363,12 @@ it("compares the two clients across filters without retaining reset sessions or 
 	]);
 	const view = (events: WireEvent[]) => <Timeline clients={clients} events={events} />;
 	const { node, render } = await mount(view(rows));
-	const panel = () => node.querySelector<HTMLElement>('[aria-label="Response comparison"]');
+	const panel = () => node.querySelector<HTMLElement>('[data-testid="comparison"]');
 	async function pick(seq: number) {
 		const row = node.querySelector(`[data-seq="${seq}"]`)!;
 		await act(async () => row.querySelector<HTMLButtonElement>("button")!.click());
 		await act(async () =>
-			[...row.querySelectorAll("button")]
-				.find(b => b.textContent?.startsWith("Compare"))!
-				.click(),
+			row.querySelector<HTMLButtonElement>('[data-testid="compare-response"]')!.click(),
 		);
 	}
 	await pick(2);
@@ -398,12 +410,10 @@ describe("Timeline filter chrome", () => {
 
 	it("keeps the search at its full width in the single row", async () => {
 		const { node } = await mount(chrome([client]));
-		const search = rows(node)[0]?.querySelector<HTMLInputElement>(
-			'input[aria-label="Search names, parameters and responses"]',
-		);
+		const search = rows(node)[0]?.querySelector<HTMLInputElement>('input[type="search"]');
 		expect(search?.className).toContain("min-w-40");
 		expect(search?.className).not.toContain("min-w-24");
-		expect(search?.placeholder).toBe("Search events…");
+		expect(search?.placeholder).toBe("Поиск событий…");
 	});
 
 	it("switches to one row only where it fits, later with the client filter", async () => {
