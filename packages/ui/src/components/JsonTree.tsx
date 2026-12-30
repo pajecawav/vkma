@@ -152,7 +152,6 @@ const Chevron = memo(function Chevron({ open }: { open: boolean }) {
 
 interface TreeOptions {
 	value: unknown;
-	copyValues?: Readonly<Record<string, string>>;
 	ru?: boolean;
 	write?: (text: string) => Promise<boolean>;
 }
@@ -161,14 +160,14 @@ const TreeContext = createContext<TreeOptions>({ value: undefined });
 const rootPath: TreePath = [];
 
 function PropertyActions({ path }: { path: TreePath }) {
-	const { value, copyValues, ru, write = copyText } = useContext(TreeContext);
+	const { value, ru, write = copyText } = useContext(TreeContext);
 	const [copied, setCopied] = useState<boolean>();
 	async function copy(text: string) {
 		setCopied(await write(text));
 	}
 	return (
 		<div className={styles.actions}>
-			<button type="button" onClick={() => void copy(propertyText(value, path, copyValues))}>
+			<button type="button" onClick={() => void copy(propertyText(value, path))}>
 				{ru ? "Копировать значение" : "Copy value"}
 			</button>
 			<button type="button" onClick={() => void copy(propertyPath(path))}>
@@ -304,15 +303,11 @@ const JsonNode = memo(function JsonNode({ name, value, root, parent }: JsonNodeP
 
 export function JsonTree({
 	value,
-	copyValues,
 	wrap = false,
 	ru,
 	write,
 }: TreeOptions & { wrap?: boolean }): ReactNode {
-	const options = useMemo(
-		() => ({ value, copyValues, ru, write }),
-		[value, copyValues, ru, write],
-	);
+	const options = useMemo(() => ({ value, ru, write }), [value, ru, write]);
 	return (
 		<div className={wrap ? `${styles.tree} ${styles.wrap}` : styles.tree}>
 			<TreeContext.Provider value={options}>

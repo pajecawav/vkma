@@ -1,5 +1,4 @@
 import { catalogue, stubs } from "@vkma.dev/bridge-schema/catalogue";
-import { redactPayload } from "@vkma.dev/protocol";
 import {
 	formatDuration,
 	formatJson,
@@ -517,15 +516,7 @@ export function Editor(props: EditorProps) {
 								<Tool
 									label="Скопировать ответ"
 									icon={Icon20CopyOutline}
-									onClick={() =>
-										copy(
-											formatJson(
-												result.authTokens
-													? result.data
-													: redactPayload(result.data, "clipboard"),
-											),
-										)
-									}
+									onClick={() => copy(formatJson(result.data))}
 								/>
 							</Flex>
 						</>
@@ -561,7 +552,6 @@ export function Editor(props: EditorProps) {
 									ru
 									write={writeClipboard}
 									value={result.data}
-									copyValues={result.authTokens}
 									wrap={props.treeWrap.enabled}
 								/>
 							) : (

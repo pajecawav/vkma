@@ -1,6 +1,6 @@
 import { API_VERSION } from "@vkma.dev/api-schema";
 import { catalogue } from "@vkma.dev/bridge-schema/catalogue";
-import { redactPayload } from "@vkma.dev/protocol";
+import { isServiceCopy, redactPayload } from "@vkma.dev/protocol";
 import { requestCode } from "./format.ts";
 export { API_VERSION };
 export { resolveLaunch } from "./launch-variables.ts";
@@ -212,6 +212,9 @@ export function encodeCall(call: Call): string {
 
 /** Replaying a captured send must never turn its wire token into draft text. */
 export function replayRequest(name: string, payload: unknown) {
+	if (name === "VKWebAppCopyText" && isObject(payload) && isServiceCopy(payload)) {
+		throw new Error("Cannot replay a private clipboard operation");
+	}
 	const call = parseCall(name, payload ?? {});
 	return apiParams(call)?.["access_token"] ? attachToken(call) : call;
 }

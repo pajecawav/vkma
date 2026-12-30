@@ -1,9 +1,10 @@
 // @vitest-environment happy-dom
 import bridge from "@vkma.dev/bridge";
+import { redactPayload } from "@vkma.dev/protocol";
 import { afterEach, expect, test, vi } from "vitest";
 import { bootstrapInspector, inspectorUrl } from "./inspector";
 import { loadRemote } from "./presets";
-import { filterEntries, groupEvents, serviceParams } from "./runtime";
+import { filterEntries, groupEvents, replayCall, serviceParams } from "./runtime";
 
 afterEach(() => {
 	vi.restoreAllMocks();
@@ -68,6 +69,17 @@ test("searches paired payloads without matching credentials or treating events a
 	]);
 	expect(filterEntries(entries, "all", undefined, "123")).toHaveLength(1);
 	expect(filterEntries(entries, "all", undefined, "private")).toHaveLength(0);
+});
+
+test("the WebView clipboard fallback cannot re-export a copied token or turn it into a replay link", () => {
+	const payload = { text: "copied-secret", ...serviceParams() };
+	const entries = groupEvents([
+		{ kind: "send", id: 12, name: "VKWebAppCopyText", direction: "out", ts: 1, payload },
+	]);
+	expect(replayCall(entries[0].head)).toBeUndefined();
+	expect(filterEntries(entries, "all", undefined, "copied-secret")).toEqual([]);
+	expect(JSON.stringify(redactPayload(entries, "clipboard"))).not.toContain("copied-secret");
+	expect(payload.text).toBe("copied-secret");
 });
 
 test("preset discovery never reads unrelated storage values and tolerates malformed records", async () => {

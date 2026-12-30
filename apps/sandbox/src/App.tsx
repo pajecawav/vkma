@@ -441,7 +441,12 @@ export function App({
 						start,
 						end: Date.now(),
 						ok: false,
-						data: reason instanceof Error ? describeError(reason) : reason,
+						data:
+							reason instanceof Error
+								? describeError(reason)
+								: attach
+									? authResponse(reason, true).data
+									: reason,
 					});
 				}
 			} finally {

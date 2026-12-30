@@ -15,7 +15,7 @@ import {
 	resolveExecuteTarget,
 	type ExecuteDraft,
 } from "../lib/execute-draft.ts";
-import { shortId } from "../lib/format.ts";
+import { formatJson, shortId } from "../lib/format.ts";
 import { nextParamsText } from "../lib/params-prefill.ts";
 import {
 	apiMethod,
@@ -440,7 +440,13 @@ export function Execute({
 				});
 				return;
 			}
-			setPending({ state: "done", result });
+			setPending({
+				state: "done",
+				result:
+					acquire && result.status === "error"
+						? { ...result, payload: authResponse(result.payload, true).data }
+						: result,
+			});
 		} catch (error) {
 			if (pendingTokenRef.current !== token) {
 				return;
@@ -779,12 +785,15 @@ export function Execute({
 											{authResult && (
 												<TokenCopies values={authResult.values} />
 											)}
+											<CopyButton
+												label={t.copyJson}
+												text={() => formatJson(panel.payload ?? null)}
+											/>
 										</div>
 										<div className="scroll-area mt-2 max-h-[55vh] flex-1 overflow-auto font-mono text-[11px] leading-relaxed text-neutral-700 dark:text-neutral-300">
 											<JsonTree
 												ru={locale === "ru"}
 												value={panel.payload ?? null}
-												copyValues={authResult?.values}
 												wrap={!!authResult}
 											/>
 										</div>

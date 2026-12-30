@@ -113,4 +113,4 @@ export type ConnectionStatus =
 
 export { CLIENT_PALETTE, clientColorIndex } from "./colors.ts";
 export { isLaunchParamKey, LEGACY_LAUNCH_KEYS } from "./launch-params.ts";
-export { redactPayload, safeUrl } from "./redact.ts";
+export { redactPayload, safeUrl, sensitiveField, localText, isServiceCopy } from "./redact.ts";

@@ -1,4 +1,3 @@
-import { redactPayload } from "@vkma.dev/protocol";
 import { formatJson } from "./format.ts";
 
 export type TreePath = readonly (string | number)[];
@@ -13,24 +12,8 @@ export function propertyPath(path: TreePath) {
 		.join("");
 }
 
-// Redact before selecting: a leaf alone has lost the sensitive key or
-// StorageGet sibling that determines whether its value may be copied.
-export function propertyText(
-	root: unknown,
-	path: TreePath,
-	copyValues?: Readonly<Record<string, string>>,
-) {
-	// A direct auth result can offer a returned token for copying at the root only.
-	const [key] = path;
-	if (
-		copyValues &&
-		path.length === 1 &&
-		typeof key === "string" &&
-		Object.hasOwn(copyValues, key)
-	) {
-		return copyValues[key]!;
-	}
-	let value = redactPayload(root, "clipboard");
+// The tree receives the display model, including any masking by the caller.
+export function propertyText(value: unknown, path: TreePath) {
 	for (const key of path) {
 		if (!value || typeof value !== "object" || !Object.hasOwn(value, key)) {
 			return "[redacted]";

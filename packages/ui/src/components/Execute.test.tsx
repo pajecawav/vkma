@@ -244,6 +244,13 @@ describe("Execute draft", () => {
 			);
 		}
 		expect(writeText.mock.calls).toEqual([["vk-value"], ["ok-value"]]);
+		await act(async () =>
+			node.querySelector<HTMLButtonElement>('button[aria-label="Копировать JSON"]')!.click(),
+		);
+		expect(JSON.parse(writeText.mock.calls.at(-1)![0])).toEqual({
+			...payload,
+			secret: "[redacted]",
+		});
 		await click(node, "forget-token");
 		expect(node.textContent).not.toContain("vk-value");
 		expect(node.textContent).not.toContain("ok-value");

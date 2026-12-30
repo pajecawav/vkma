@@ -150,15 +150,9 @@ const Row = memo(function Row({
 						<Button
 							mode="tertiary"
 							size="s"
-							onClick={() =>
-								copy(
-									formatJson(
-										redactPayload(reply ? reply.payload : payload, "clipboard"),
-									),
-								)
-							}
+							onClick={() => copy(formatJson(reply ? reply.payload : payload))}
 						>
-							Копировать
+							{reply ? "Копировать ответ" : "Копировать JSON"}
 						</Button>
 					</Flex>
 				</div>
