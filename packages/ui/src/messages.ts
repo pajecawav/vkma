@@ -33,6 +33,10 @@ const en = {
 	offline: "offline",
 	copyUrl: "Copy the page URL",
 	copyFullUrl: "Copy the original page URL, including tokens",
+	blockedSandbox: (field?: string) =>
+		field
+			? `Can't share ${field}: private data or URL parameters`
+			: "Request too long for a Sandbox link",
 	locate: "Show this client's frame on the page",
 	remove: "Remove this client from the list. Its events will stay in Timeline.",
 	noBridge:
@@ -190,6 +194,10 @@ const ru: typeof en = {
 	offline: "не в сети",
 	copyUrl: "Скопировать адрес страницы",
 	copyFullUrl: "Скопировать исходный адрес страницы вместе с токенами",
+	blockedSandbox: (field?: string) =>
+		field
+			? `Нельзя передать ${field} в Sandbox: закрытые данные или параметры URL`
+			: "Запрос слишком длинный для ссылки на Sandbox",
 	locate: "Показать фрейм клиента на странице",
 	remove: "Удалить клиента из списка. Его события останутся в журнале.",
 	noBridge: "Панель не нашла на странице @vkma.dev/bridge. Видны только параметры запуска.",

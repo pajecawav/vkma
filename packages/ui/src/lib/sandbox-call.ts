@@ -3,6 +3,7 @@ import { catalogue } from "@vkma.dev/bridge-schema/catalogue";
 import { isServiceCopy, redactPayload } from "@vkma.dev/protocol";
 import { requestCode } from "./format.ts";
 import { launchCode } from "./launch-variables.ts";
+import { propertyPath } from "./tree-copy.ts";
 export { API_VERSION };
 export { resolveLaunch } from "./launch-variables.ts";
 
@@ -184,14 +185,37 @@ export function parseCall(name: unknown, params: unknown): Call {
 	return { name: name.trim(), params: rest };
 }
 
-export function isShareable(call: Call) {
+export function blockedField(call: Call): string | undefined {
 	// Only the documented empty slot and our literal placeholder are public.
 	const params = apiParams(call);
 	if (params && (hasTokenSlot(call) || params["access_token"] === "")) {
 		const { access_token: _, ...rest } = params;
 		call = { ...call, params: { ...call.params, params: rest } };
 	}
-	return JSON.stringify(redactPayload(call, "clipboard")) === JSON.stringify(call);
+	function changed(value: unknown, safe: unknown, path: string[]): string | undefined {
+		if (value === safe) {
+			return;
+		}
+		if (value && safe && typeof value === "object" && typeof safe === "object") {
+			for (const key of Object.keys(value)) {
+				const field = changed(
+					Object.getOwnPropertyDescriptor(value, key)?.value,
+					Object.getOwnPropertyDescriptor(safe, key)?.value,
+					[...path, key],
+				);
+				if (field) {
+					return field;
+				}
+			}
+			return;
+		}
+		return propertyPath(path);
+	}
+	return changed(call, redactPayload(call, "share"), []);
+}
+
+export function isShareable(call: Call) {
+	return blockedField(call) === undefined;
 }
 
 export function encodeCall(call: Call): string {
@@ -221,10 +245,12 @@ export function replayActions(name: string, payload: unknown) {
 	try {
 		const call = replayRequest(name, payload);
 		const paramsText = JSON.stringify(call.params, null, 2);
-		const encoded = isShareable(call) && encodeCall(call);
+		const blocked = blockedField(call);
+		const encoded = !blocked && encodeCall(call);
 		return {
 			name: call.name,
 			paramsText,
+			blocked,
 			sandbox: encoded ? `https://vk.ru/app${sandboxAppId}#call=${encoded}` : undefined,
 		};
 	} catch {

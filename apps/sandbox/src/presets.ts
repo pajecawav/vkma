@@ -2,7 +2,7 @@ import bridge from "@vkma.dev/bridge";
 import {
 	API_VERSION,
 	isObject,
-	isShareable,
+	blockedField,
 	parseCall,
 	okMethod,
 	okStub,
@@ -188,8 +188,11 @@ export function newPreset(call: Call, title: string): Preset {
 export async function writePreset(preset: Preset, remove: boolean) {
 	const { key, title, name, params } = preset;
 	const value = remove ? "" : JSON.stringify({ title, name, params });
-	if (!remove && !isShareable({ name, params })) {
-		throw new Error("Уберите закрытые данные и параметры ссылок перед сохранением");
+	const blocked = !remove && blockedField({ name, params });
+	if (blocked) {
+		throw new Error(
+			`Уберите закрытые данные или параметры URL из ${blocked} перед сохранением`,
+		);
 	}
 	if (value.length > 2236) {
 		throw new Error("Пресет длиннее 2236 символов. Сократите параметры для VK Storage.");

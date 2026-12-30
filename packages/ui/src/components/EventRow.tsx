@@ -227,6 +227,18 @@ const EventRow = memo(function Row({
 								<ExternalLinkIcon width={13} height={13} />
 							</ExternalIconLink>
 						)}
+						{actions && !actions.sandbox && (
+							<Tooltip content={t.blockedSandbox(actions.blocked)}>
+								<span
+									tabIndex={0}
+									role="img"
+									aria-label={t.blockedSandbox(actions.blocked)}
+									className="grid size-6 place-items-center text-neutral-400"
+								>
+									<ExternalLinkIcon width={13} height={13} />
+								</span>
+							</Tooltip>
+						)}
 					</div>
 					<div className="min-w-0 flex-1">
 						{kind === "request" && event.initiator && (

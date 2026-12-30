@@ -46,7 +46,7 @@ import {
 	authResponse,
 	decodeCall,
 	encodeCall,
-	isShareable,
+	blockedField,
 	parseCall,
 	withToken,
 	type Call,
@@ -356,11 +356,11 @@ export function App({
 	try {
 		const params: unknown = JSON.parse(draft.text.trim() || "{}");
 		call = draft.name.trim() ? parseCall(draft.name, params) : undefined;
+		const blocked = call && blockedField(call);
 		if (!call) {
 			encoded = "";
-		} else if (!isShareable(call)) {
-			shareError =
-				"Ссылка отключена: в параметрах есть закрытые данные или URL с параметрами.";
+		} else if (blocked) {
+			shareError = `Ссылка отключена: в ${blocked} есть закрытые данные или параметры URL.`;
 			encoded = "";
 		} else {
 			encoded = encodeCall(call);

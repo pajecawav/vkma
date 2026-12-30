@@ -8,6 +8,7 @@ import {
 	tokenRequest,
 	replayRequest,
 	callCode,
+	blockedField,
 	isShareable,
 	withToken,
 } from "./sandbox-call.ts";
@@ -18,6 +19,20 @@ function snippet(code: string, bridge: object) {
 	const run = new Function("bridge", "location", `return (async()=>{${code}})()`);
 	return (search: string) => run(bridge, { search });
 }
+
+test("public Bridge fields are shareable but private fields and URL parameters stay local", () => {
+	const params = { signed: false, hashtag: "summer", vk_access_token_settings: "photos" };
+	expect(isShareable({ name: "Custom", params })).toBe(true);
+	const link = "https://example.org/items?item=17#details";
+	const call = { name: "VKWebAppShare", params: { ...params, link } };
+	expect(blockedField(call)).toBe("params.link");
+	expect(blockedField({ name: "Custom", params: { link: "/items?tracking=unknown" } })).toBe(
+		"params.link",
+	);
+	expect(isShareable({ name: "Custom", params: { link: "https://example.org" } })).toBe(true);
+	expect(callCode(call, 42)).toContain(link);
+	expect(blockedField({ name: "Custom", params: { secret: "private" } })).toBe("params.secret");
+});
 
 test("generated code resolves current URL IDs and mixed strings before calling the bridge", async () => {
 	const params = {
