@@ -2,7 +2,11 @@ export const TIMELINE_LIMIT = 500;
 export const TIMELINE_BYTES = 8 * 1024 * 1024;
 
 /** Approximate retained size of a wire event, including binary payloads. */
-export function eventBytes(event: { name: string; payload?: unknown }): number {
+export function eventBytes(event: {
+	name: string;
+	payload?: unknown;
+	initiator?: unknown;
+}): number {
 	if (typeof event?.name !== "string") {
 		return Infinity;
 	}
@@ -59,6 +63,9 @@ export function eventBytes(event: { name: string; payload?: unknown }): number {
 	};
 	try {
 		visit(event.payload);
+		if (event.initiator !== undefined) {
+			visit(event.initiator);
+		}
 		return bytes;
 	} catch {
 		return Infinity;

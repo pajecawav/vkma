@@ -4,6 +4,7 @@
  * input drops silently (the same posture as the extension's werpc
  * procedures and window-message sniffers).
  */
+import { readFrames } from "@vkma.dev/protocol";
 import { clientInfoSchema, tapEventSchema } from "@vkma.dev/protocol/schemas";
 import { z } from "zod";
 import { MAX_EVENTS } from "../shared/config.ts";
@@ -46,7 +47,15 @@ export const eventsMessageSchema = z.object({
 	v,
 	t: z.literal("events"),
 	clientId: z.string().max(256),
-	events: z.array(tapEventSchema).max(MAX_EVENTS),
+	// Strip malformed frames and any page-supplied editor targets without
+	// losing the request or the rest of its batch.
+	events: z
+		.array(
+			tapEventSchema.extend({
+				initiator: z.unknown().transform(readFrames).optional(),
+			}),
+		)
+		.max(MAX_EVENTS),
 });
 
 export const execResultMessageSchema = z.object({

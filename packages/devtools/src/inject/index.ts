@@ -1,3 +1,4 @@
+import { captureInitiator, parseInitiator, type CallFrame } from "@vkma.dev/protocol";
 import {
 	FAB_POSITION_STORAGE_KEY,
 	normalizeFabPosition,
@@ -26,6 +27,7 @@ interface TapEvent {
 	direction: "out" | "in";
 	kind: "send" | "response" | "event";
 	name: string;
+	initiator?: CallFrame[];
 	payload?: unknown;
 	reqId?: number;
 	ok?: boolean;
@@ -80,13 +82,13 @@ const base =
 
 /**
  * Plugin options carried alongside the base (`__VKMA_DEVTOOLS_CONFIG__`,
- * emitted only when non-default). Values are untrusted page-reachable
+ * omitted when capture is off and the FAB has no override). Values are untrusted page-reachable
  * JSON: everything flows through normalizers before use.
  */
 const pluginConfig =
 	(
 		globalThis as typeof globalThis & {
-			__VKMA_DEVTOOLS_CONFIG__?: { fabPosition?: unknown };
+			__VKMA_DEVTOOLS_CONFIG__?: { fabPosition?: unknown; initiator?: boolean };
 		}
 	).__VKMA_DEVTOOLS_CONFIG__ ?? {};
 
@@ -412,6 +414,14 @@ async function main(): Promise<void> {
 	]);
 	bridgeGlobal = handle;
 
+	const trace = pluginConfig.initiator === true;
+	const early = trace
+		? (
+				globalThis as typeof globalThis & {
+					__VKMA_EARLY_STACKS__?: () => WeakMap<object, string>;
+				}
+			).__VKMA_EARLY_STACKS__?.()
+		: undefined;
 	if (bridgeGlobal) {
 		// Subscribe, then catch up on the ring in the same turn: the
 		// subscription delivers live traffic only, the ring holds what the
@@ -419,14 +429,20 @@ async function main(): Promise<void> {
 		// between the two calls, so the queue reads in order whether the
 		// browser extension's relay attached first or not. `vk-connect` is
 		// vk-bridge's own transport chatter, not VK semantics: skip it.
-		const enqueue = (event: TapEvent): void => {
-			if (event.name !== "vk-connect") {
-				queue.push(event);
+		bridgeGlobal.tap.subscribe(event => {
+			if (event.name === "vk-connect") {
+				return;
 			}
-		};
-		bridgeGlobal.tap.subscribe(enqueue);
+			const initiator =
+				trace && event.kind === "send" ? captureInitiator(location.origin) : undefined;
+			queue.push(initiator ? { ...event, initiator } : event);
+		});
 		for (const event of bridgeGlobal.tap.drain()) {
-			enqueue(event);
+			if (event.name !== "vk-connect") {
+				const stack = early?.get(event);
+				const initiator = stack && parseInitiator(stack, location.origin);
+				queue.push(initiator ? { ...event, initiator } : event);
+			}
 		}
 	} else {
 		console.info(

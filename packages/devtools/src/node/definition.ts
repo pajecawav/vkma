@@ -1,4 +1,5 @@
 import { fileURLToPath } from "node:url";
+import { readFrames, type CallFrame } from "@vkma.dev/protocol";
 import { defineDevframe, type DevframeNodeContext } from "devframe";
 import {
 	VKMA_RPC,
@@ -34,7 +35,15 @@ export const vkmaDevframe = defineDevframe({
 	importMetaUrl: import.meta.url,
 	clientAssets: fileURLToPath(new URL("../../dist-client", import.meta.url)),
 
-	setup(ctx) {
+	setup: setupDevtools(),
+});
+
+export function withInitiator(mapFrame: (frame: CallFrame) => CallFrame) {
+	return { ...vkmaDevframe, setup: setupDevtools(mapFrame) };
+}
+
+function setupDevtools(mapFrame?: (frame: CallFrame) => CallFrame) {
+	return (ctx: DevframeNodeContext) => {
 		const store = new DevtoolsStore();
 		// Execute results settle only for the session that registered the
 		// client (see ExecResponders), bounded by the same registry.
@@ -158,6 +167,19 @@ export const vkmaDevframe = defineDevframe({
 					execResponders.responderOf(payload.clientId) !== meta
 				) {
 					return;
+				}
+				for (const event of payload.events) {
+					if (event?.initiator !== undefined) {
+						const frames =
+							mapFrame && event.kind === "send" && event.direction === "out"
+								? readFrames(event.initiator)?.map(mapFrame)
+								: undefined;
+						if (frames) {
+							event.initiator = frames;
+						} else {
+							delete event.initiator;
+						}
+					}
 				}
 				const stamped = store.pushEvents(payload.clientId, payload.events);
 				if (stamped.length > 0) {
@@ -355,7 +377,7 @@ export const vkmaDevframe = defineDevframe({
 			});
 			return promise;
 		}
-	},
-});
+	};
+}
 
 export default vkmaDevframe;

@@ -1,9 +1,9 @@
 import { isDeepStrictEqual } from "node:util";
 import { initDevframe, type DevframeInstance } from "devframe/initiate";
 import type { McpSetting } from "devframe/types";
-import { stopStatusUpdates, vkmaDevframe } from "../node/definition.ts";
+import { stopStatusUpdates, vkmaDevframe, withInitiator } from "../node/definition.ts";
 
-type Settings = { allowedOrigins: false | readonly string[]; mcp: McpSetting };
+type Settings = { allowedOrigins: false | readonly string[]; mcp: McpSetting; initiator?: boolean };
 
 interface CachedInstance {
 	settings: Settings;
@@ -26,6 +26,7 @@ export function getDevframeInstance(
 	const key = JSON.stringify([root, base]);
 	const previous = instances.get(key);
 	const settings: Settings = {
+		initiator: options.initiator === true,
 		allowedOrigins: options.allowedOrigins && [...options.allowedOrigins],
 		mcp:
 			typeof options.mcp === "object"
@@ -47,12 +48,16 @@ export function getDevframeInstance(
 			const old = await previous.instance;
 			await closeInstance(old);
 		}
-		const instance = initDevframe(vkmaDevframe, {
-			base,
-			// Rsbuild leaves the upgrade handling to a separate WS port.
-			ws: { sidecar: true },
-			...settings,
-		});
+		const instance = initDevframe(
+			settings.initiator ? withInitiator(frame => frame) : vkmaDevframe,
+			{
+				base,
+				// Rsbuild leaves the upgrade handling to a separate WS port.
+				ws: { sidecar: true },
+				allowedOrigins: settings.allowedOrigins,
+				mcp: settings.mcp,
+			},
+		);
 		try {
 			await instance.ready;
 		} catch (error) {

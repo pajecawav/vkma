@@ -185,6 +185,7 @@ try {
 					// The generated app imports @vkma.dev/bridge directly; there is
 					// deliberately no original @vkontakte/vk-bridge import to rewrite.
 					alias: false,
+					initiator: process.env.VKMA_INITIATOR === "0" ? false : undefined,
 					mcp: process.env.VKMA_MCP === "1",
 				}),
 			],

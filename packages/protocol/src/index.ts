@@ -8,6 +8,10 @@
  * never touch `./schemas` (the devtools node side) don't pull it in.
  */
 
+import type { CallFrame } from "./initiator.ts";
+
+export * from "./initiator.ts";
+
 export type BridgeDirection = "out" | "in";
 export type BridgeEventKind = "send" | "response" | "event";
 
@@ -19,6 +23,7 @@ export interface WireEvent {
 	direction: BridgeDirection;
 	kind: BridgeEventKind;
 	name: string;
+	initiator?: CallFrame[];
 	payload?: unknown;
 	reqId?: number;
 	ok?: boolean;
