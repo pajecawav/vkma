@@ -186,7 +186,7 @@ export function TopBar({
 							const meta = captureMeta(t, capture);
 							return (
 								<>
-									<Tooltip content={meta.title}>
+									<Tooltip content={meta.title} variant="description">
 										<span
 											className={`hidden shrink-0 items-center rounded-md px-2 py-1 text-[11px] font-medium leading-none @sm:inline-flex ${meta.chip}`}
 										>

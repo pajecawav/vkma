@@ -58,5 +58,11 @@ export function StatusLine({
 			)}
 		</span>
 	);
-	return title === undefined ? row : <Tooltip content={title}>{row}</Tooltip>;
+	return title === undefined ? (
+		row
+	) : (
+		<Tooltip content={title} variant="description">
+			{row}
+		</Tooltip>
+	);
 }

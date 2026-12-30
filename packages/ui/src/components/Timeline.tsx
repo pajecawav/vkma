@@ -251,7 +251,7 @@ export function Timeline({
 	// feed to a departed client with no control to reset it.
 	const showClientFilter = !hideClient && (clients.length > 1 || clientFilter !== "all");
 	const search = (className: string) => (
-		<Tooltip content={t.searchHelp}>
+		<Tooltip content={t.searchHelp} variant="description">
 			<input
 				type="search"
 				value={query}

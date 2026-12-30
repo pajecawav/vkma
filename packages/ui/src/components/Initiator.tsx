@@ -48,7 +48,7 @@ function Location({ frame }: { frame: CallFrame }) {
 	);
 	return (
 		<>
-			<Tooltip content={label} className="break-all font-mono">
+			<Tooltip content={label} variant="code">
 				{editor ? (
 					<button
 						type="button"
@@ -106,7 +106,7 @@ export function Initiator({ frames }: { frames: CallFrame[] }) {
 				)}
 				{!expanded && first && <Location frame={first} />}
 				{!expandable && first?.name && (
-					<Tooltip content={first.name} className="break-all font-mono">
+					<Tooltip content={first.name} variant="code">
 						<code className="truncate text-neutral-500 dark:text-neutral-400">
 							{first.name}
 						</code>
@@ -128,7 +128,7 @@ export function Initiator({ frames }: { frames: CallFrame[] }) {
 									key={index}
 									className={`flex min-h-7 items-baseline justify-between gap-2 ${muted ? "text-neutral-500 dark:text-neutral-400" : ""}`}
 								>
-									<Tooltip content={frame.name} className="break-all font-mono">
+									<Tooltip content={frame.name} variant="code">
 										<code className="max-w-[45%] truncate">
 											{frame.name ?? t.anonymous}
 										</code>

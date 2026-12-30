@@ -23,8 +23,16 @@ function splitPlacement(placement: TooltipPlacement): { side: Side; align: Align
 	return { side, align: align ?? "center" };
 }
 
+const variantClasses = {
+	default: "text-center text-balance",
+	description: "text-left text-pretty",
+	code: "text-left font-mono",
+};
+
 export interface TooltipProps {
 	content: ReactNode;
+	/** Short labels by default; use description for prose and code for paths and identifiers. */
+	variant?: keyof typeof variantClasses;
 	placement?: TooltipPlacement;
 	disabled?: boolean;
 	/** Per-trigger open delay override (ms): dense lists want more than the shared 200. */
@@ -50,6 +58,7 @@ export interface TooltipProps {
  */
 export function Tooltip({
 	content,
+	variant = "default",
 	placement = "top",
 	disabled,
 	delay,
@@ -82,7 +91,7 @@ export function Tooltip({
 					className="pointer-events-none z-50 max-w-80"
 				>
 					<BaseTooltip.Popup
-						className={`z-50 rounded-md bg-neutral-900 px-2 py-1 text-xs leading-relaxed text-neutral-50 shadow-lg outline-none [transform-origin:var(--transform-origin)] dark:bg-neutral-100 dark:text-neutral-900 transition-[opacity,scale] duration-150 ease-[cubic-bezier(0.2,0,0,1)] motion-reduce:transition-none data-[ending-style]:scale-95 data-[ending-style]:opacity-0 data-[starting-style]:scale-95 data-[starting-style]:opacity-0 ${className ?? ""}`}
+						className={`z-50 max-w-(--available-width) rounded-md bg-neutral-900 px-2 py-1 text-xs leading-relaxed wrap-anywhere text-neutral-50 shadow-lg outline-none [transform-origin:var(--transform-origin)] dark:bg-neutral-100 dark:text-neutral-900 transition-[opacity,scale] duration-150 ease-[cubic-bezier(0.2,0,0,1)] motion-reduce:transition-none data-[ending-style]:scale-95 data-[ending-style]:opacity-0 data-[starting-style]:scale-95 data-[starting-style]:opacity-0 ${variantClasses[variant]} ${className ?? ""}`}
 					>
 						{content}
 					</BaseTooltip.Popup>

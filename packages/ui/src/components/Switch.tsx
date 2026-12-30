@@ -35,5 +35,11 @@ export function Switch({ checked, onCheckedChange, ariaLabel, tooltip, className
 	// Without a hint the control stands alone; with one the Tooltip's
 	// Trigger render chain attaches hover/focus to the switch itself, no
 	// wrapper element, so flex rows keep their layout.
-	return tooltip === undefined ? control : <Tooltip content={tooltip}>{control}</Tooltip>;
+	return tooltip === undefined ? (
+		control
+	) : (
+		<Tooltip content={tooltip} variant="description">
+			{control}
+		</Tooltip>
+	);
 }
