@@ -58,6 +58,11 @@ event, matching the wire.
 
 ## Components
 
+- **Hints** — `IconButton` and `CopyButton` provide their own tooltips.
+  Use the shared `Tooltip` for other hover/focus hints. Keep the default
+  for short labels, `variant="description"` for prose and `variant="code"`
+  for identifiers, paths and scrubbed URLs. Dense timeline badges wait
+  600ms. Never put a browser `title` on the trigger.
 - **TopBar** — wordmark (authored VK Mini Apps logo SVG), connection
   status dot + label, theme toggle; embedded panels show a colored client
   badge left of the status. Sized by the panel itself, items yield as the
@@ -67,7 +72,7 @@ event, matching the wire.
   (384px). The status never yields — its label truncates; theme and
   close are always there. Russian by default; the language button beside
   theme names the other language (EN/RU) and moves into ⋯ below 512px.
-  The inspector repeats it in the first-run connection dialog.
+  The inspector repeats it in the connection settings dialog.
 - **Rail** — icon+label nav (Timeline / Execute / Clients); left column
   ≥640px, segmented top bar below (the panel lives in small overlays).
   Embedded panels drop the Clients entry.
@@ -78,7 +83,9 @@ event, matching the wire.
   expands into a JsonTree with copy. API requests show the inner method;
   below 384px the client badge shrinks to its dot and API labels to VK/OK.
   Expanding reveals the Bridge name and Edit & Resend. Search matches names
-  (including regex) and literal text in masked JSON. The filter row is single only where
+  (including regex) and literal text in masked JSON. Ignored matches can
+  be shown for the current search. Comparison marks changes to hidden
+  fields without displaying their values. The filter row is single only where
   everything fits at its natural size — the search keeps its 160px;
   below 672px (896px with a client switcher), actions sit beside search
   and the selector and tabs move to the second row. Below 416px the
@@ -95,12 +102,12 @@ event, matching the wire.
   inline (`{ key : {…}, count : 42 }`), arrays get a length row, children
   chunk by 500 with "show more". All nodes memoized.
 - **Clients** — expandable registry cards: platform icon, colored short
-  id, url (masked on the card, copied in full by the header's copy
-  action), launch params grid (sensitive params blurred:
-  sign/access_token/auth_key/sid), bridge-missing warning.
+  id, scrubbed URL and bridge warning. Devtools and the extension offer a
+  full URL copy. Each launch value can be copied directly. Sensitive fields
+  show a mask until individually revealed. The grid stacks at 380px or less.
 
 ## Icons
 
-Authored set, one stroke weight (1.75), round caps, 24-box at 16px —
-diamond wordmark, request arrow, response return arrow, event diamond,
-platform glyphs, sun/moon, transport controls. No unicode stand-ins.
+Use the Lucide exports and custom brand/platform icons from
+`packages/ui/src/components/icons.tsx`. `UiProvider` sets the defaults
+(16px, stroke 1.75). No unicode stand-ins.
