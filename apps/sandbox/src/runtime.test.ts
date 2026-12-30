@@ -1,10 +1,34 @@
 // @vitest-environment happy-dom
-import bridge from "@vkma.dev/bridge";
+import bridge, { bridgeTap } from "@vkma.dev/bridge";
 import { redactPayload } from "@vkma.dev/protocol";
 import { afterEach, expect, test, vi } from "vitest";
 import { bootstrapInspector, inspectorUrl } from "./inspector";
 import { loadRemote } from "./presets";
-import { filterEntries, groupEvents, replayCall, serviceParams } from "./runtime";
+import {
+	filterEntries,
+	groupEvents,
+	serviceParams,
+	sendRequest,
+	replayCall,
+	recentCall,
+} from "./runtime";
+
+test("recent requests restore the editor template while replay uses the resolved wire params", async () => {
+	const name = "VKWebAppCallAPIMethod";
+	const call = (user_id: string | number, access_token: string) => ({
+		name,
+		params: { method: "users.get", params: { user_id, access_token } },
+	});
+	const template = call("{{vk_user_id}}", "{{access_token}}");
+	const controller = new AbortController();
+	const pending = sendRequest(call(51, "session-only"), controller.signal, template);
+	controller.abort();
+	await pending.catch(() => {});
+	const event = bridgeTap.drain().findLast(row => row.kind === "send" && row.name === name)!;
+	expect(recentCall(event)).toEqual(template);
+	expect(replayCall(event)).toEqual(call(51, "{{access_token}}"));
+	expect(JSON.stringify(event)).not.toContain("{{vk_user_id}}");
+});
 
 afterEach(() => {
 	vi.restoreAllMocks();

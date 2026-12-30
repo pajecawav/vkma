@@ -129,6 +129,41 @@ export function replayCall(event: BridgeTapEvent) {
 	}
 }
 
+// Keep templates off the wire and out of exports. The weak entry lives only
+// as long as its tap row. Correlate by the explicitly assigned request_id,
+// never by method (other bridge instances may be sending at the same time).
+const templates = new WeakMap<BridgeTapEvent, Call>();
+export function recentCall(event: BridgeTapEvent) {
+	return templates.get(event) ?? replayCall(event);
+}
+
+export function sendRequest(request: Call, signal: AbortSignal, template?: Call) {
+	const options = { timeout: 60000, signal };
+	if (!template) {
+		return bridge.send(request.name as never, request.params as never, options);
+	}
+	const request_id = `sandbox_${crypto.randomUUID()}`;
+	const off = bridgeTap.subscribe(event => {
+		if (
+			event.kind === "send" &&
+			isObject(event.payload) &&
+			event.payload.request_id === request_id
+		) {
+			templates.set(event, replayRequest(template.name, template.params));
+		}
+	});
+	try {
+		// send emits synchronously before invoking the host transport.
+		return bridge.send(
+			request.name as never,
+			{ ...request.params, request_id } as never,
+			options,
+		);
+	} finally {
+		off();
+	}
+}
+
 function isInternal(event: BridgeTapEvent) {
 	const id = isObject(event.payload) ? event.payload.request_id : undefined;
 	return (

@@ -59,6 +59,7 @@ import {
 	appUrl,
 	launch,
 	launchQuery,
+	sendRequest,
 	writeClipboard,
 	useLocationSync,
 	useTimeline,
@@ -383,7 +384,7 @@ export function App({
 		if (!request || cancel.current) {
 			return;
 		}
-		const { name, params } = request;
+		const { name } = request;
 		if (name === "VKWebAppSetLocation") {
 			stopSync();
 		}
@@ -397,10 +398,11 @@ export function App({
 				if (linked && !attach && expired(session)) {
 					throw new Error("Токен истёк. Получите новый токен.");
 				}
-				const data: unknown = await bridge.send(name as never, params as never, {
-					timeout: 60000,
-					signal: controller.signal,
-				});
+				const data: unknown = await sendRequest(
+					request,
+					controller.signal,
+					!attach && variables?.used ? call : undefined,
+				);
 				if (controller.signal.aborted) {
 					return;
 				}

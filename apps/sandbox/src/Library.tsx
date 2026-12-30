@@ -17,7 +17,7 @@ import { parseCall, type Call } from "./call";
 import { Sheet, Tool } from "./Controls";
 import { describeError } from "./Editor";
 import { examples, loadRemote, newPreset, writePreset, type Example, type Preset } from "./presets";
-import { replayCall, type Entry } from "./runtime";
+import { recentCall, type Entry } from "./runtime";
 
 export function usePresets(
 	notify: (message: string) => void,
@@ -151,7 +151,7 @@ function recentCalls(entries: Entry[]) {
 		if (internal || head.name === "VKWebAppInit") {
 			continue;
 		}
-		const call = replayCall(head);
+		const call = recentCall(head);
 		if (!call) {
 			continue;
 		}
