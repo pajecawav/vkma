@@ -186,12 +186,12 @@ test("checks required fields, arrays and typed additional properties without rej
 	expect(check("ShowStoryBox", '{"background_type":"bad"}')).toContain('"image"');
 });
 
-test("copy as code quotes arbitrary method names and uses the clipboard masking policy", () => {
+test("copy as code quotes arbitrary method names and retains manually entered values", () => {
 	const source = requestCode('custom"method', {
 		message: "тест",
 		params: { access_token: "do-not-export" },
 	});
 	expect(source).toContain('await bridge.send("custom\\"method", ');
 	expect(source).toContain('"message": "тест"');
-	expect(source).not.toContain("do-not-export");
+	expect(source).toContain("do-not-export");
 });

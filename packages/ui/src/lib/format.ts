@@ -1,9 +1,9 @@
-import { redactPayload } from "@vkma.dev/protocol";
 import type { Locale } from "../i18n.tsx";
+import { launchCode } from "./launch-variables.ts";
 
 export function requestCode(name: string, params: unknown) {
-	const args = JSON.stringify(redactPayload(params, "clipboard"), null, 2);
-	return `await bridge.send(${JSON.stringify(name)}, ${args});`;
+	const { setup, args } = launchCode(params);
+	return `${setup}await bridge.send(${JSON.stringify(name)}, ${args});`;
 }
 
 export function formatTime(ts: number): string {

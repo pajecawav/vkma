@@ -2,6 +2,7 @@ import { API_VERSION } from "@vkma.dev/api-schema";
 import { catalogue } from "@vkma.dev/bridge-schema/catalogue";
 import { isServiceCopy, redactPayload } from "@vkma.dev/protocol";
 import { requestCode } from "./format.ts";
+import { launchCode } from "./launch-variables.ts";
 export { API_VERSION };
 export { resolveLaunch } from "./launch-variables.ts";
 
@@ -156,18 +157,15 @@ export function withToken(call: Call, token: string): Call {
 
 export function callCode(call: Call, appId: number, scope?: string) {
 	const params = apiParams(call);
-	if (scope === undefined || params?.["access_token"] !== slotFor(call)) {
+	if (!params || !hasTokenSlot(call)) {
 		return requestCode(call.name, call.params);
 	}
 	const local = isLocal(call);
-	const auth = requestCode(authMethod, tokenRequest(appId, scope, local).params);
+	// Scope is a literal from the token menu, never a launch template.
+	const auth = JSON.stringify(tokenRequest(appId, scope ?? "", local).params, null, 2);
 	const { access_token: _, ...publicParams } = params;
-	const args = JSON.stringify(
-		redactPayload({ ...call.params, params: publicParams }, "clipboard"),
-		null,
-		2,
-	);
-	return `const { ${local ? "local_access_token: " : ""}access_token } = ${auth}\nconst args = ${args};\nawait bridge.send("${call.name}", { ...args, params: { ...args.params, access_token } });`;
+	const { setup, args } = launchCode({ ...call.params, params: publicParams });
+	return `${setup}const { ${local ? "local_access_token: " : ""}access_token } = await bridge.send("${authMethod}", ${auth});\nconst args = ${args};\nawait bridge.send("${call.name}", { ...args, params: { ...args.params, access_token } });`;
 }
 
 export function isObject(value: unknown): value is Record<string, unknown> {

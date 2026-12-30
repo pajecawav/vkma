@@ -12,6 +12,54 @@ import {
 	withToken,
 } from "./sandbox-call.ts";
 
+// Execute only the snippets generated from the fixed fixtures below.
+function snippet(code: string, bridge: object) {
+	// oxlint-disable-next-line typescript/no-implied-eval
+	const run = new Function("bridge", "location", `return (async()=>{${code}})()`);
+	return (search: string) => run(bridge, { search });
+}
+
+test("generated code resolves current URL IDs and mixed strings before calling the bridge", async () => {
+	const params = {
+		user_id: "{{vk_user_id}}",
+		items: ['`$&"{{vk_user_id}},{{vk_group_id}}'],
+		nested: { vk: "{{vk_group_id}}" },
+	};
+	const code = callCode({ name: "Custom", params }, 1);
+	const calls: unknown[] = [];
+	const bridge = { send: (name: string, args: unknown) => calls.push([name, args]) };
+	const run = snippet(code, bridge);
+	await expect(run("?vk_user_id=42")).rejects.toThrow("vk_group_id");
+	expect(calls).toHaveLength(0);
+	await run("?vk_user_id=42&vk_group_id=9");
+	expect(calls).toEqual([["Custom", { user_id: 42, items: ['`$&"42,9'], nested: { vk: "9" } }]]);
+});
+
+test("code acquires a session token after launch validation, but uses a manual token literally", async () => {
+	const call = replayRequest(apiMethod, {
+		method: "users.get",
+		params: { access_token: "wire", user_id: "{{vk_user_id}}" },
+	});
+	const calls: unknown[] = [];
+	const bridge = {
+		send: (name: string, params: unknown) => {
+			calls.push([name, params]);
+			return { access_token: "fresh" };
+		},
+	};
+	const run = snippet(callCode(call, 42, "photos"), bridge);
+	await expect(run("")).rejects.toThrow("vk_user_id");
+	expect(calls).toEqual([]);
+	await run("?vk_user_id=57");
+	expect(calls).toEqual([
+		["VKWebAppGetAuthToken", { app_id: 42, scope: "photos" }],
+		[apiMethod, { method: "users.get", params: { user_id: 57, access_token: "fresh" } }],
+	]);
+	const manual = callCode(withToken(call, "manual"), 42, "photos");
+	expect(manual).toContain('"access_token": "manual"');
+	expect(manual).not.toContain("VKWebAppGetAuthToken");
+});
+
 test("only explicit auth results expose VK and OK tokens, never other secrets", () => {
 	const tokens = { access_token: "vk", local_access_token: "ok" };
 	const payload = { ...tokens, scope: "photos", secret: "hidden", nested: tokens };

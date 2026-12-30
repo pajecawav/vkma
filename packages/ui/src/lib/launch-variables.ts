@@ -27,6 +27,60 @@ export function isIdVariable(value: unknown, field: string) {
 	return typeof value === "string" && idField.test(field) && /^\{\{vk_\w+_id\}\}$/.test(value);
 }
 
+// Generate expressions only from the same public keys as resolveLaunch.
+// Everything supplied by the editor (even inside a mixed string) stays quoted.
+export function launchCode(params: unknown) {
+	const keys = new Set<string>();
+	function print(value: unknown, field: string, indent: string): string {
+		const next = indent + "  ";
+		if (value && typeof value === "object") {
+			const array = Array.isArray(value);
+			const items = Object.entries(value).map(([key, item]) => {
+				const name = key === "__proto__" ? '["__proto__"]' : JSON.stringify(key);
+				return next + (array ? "" : `${name}: `) + print(item, array ? field : key, next);
+			});
+			const body = items.length ? `\n${items.join(",\n")}\n${indent}` : "";
+			return array ? `[${body}]` : `{${body}}`;
+		}
+		if (typeof value !== "string") {
+			return JSON.stringify(value);
+		}
+		let offset = 0;
+		const parts: string[] = [];
+		for (const match of value.matchAll(variable)) {
+			const key = match[1]!;
+			if (!launchKeys.includes(key)) {
+				continue;
+			}
+			keys.add(key);
+			if (isIdVariable(value, field)) {
+				return `/^\\d+$/.test(${key}) && Number.isSafeInteger(Number(${key})) ? Number(${key}) : ${key}`;
+			}
+			if (match.index > offset) {
+				parts.push(JSON.stringify(value.slice(offset, match.index)));
+			}
+			parts.push(key);
+			offset = match.index + match[0].length;
+		}
+		if (!parts.length || offset < value.length) {
+			parts.push(JSON.stringify(value.slice(offset)));
+		}
+		return parts.join(" + ");
+	}
+	const args = print(params, "", "");
+	if (!keys.size) {
+		return { setup: "", args };
+	}
+	const setup = ["const launch = new URLSearchParams(location.search);"];
+	for (const key of keys) {
+		setup.push(
+			`const ${key} = launch.get("${key}");`,
+			`if (!${key}) throw new Error("Missing launch parameter: ${key}");`,
+		);
+	}
+	return { setup: setup.join("\n") + "\n", args };
+}
+
 export function resolveLaunch(
 	params: Record<string, unknown>,
 	launch: Record<string, string> = {},

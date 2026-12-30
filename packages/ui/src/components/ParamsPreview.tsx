@@ -19,7 +19,7 @@ export function useParamsPreview(name: string, text: string, available: boolean)
 // Launch substitutions only change scalar values, never keys or structure.
 // Mask both roots before comparing; the session token is never passed in.
 function previewLines(original: unknown, resolved: unknown) {
-	const json = (value: unknown) => JSON.stringify(redactPayload(value, "clipboard"), null, 2);
+	const json = (value: unknown) => JSON.stringify(redactPayload(value, "local"), null, 2);
 	const after = json(resolved);
 	if (original === resolved || after.length > 100_000) {
 		return after;
