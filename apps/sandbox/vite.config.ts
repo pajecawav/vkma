@@ -1,4 +1,5 @@
 import react from "@vitejs/plugin-react";
+import { vkmaDevtools } from "@vkma.dev/devtools";
 import { vkmaTunnel } from "@vkma.dev/tunnel/vite";
 import { defineConfig, loadEnv } from "vite";
 
@@ -8,10 +9,15 @@ export default defineConfig(async ({ command, mode, isPreview }) => {
 		!isPreview &&
 		mode !== "test" &&
 		["1", "true"].includes(loadEnv(mode, ".", "DEVTOOLS").DEVTOOLS);
+
 	return {
 		plugins: [
 			react(),
-			devtools && (await import("@vkma.dev/devtools")).vkmaDevtools({ alias: false }),
+			vkmaDevtools({
+				enabled: devtools,
+				alias: false,
+				initiator: true,
+			}),
 			vkmaTunnel({ enabled: mode === "tunnel" }),
 		],
 	};
