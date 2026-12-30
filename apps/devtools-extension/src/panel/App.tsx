@@ -22,6 +22,8 @@ import { useVkmaAllTabs, useVkmaExtension, type ExtensionConnection } from "./co
 import { useExecuteDraft } from "./execute-draft.ts";
 import { useFabPosition } from "./fab-position.ts";
 import { useIgnoredEventsSettings } from "./ignored-events.ts";
+import { localeStorage } from "./locale.ts";
+import { useMessages } from "./messages.ts";
 import { useExtensionTheme } from "./theme.ts";
 
 const SECTION_KEY = "vkma:section";
@@ -53,7 +55,7 @@ async function resolveSidePanelTabId(): Promise<number | undefined> {
 
 export function App() {
 	return (
-		<UiProvider>
+		<UiProvider localeStorage={localeStorage}>
 			<PanelRoot />
 		</UiProvider>
 	);
@@ -66,6 +68,7 @@ export function App() {
  * tab) stay scoped to their tab.
  */
 function PanelRoot() {
+	const t = useMessages();
 	const [viewAll] = useState(
 		() => new URLSearchParams(window.location.search).get("view") === "all",
 	);
@@ -97,7 +100,7 @@ function PanelRoot() {
 				onReconnect={() => setSidePanelTabId(undefined)}
 				theme={theme}
 			>
-				<p className="text-sm text-neutral-500">This panel has no tab to watch.</p>
+				<p className="text-sm text-neutral-500">{t.noTab}</p>
 			</PanelFrame>
 		);
 	}
@@ -127,6 +130,7 @@ function Sections({
 	locateClients?: ExtensionConnection["locateClients"];
 	focused?: { clientId: string; ts: number };
 }) {
+	const t = useMessages();
 	const [section, setSection] = useState<Section>(() => {
 		const stored = localStorage.getItem(SECTION_KEY);
 		return stored === "execute" || stored === "clients" ? stored : "timeline";
@@ -184,13 +188,7 @@ function Sections({
 					onEdit={replay.edit}
 					events={events}
 					clients={clients}
-					emptyStateHint={
-						<>
-							Open a mini app — every request and event lands here, through the
-							app&rsquo;s own @vkma.dev/bridge when it has one, or through the traffic
-							sniffer when it doesn&rsquo;t.
-						</>
-					}
+					emptyStateHint={t.waitingHint}
 					ignoredEvents={{
 						settings: ignoredEvents.settings,
 						onChange: ignoredEvents.save,
@@ -214,7 +212,7 @@ function Sections({
 					onDraftChange={executeDraft.save}
 					emptyState={
 						<p className="rounded-lg border border-neutral-200 bg-white p-4 text-xs leading-relaxed text-neutral-500 dark:border-neutral-800 dark:bg-neutral-900">
-							No mini app clients yet. Open one — then execute bridge events here.
+							{t.executeEmpty}
 						</p>
 					}
 				/>
@@ -226,10 +224,10 @@ function Sections({
 					clients={clients}
 					emptyState={
 						<p className="rounded-lg border border-neutral-200 bg-white p-4 text-xs leading-relaxed text-neutral-500 dark:border-neutral-800 dark:bg-neutral-900">
-							No mini app frames yet — clients appear here as soon as one loads.
+							{t.clientsEmpty}
 						</p>
 					}
-					bridgeWarning="No vkma bridge on this page — traffic is captured via the sniffer (spy mode). Events and execute still work."
+					bridgeWarning={t.noBridge}
 					copyUrl
 					onDeleteClient={clientId => {
 						void deleteClients([clientId]).catch(() => {});
@@ -245,6 +243,7 @@ function Sections({
 }
 
 function GlobalPanel({ theme }: { theme: { dark: boolean; toggle: () => void } }) {
+	const t = useMessages();
 	const connection = useVkmaAllTabs();
 
 	if (connection.status !== "connected") {
@@ -258,20 +257,8 @@ function GlobalPanel({ theme }: { theme: { dark: boolean; toggle: () => void } }
 				status={connection.status}
 				onReconnect={connection.reconnect}
 				theme={theme}
-				heading={
-					nothingYet
-						? "Nothing is being watched yet"
-						: hostsPending
-							? "The watched tabs host no devtools panel yet"
-							: undefined
-				}
-				hint={
-					nothingYet
-						? "Open a VK page with a mini app in any tab — it appears here automatically."
-						: hostsPending
-							? "The host script injects on page load — reload a watched VK tab and its traffic appears here."
-							: undefined
-				}
+				heading={nothingYet ? t.noTabs : hostsPending ? t.pending : undefined}
+				hint={nothingYet ? t.open : hostsPending ? t.reload : undefined}
 			/>
 		);
 	}
@@ -320,6 +307,7 @@ function TabPanel({
 	embeddedInSidePanel: boolean;
 	theme: { dark: boolean; toggle: () => void };
 }) {
+	const t = useMessages();
 	const connection = useVkmaExtension(tabId);
 	const fabPosition = useFabPosition();
 
@@ -367,10 +355,7 @@ function TabPanel({
 								onPick={fabPosition.pick}
 							/>
 							{openSidePanel && (
-								<IconButton
-									label="Open the side panel for this tab"
-									onClick={openSidePanel}
-								>
+								<IconButton label={t.openSide} onClick={openSidePanel}>
 									<PanelRightIcon />
 								</IconButton>
 							)}
@@ -390,7 +375,7 @@ function TabPanel({
 									className="mt-1.5 flex w-full items-center gap-2 rounded-md border-t border-neutral-100 px-2 pt-2.5 pb-1.5 text-left text-xs font-medium text-neutral-600 hover:text-neutral-900 dark:border-neutral-800 dark:text-neutral-300 dark:hover:text-neutral-100"
 								>
 									<PanelRightIcon />
-									Open the side panel for this tab
+									{t.openSide}
 								</button>
 							)}
 						</>
@@ -433,21 +418,19 @@ function PanelFrame({
 	hint?: string;
 	children?: React.ReactNode;
 }) {
+	const t = useMessages();
 	return (
 		<div className="flex h-dvh flex-col">
 			<TopBar status={status} onReconnect={onReconnect} theme={theme} />
 			<div className="flex min-h-0 flex-1 items-center justify-center px-6 py-10">
 				<div className="flex max-w-sm flex-col items-center text-center">
 					{status === "connecting" ? (
-						<p className="text-sm text-neutral-500">Connecting to this tab…</p>
+						<p className="text-sm text-neutral-500">{t.connecting}</p>
 					) : (
 						<>
-							<h1 className="text-sm font-semibold">
-								{heading ?? "No devtools host on this tab"}
-							</h1>
+							<h1 className="text-sm font-semibold">{heading ?? t.noHost}</h1>
 							<p className="mt-2 max-w-72 text-center text-xs leading-relaxed text-neutral-500">
-								{hint ??
-									"The panel watches one tab. Open a VK page with a mini app (vk.com, vk.ru and friends), then reopen this panel."}
+								{hint ?? t.noHostHint}
 							</p>
 							{lastError && (
 								<p className="mt-3 max-w-80 break-words rounded-md bg-neutral-100 px-2.5 py-1.5 font-mono text-[11px] leading-relaxed text-neutral-500 dark:bg-neutral-800/60">
@@ -460,7 +443,7 @@ function PanelFrame({
 								onClick={onReconnect}
 								className="mt-5"
 							>
-								Retry
+								{t.retry}
 							</Button>
 						</>
 					)}

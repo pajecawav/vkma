@@ -9,6 +9,7 @@ import {
 	useState,
 } from "react";
 import type { ReactNode, Ref } from "react";
+import { useI18n } from "../i18n.tsx";
 import {
 	EMPTY_EXECUTE_DRAFT,
 	EMPTY_PARAMS,
@@ -54,6 +55,7 @@ import { Tooltip } from "./Tooltip.tsx";
 
 type Pending =
 	| { state: "pending" }
+	| { state: "missing-token"; field: string }
 	| { state: "done"; result: ExecResult }
 	| { state: "cancelled" };
 
@@ -68,29 +70,29 @@ function clientAppId(client?: ClientStatus) {
 	return Number.isSafeInteger(id) && id > 0 ? id : 0;
 }
 
-function resultPanel(result: ExecResult) {
+function resultPanel(result: ExecResult, t: ReturnType<typeof useI18n>["t"]) {
 	switch (result.status) {
 		case "ok":
-			return { tone: "ok" as const, title: "Response", payload: result.payload };
+			return { tone: "ok" as const, title: t.response, payload: result.payload };
 		case "error":
-			return { tone: "error" as const, title: "Error response", payload: result.payload };
+			return { tone: "error" as const, title: t.errorResponse, payload: result.payload };
 		case "timeout":
 			return {
 				tone: "warn" as const,
-				title: "Timeout",
-				payload: "No client answered within 60s — is the target app still open?",
+				title: t.timeout,
+				payload: t.timeoutHint,
 			};
 		case "no-client":
 			return {
 				tone: "warn" as const,
-				title: "No such client",
-				payload: `${shortId(result.clientId)} is not connected anymore.`,
+				title: t.noClient,
+				payload: t.noClientHint(shortId(result.clientId)),
 			};
 		case "forbidden":
 			return {
 				tone: "warn" as const,
-				title: "Outside this panel's scope",
-				payload: `${shortId(result.clientId)} is not this embedded panel's client.`,
+				title: t.forbidden,
+				payload: t.forbiddenHint(shortId(result.clientId)),
 			};
 	}
 }
@@ -106,11 +108,13 @@ function TokenForm({
 	pending: boolean;
 	acquire: (scope: string) => void;
 }) {
+	const { t } = useI18n();
 	const [scope, setScope] = useState(initial ?? "");
 	return (
 		<div className="flex w-full flex-wrap items-center gap-2">
 			<input
-				aria-label="Token scope"
+				data-testid="token-scope"
+				aria-label={t.tokenScope}
 				list="execute-scopes"
 				placeholder="scope"
 				value={scope}
@@ -118,8 +122,13 @@ function TokenForm({
 				className="h-8 min-w-20 flex-1 rounded-md border border-neutral-200 px-2 font-mono text-neutral-800 dark:border-neutral-800 dark:text-neutral-200"
 			/>
 			<ScopeOptions id="execute-scopes" value={scope} />
-			<Button size="md" disabled={pending} onClick={() => acquire(scope)}>
-				{local ? "Get OK token" : "Get token"}
+			<Button
+				data-testid={local ? "get-ok-token" : "get-token"}
+				size="md"
+				disabled={pending}
+				onClick={() => acquire(scope)}
+			>
+				{local ? t.getOkToken : t.getToken}
 			</Button>
 		</div>
 	);
@@ -187,6 +196,7 @@ export function Execute({
 	draft?: ExecuteDraft;
 	onDraftChange?: (draft: ExecuteDraft) => void;
 }) {
+	const { t, locale } = useI18n();
 	const knownNames = useMemo(() => {
 		const names = new Set<string>(suggestedEvents);
 		for (const event of events) {
@@ -329,13 +339,13 @@ export function Execute({
 			// The wire contract is a params OBJECT. Arrays and scalars would
 			// only die later at the werpc zod boundary, as a generic error.
 			if (!isObject(parsed)) {
-				return { paramsError: "Params must be a JSON object" };
+				return { paramsError: t.objectRequired };
 			}
 			return { params: parsed };
 		} catch (error) {
-			return { paramsError: error instanceof Error ? error.message : "Invalid JSON" };
+			return { paramsError: error instanceof Error ? error.message : t.invalidJson };
 		}
-	}, [paramsText]);
+	}, [paramsText, t]);
 
 	const call = { name: name.trim(), params: params ?? {} };
 	const variables = useMemo(
@@ -432,16 +442,20 @@ export function Execute({
 						load(attachToken(call));
 					}
 				}
-				setPending({
-					state: "done",
-					result:
-						acquire && !credential
-							? {
-									status: "error",
-									payload: `No ${local ? "local_access_token" : "access_token"} in the response.`,
-								}
-							: { status: "ok", payload: redactPayload(result.payload, "clipboard") },
-				});
+				setPending(
+					acquire && !credential
+						? {
+								state: "missing-token",
+								field: local ? "local_access_token" : "access_token",
+							}
+						: {
+								state: "done",
+								result: {
+									status: "ok",
+									payload: redactPayload(result.payload, "clipboard"),
+								},
+							},
+				);
 				return;
 			}
 			setPending({ state: "done", result });
@@ -482,22 +496,22 @@ export function Execute({
 			ref={editor}
 			tabIndex={-1}
 			className="scroll-area min-h-0 min-w-0 flex-1 overflow-y-auto p-4 sm:p-6"
-			aria-label="Execute"
+			aria-label={t.execute}
 		>
 			<div className="mx-auto flex max-w-xl flex-col gap-4">
 				{replay && (
 					<div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-						<span className="font-medium">Edit &amp; Resend</span>
-						<Button onClick={() => openDraft()}>Back to draft</Button>
+						<span className="font-medium">{t.editResend}</span>
+						<Button data-testid="back-to-draft" onClick={() => openDraft()}>
+							{t.back}
+						</Button>
 						{stale && (
 							<span
 								role="status"
 								className="basis-full text-amber-700 dark:text-amber-400"
 							>
-								Original session ended.{" "}
-								{fixedClientId || !clients.length
-									? "Open a new request from the timeline."
-									: "Select a target to continue."}
+								{t.sessionEnded}{" "}
+								{fixedClientId || !clients.length ? t.openRequest : t.selectTarget}
 							</span>
 						)}
 					</div>
@@ -505,18 +519,19 @@ export function Execute({
 				{clients.length === 0 ? (
 					(emptyState ?? (
 						<p className="rounded-lg border border-neutral-200 bg-white p-4 text-xs leading-relaxed text-neutral-500 dark:border-neutral-800 dark:bg-neutral-900">
-							No connected clients. Open the mini app with the devtools plugin — then
-							execute bridge events here.
+							{t.executeEmpty}
 						</p>
 					))
 				) : (
 					<>
 						{!fixedClientId && (
 							<div className="flex flex-col gap-1.5">
-								<span className="text-xs font-medium text-neutral-500">Target</span>
+								<span className="text-xs font-medium text-neutral-500">
+									{t.target}
+								</span>
 								<ClientSelect
 									className="w-full"
-									ariaLabel="Target"
+									ariaLabel={t.target}
 									clients={clients}
 									value={activeTarget}
 									onValueChange={pickTarget}
@@ -526,12 +541,12 @@ export function Execute({
 
 						<div className="flex flex-col gap-1.5" onPaste={onPaste}>
 							<div className="flex h-6 items-center gap-1 text-xs font-medium text-neutral-500">
-								<label htmlFor="execute-event">Event</label>
+								<label htmlFor="execute-event">{t.event}</label>
 								{bridgeUrl && (
-									<Tooltip content="VK Bridge documentation">
+									<Tooltip content={t.bridgeDocs}>
 										<a
 											className="grid size-6 place-items-center rounded hover:bg-neutral-500/10"
-											aria-label="VK Bridge documentation"
+											aria-label={t.bridgeDocs}
 											href={bridgeUrl}
 											target="_blank"
 											rel="noreferrer"
@@ -546,8 +561,8 @@ export function Execute({
 								events={knownNames}
 								value={name}
 								onValueChange={pickName}
-								placeholder="VKWebApp… or bridge.send(…)"
-								ariaLabel="Event"
+								placeholder={t.eventPlaceholder}
+								ariaLabel={t.event}
 							/>
 						</div>
 
@@ -557,38 +572,39 @@ export function Execute({
 						>
 							{invalidPaste && (
 								<span role="status" className="text-xs text-red-500">
-									Paste a single bridge.send call with literal values only.
+									{t.invalidPaste}
 								</span>
 							)}
-							<div className="flex items-center gap-2 text-xs font-medium text-neutral-500">
+							<div className="flex flex-wrap items-center gap-2 text-xs font-medium text-neutral-500">
 								{preview.available ? (
 									<div
 										role="group"
-										aria-label="Parameter view"
+										aria-label={t.parameterView}
 										className="flex shrink-0 rounded-md border border-neutral-200 p-0.5 dark:border-neutral-800"
 									>
-										{["Params", "Preview"].map(label => {
-											const show = label === "Preview";
+										{(["params", "preview"] as const).map(view => {
+											const show = view === "preview";
 											return (
 												<button
 													type="button"
-													key={label}
+													key={view}
+													data-testid={view}
 													aria-pressed={preview.active === show}
 													onClick={() => preview.toggle(show)}
 													className="h-6 rounded-[4px] px-2 aria-pressed:bg-neutral-800 aria-pressed:text-white dark:aria-pressed:bg-neutral-100 dark:aria-pressed:text-neutral-900"
 												>
-													{label}
+													{t[view]}
 												</button>
 											);
 										})}
 									</div>
 								) : (
-									<label htmlFor="execute-params">Params</label>
+									<label htmlFor="execute-params">{t.params}</label>
 								)}
 								{docs && (
 									<a
 										className="flex min-w-0 items-center gap-1 hover:underline"
-										aria-label={`Documentation for ${docs.method}`}
+										aria-label={t.docsFor(docs.method)}
 										href={docs.href}
 										target="_blank"
 										rel="noreferrer"
@@ -601,9 +617,10 @@ export function Execute({
 									<span className="font-normal text-red-500">{paramsError}</span>
 								)}
 								<IconButton
+									data-testid="format-json"
 									className="ml-auto"
 									size="sm"
-									label="Format JSON"
+									label={t.format}
 									disabled={!!paramsError || preview.active}
 									onClick={() =>
 										setForm({
@@ -615,19 +632,21 @@ export function Execute({
 									<TimelineIcon width={14} height={14} />
 								</IconButton>
 								<CopyButton
-									label="Copy as code"
+									label={t.copyCode}
 									disabled={!name.trim() || !!paramsError}
 									text={() => callCode(call, appId, session?.scope)}
 								/>
 							</div>
 							{preview.active && (
 								<ParamsPreview
+									ru={locale === "ru"}
 									original={call.params}
 									resolved={variables?.params ?? call.params}
 								/>
 							)}
 							<div hidden={preview.active}>
 								<ParamsEditor
+									ru={locale === "ru"}
 									name={name}
 									value={paramsText}
 									onChange={text => setForm({ ...form, paramsText: text })}
@@ -636,7 +655,7 @@ export function Execute({
 										<textarea
 											{...props}
 											id="execute-params"
-											aria-label="Params"
+											aria-label={t.params}
 											className="scroll-area rounded-md border border-neutral-200 bg-white p-2.5 font-mono text-xs leading-relaxed dark:border-neutral-800 dark:bg-neutral-900"
 										/>
 									)}
@@ -644,7 +663,7 @@ export function Execute({
 							</div>
 							{missingLaunch && (
 								<span role="status" className="text-xs text-red-500">
-									Missing launch parameters: {missingLaunch}
+									{t.missingLaunch} {missingLaunch}
 								</span>
 							)}
 							{(api || (call.name === authMethod && session)) && (
@@ -653,14 +672,15 @@ export function Execute({
 										<>
 											{tokenExpired ? null : linked && !missingToken ? (
 												<span className="text-emerald-700 dark:text-emerald-400">
-													{local ? "OK token attached" : "Token attached"}
+													{local ? t.okAttached : t.attached}
 												</span>
 											) : (
 												<Button onClick={() => load(attachToken(call))}>
-													{api ? "Use token" : "Call API with token"}
+													{api ? t.useToken : t.callWithToken}
 												</Button>
 											)}
 											<Button
+												data-testid="forget-token"
 												variant="ghost"
 												disabled={pending?.state === "pending"}
 												onClick={() => {
@@ -672,9 +692,9 @@ export function Execute({
 													}
 												}}
 											>
-												Forget token
+												{t.forget}
 											</Button>
-											<TokenInfo token={session}>
+											<TokenInfo ru={locale === "ru"} token={session}>
 												{api && requestToken}
 											</TokenInfo>
 										</>
@@ -685,23 +705,21 @@ export function Execute({
 												{requestToken}
 												{linked && (
 													<span className="basis-full">
-														Get a token for this page session before
-														sending.
+														{t.tokenRequired}
 													</span>
 												)}
 											</>
 										) : (
-											<span>
-												Token acquisition needs a target with an app ID.
-											</span>
+											<span>{t.appRequired}</span>
 										))
 									)}
 								</div>
 							)}
 						</div>
 
-						<div className="flex items-center gap-3">
+						<div className="flex flex-wrap items-center gap-3">
 							<button
+								data-testid="send"
 								type="button"
 								onClick={() => void send()}
 								disabled={
@@ -714,20 +732,19 @@ export function Execute({
 								}
 								className="h-8 rounded-md bg-neutral-900 px-4 text-sm font-medium text-white hover:bg-neutral-700 disabled:cursor-not-allowed disabled:opacity-40 dark:bg-neutral-100 dark:text-neutral-900 dark:hover:bg-neutral-300"
 							>
-								{pending?.state === "pending" ? "Sending…" : "Send"}
+								{pending?.state === "pending" ? t.sending : t.send}
 							</button>
 							{pending?.state === "pending" && (
 								<button
+									data-testid="cancel"
 									type="button"
 									onClick={cancel}
 									className="h-8 rounded-md border border-neutral-200 px-3 text-sm font-medium text-neutral-600 hover:bg-neutral-100 dark:border-neutral-800 dark:text-neutral-300 dark:hover:bg-neutral-800"
 								>
-									Cancel
+									{t.cancel}
 								</button>
 							)}
-							<span className="text-[11px] text-neutral-400">
-								The request also appears in the timeline.
-							</span>
+							<span className="text-[11px] text-neutral-400">{t.logHint}</span>
 						</div>
 
 						{pending?.state === "cancelled" && (
@@ -736,18 +753,22 @@ export function Execute({
 								role="status"
 							>
 								<p className="text-xs font-medium text-neutral-700 dark:text-neutral-200">
-									Cancelled
+									{t.cancelled}
 								</p>
 								<p className="mt-1 text-[11px] leading-relaxed text-neutral-500 dark:text-neutral-400">
-									Stopped waiting — the request cannot be unsent. If the app
-									answers late, it still lands in the timeline.
+									{t.cancelHint}
 								</p>
 							</div>
 						)}
 
-						{pending?.state === "done" &&
+						{(pending?.state === "done" || pending?.state === "missing-token") &&
 							(() => {
-								const panel = resultPanel(pending.result);
+								const panel = resultPanel(
+									pending.state === "done"
+										? pending.result
+										: { status: "error", payload: t.noToken(pending.field) },
+									t,
+								);
 								return (
 									<div
 										className={`flex flex-col rounded-lg border p-3 ${
@@ -777,7 +798,10 @@ export function Execute({
 											{panel.title}
 										</p>
 										<div className="scroll-area mt-2 max-h-[55vh] flex-1 overflow-auto font-mono text-[11px] leading-relaxed text-neutral-700 dark:text-neutral-300">
-											<JsonTree value={panel.payload ?? null} />
+											<JsonTree
+												ru={locale === "ru"}
+												value={panel.payload ?? null}
+											/>
 										</div>
 									</div>
 								);

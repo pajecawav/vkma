@@ -1,4 +1,5 @@
 import { redactPayload } from "@vkma.dev/protocol";
+import type { Locale } from "../i18n.tsx";
 
 export function requestCode(name: string, params: unknown) {
 	const args = JSON.stringify(redactPayload(params, "clipboard"), null, 2);
@@ -11,15 +12,17 @@ export function formatTime(ts: number): string {
 	return `${pad(date.getHours())}:${pad(date.getMinutes())}:${pad(date.getSeconds())}.${pad(date.getMilliseconds(), 3)}`;
 }
 
-export function formatDuration(from: number, to: number): string {
+export function formatDuration(from: number, to: number, locale: Locale = "en"): string {
 	const ms = Math.max(0, to - from);
+	const unit = locale === "ru" ? " мс" : "ms";
 	if (ms < 1) {
-		return "<1ms";
+		return `<1${unit}`;
 	}
 	if (ms < 1000) {
-		return `${Math.round(ms)}ms`;
+		return `${Math.round(ms)}${unit}`;
 	}
-	return `${(ms / 1000).toFixed(1)}s`;
+	const seconds = (ms / 1000).toFixed(1);
+	return locale === "ru" ? `${seconds.replace(".", ",")} с` : `${seconds}s`;
 }
 
 export function formatPayloadPreview(payload: unknown): string {
@@ -67,29 +70,39 @@ const PLATFORM_LABELS: Record<string, string> = {
 	standalone: "Standalone",
 };
 
-export function platformLabel(platform: string): string {
-	return PLATFORM_LABELS[platform] ?? platform;
+const RU_PLATFORMS: Record<string, string> = {
+	...PLATFORM_LABELS,
+	"desktop-web": "Компьютер",
+	"mobile-web": "Телефон",
+	iframe: "Во фрейме",
+	standalone: "Отдельно",
+};
+
+export function platformLabel(platform: string, locale: Locale = "en"): string {
+	return (locale === "ru" ? RU_PLATFORMS : PLATFORM_LABELS)[platform] ?? platform;
 }
 
 export function shortId(clientId: string): string {
 	return clientId.length > 8 ? clientId.slice(0, 8) : clientId;
 }
 
-export function relativeTime(ts: number, now = Date.now()): string {
+export function relativeTime(ts: number, locale: Locale, now = Date.now()): string {
+	const ru = locale === "ru";
 	const seconds = Math.round((now - ts) / 1000);
 	if (seconds < 5) {
-		return "just now";
+		return ru ? "только что" : "just now";
 	}
 	if (seconds < 60) {
-		return `${seconds}s ago`;
+		return ru ? `${seconds} с назад` : `${seconds}s ago`;
 	}
 	const minutes = Math.round(seconds / 60);
 	if (minutes < 60) {
-		return `${minutes}m ago`;
+		return ru ? `${minutes} мин назад` : `${minutes}m ago`;
 	}
 	const hours = Math.round(minutes / 60);
 	if (hours < 24) {
-		return `${hours}h ago`;
+		return ru ? `${hours} ч назад` : `${hours}h ago`;
 	}
-	return `${Math.round(hours / 24)}d ago`;
+	const days = Math.round(hours / 24);
+	return ru ? `${days} дн. назад` : `${days}d ago`;
 }

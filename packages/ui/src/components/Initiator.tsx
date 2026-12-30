@@ -1,8 +1,10 @@
 import type { CallFrame } from "@vkma.dev/protocol";
 import { useState } from "react";
+import { useI18n } from "../i18n.tsx";
 import { ChevronIcon } from "./icons.tsx";
 
 function Location({ frame }: { frame: CallFrame }) {
+	const { t } = useI18n();
 	const [failed, setFailed] = useState(false);
 	const { editor, file, line, column } = frame;
 	const label = `${file}:${line}:${column}`;
@@ -25,7 +27,7 @@ function Location({ frame }: { frame: CallFrame }) {
 		<>
 			<button
 				type="button"
-				aria-label={`Open ${label} in editor`}
+				aria-label={t.openEditor(label)}
 				onClick={() => void open()}
 				className="min-h-7 text-left font-mono break-all underline decoration-neutral-400 underline-offset-2 hover:decoration-current"
 			>
@@ -33,7 +35,7 @@ function Location({ frame }: { frame: CallFrame }) {
 			</button>
 			{failed && (
 				<span role="alert" className="text-red-600 dark:text-red-400">
-					Couldn’t reach the editor
+					{t.editorError}
 				</span>
 			)}
 		</>
@@ -41,6 +43,7 @@ function Location({ frame }: { frame: CallFrame }) {
 }
 
 export function Initiator({ frames }: { frames: CallFrame[] }) {
+	const { t } = useI18n();
 	const [first] = frames;
 	if (!first) {
 		return null;
@@ -48,7 +51,7 @@ export function Initiator({ frames }: { frames: CallFrame[] }) {
 	return (
 		<div className="mb-1 text-xs text-neutral-800 dark:text-neutral-200">
 			<div className="flex min-h-7 flex-wrap items-center gap-x-2">
-				<span className="text-neutral-500 dark:text-neutral-400">Initiator</span>
+				<span className="text-neutral-500 dark:text-neutral-400">{t.initiator}</span>
 				<Location frame={first} />
 				{frames.length === 1 && first.name && (
 					<code className="break-all">{first.name}</code>
@@ -58,7 +61,7 @@ export function Initiator({ frames }: { frames: CallFrame[] }) {
 				<details className="group">
 					<summary className="flex min-h-7 w-fit cursor-pointer list-none items-center gap-1 text-neutral-600 hover:text-neutral-900 dark:text-neutral-400 dark:hover:text-neutral-100">
 						<ChevronIcon width={12} height={12} className="group-open:rotate-90" />
-						Call stack ({frames.length})
+						{t.callStack} ({frames.length})
 					</summary>
 					<ol className="mb-1 pl-4">
 						{frames.map((frame, index) => (

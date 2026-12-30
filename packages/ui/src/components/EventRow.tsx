@@ -1,5 +1,6 @@
 import { redactPayload, type ClientInfo, type WireEvent } from "@vkma.dev/protocol";
 import { memo, useMemo, useState } from "react";
+import { useI18n } from "../i18n.tsx";
 import { clientColor } from "../lib/colors.ts";
 import { formatDuration, formatPayloadPreview, formatTime, shortId } from "../lib/format.ts";
 import { replayActions } from "../lib/sandbox-call.ts";
@@ -15,11 +16,12 @@ import { JsonTree } from "./JsonTree.tsx";
 import { Tooltip } from "./Tooltip.tsx";
 
 function ClientBadge({ clientId, clients }: { clientId: string; clients: ClientInfo[] }) {
+	const { t } = useI18n();
 	const client = clients.find(c => c.clientId === clientId);
 	return (
 		<span
 			className={`inline-flex shrink-0 items-center gap-1 font-mono text-[11px] leading-none ${clientColor(clientId).text}`}
-			title={`${shortId(clientId)} · ${client ? scrubUrl(client.url) : "client disconnected"}`}
+			title={`${shortId(clientId)} · ${client ? scrubUrl(client.url) : t.clientDisconnected}`}
 		>
 			<ClientDot clientId={clientId} />
 			<span className="sr-only @sm:not-sr-only">{shortId(clientId)}</span>
@@ -101,6 +103,7 @@ const EventRow = memo(function Row({
 	onEdit,
 	onIgnore,
 }: RowProps) {
+	const { t, locale } = useI18n();
 	const [open, setOpen] = useState(false);
 	const kind: "request" | "response" | "event" =
 		event.kind === "send" ? "request" : event.kind === "response" ? "response" : "event";
@@ -143,10 +146,10 @@ const EventRow = memo(function Row({
 					kind={kind}
 					title={
 						kind === "request"
-							? "request (app → VK)"
+							? t.requestHint
 							: kind === "response"
-								? "response (VK → app)"
-								: "event (VK → app)"
+								? t.responseHint
+								: t.eventHint
 					}
 				/>
 				<span
@@ -163,7 +166,7 @@ const EventRow = memo(function Row({
 				</span>
 				{request && (
 					<span className="shrink-0 font-mono text-[11px] tabular-nums text-neutral-400 dark:text-neutral-500">
-						{formatDuration(request.ts, event.ts)}
+						{formatDuration(request.ts, event.ts, locale)}
 					</span>
 				)}
 				{isOkResponse && (
@@ -181,12 +184,12 @@ const EventRow = memo(function Row({
 				<div className="flex items-start gap-1 px-3 pb-2">
 					<CopyButton
 						text={JSON.stringify(event.payload ?? null, null, "\t")}
-						label="Copy JSON"
+						label={t.copyJson}
 					/>
 					{onIgnore && (
 						<IconButton
 							size="sm"
-							label={`Ignore ${event.name} — hide it in the timeline`}
+							label={t.ignoreRow(event.name)}
 							onClick={stopEvent(() => onIgnore(event.name))}
 						>
 							<EyeOffIcon width={13} height={13} />
@@ -202,10 +205,11 @@ const EventRow = memo(function Row({
 							</code>
 						)}
 						<div className="scroll-area max-h-64 overflow-auto rounded-md border border-neutral-200 bg-white px-2 py-1 text-left dark:border-neutral-800 dark:bg-neutral-900">
-							<JsonTree value={event.payload} />
+							<JsonTree ru={locale === "ru"} value={event.payload} />
 						</div>
 						{kind === "response" && comparison && (
 							<button
+								data-testid="compare-response"
 								type="button"
 								disabled={selected}
 								className="min-h-7 text-xs font-medium underline-offset-2 enabled:hover:underline disabled:text-neutral-500"
@@ -219,16 +223,17 @@ const EventRow = memo(function Row({
 								}
 							>
 								{selected
-									? "Selected"
+									? t.selected
 									: comparison.first
-										? "Compare with selected"
-										: "Compare response"}
+										? t.compareSelected
+										: t.compare}
 							</button>
 						)}
 						{actions && (
 							<div className="flex flex-wrap items-center gap-x-4 text-xs font-medium">
 								{onEdit && source && (
 									<button
+										data-testid="edit-resend"
 										type="button"
 										className="min-h-7 underline-offset-2 hover:underline"
 										onClick={() =>
@@ -243,7 +248,7 @@ const EventRow = memo(function Row({
 											})
 										}
 									>
-										Edit &amp; Resend
+										{t.editResend}
 									</button>
 								)}
 								{actions.sandbox && (
@@ -253,7 +258,7 @@ const EventRow = memo(function Row({
 										rel="noopener noreferrer"
 										className="inline-flex min-h-7 items-center text-xs font-medium text-neutral-600 underline-offset-2 hover:underline dark:text-neutral-300"
 									>
-										Open in Sandbox
+										{t.openSandbox}
 									</a>
 								)}
 							</div>

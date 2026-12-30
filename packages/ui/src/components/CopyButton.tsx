@@ -1,10 +1,12 @@
 import { useEffect, useRef, useState } from "react";
 import type { MouseEvent } from "react";
+import { useI18n } from "../i18n.tsx";
 import { copyText } from "../lib/clipboard.ts";
 import { IconButton } from "./IconButton.tsx";
 import { CheckIcon, CopyIcon, CrossIcon } from "./icons.tsx";
 
 export interface CopyButtonProps {
+	"data-testid"?: string;
 	/** Build large snapshots only on click. */
 	text: string | (() => string);
 	/** Accessible name and hover hint. It names what is copied, so a
@@ -19,7 +21,15 @@ export interface CopyButtonProps {
  * An icon-only copy action for dense rows and cards: puts `text` on the
  * clipboard verbatim and swaps the glyph for a check for a beat.
  */
-export function CopyButton({ text, label, className, size = "sm", disabled }: CopyButtonProps) {
+export function CopyButton({
+	text,
+	label,
+	className,
+	size = "sm",
+	disabled,
+	"data-testid": testId,
+}: CopyButtonProps) {
+	const { t } = useI18n();
 	const [result, setResult] = useState<"copied" | "failed">();
 	const resetTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 	const iconSize = size === "md" ? 14 : 13;
@@ -44,8 +54,9 @@ export function CopyButton({ text, label, className, size = "sm", disabled }: Co
 	const Icon = result === "copied" ? CheckIcon : result === "failed" ? CrossIcon : CopyIcon;
 	return (
 		<IconButton
+			data-testid={testId}
 			size={size}
-			label={result === "failed" ? "Copy failed — try again" : label}
+			label={result === "failed" ? t.copyError : label}
 			disabled={disabled}
 			onClick={event => void copy(event)}
 			className={className}

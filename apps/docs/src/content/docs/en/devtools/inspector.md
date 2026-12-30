@@ -10,7 +10,7 @@ Open a game or mini app inside VK on your phone and the inspector panel on your 
 
 ## Connecting a page
 
-1. Open [inspect.vkma.dev](https://inspect.vkma.dev) on your computer and click **Connect**.
+1. Open [inspect.vkma.dev](https://inspect.vkma.dev) on your computer. Select **EN** in the setup window to switch from Russian to English. If the window is closed, click **Connect** in the header.
 2. Copy the entire generated `<script>` tag. Keep both URL parameters, `id` and `k`.
 3. Add the tag first in `<head>`, before the app scripts.
 4. Open the game or mini app inside VK. Approve its connection in the panel with **Allow** or **Always allow**.

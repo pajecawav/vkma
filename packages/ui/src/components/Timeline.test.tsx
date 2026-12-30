@@ -64,10 +64,10 @@ const event = (seq: number): WireEvent => ({
 const eventsUntil = (last: number) => Array.from({ length: last }, (_, i) => event(i + 1));
 
 const pauseButton = (node: HTMLElement) =>
-	node.querySelector<HTMLButtonElement>('button[aria-label="Pause live tail"]');
+	node.querySelector<HTMLButtonElement>('button[data-testid="pause"]');
 
 const resumeButton = (node: HTMLElement) =>
-	node.querySelector<HTMLButtonElement>('button[aria-label^="Resume live tail"]');
+	node.querySelector<HTMLButtonElement>('button[data-testid="resume"]');
 
 describe("Timeline pause", () => {
 	it("shows the buffered count on the pause button, not in a button of its own", async () => {
@@ -80,15 +80,13 @@ describe("Timeline pause", () => {
 		await render(timeline(eventsUntil(6)));
 
 		const resume = resumeButton(node);
-		expect(resume?.getAttribute("aria-label")).toBe("Resume live tail — 4 new events buffered");
+		expect(resume?.getAttribute("aria-label")).toBe(
+			"Возобновить обновление журнала. Новых событий: 4",
+		);
 		expect(resume?.textContent).toBe("4");
 		// The view stayed frozen at the pause point.
 		expect(node.querySelectorAll("[data-seq]")).toHaveLength(2);
-		expect(
-			[...node.querySelectorAll("button")].some(button =>
-				/new — resume/.test(button.textContent ?? ""),
-			),
-		).toBe(false);
+		expect(pauseButton(node)).toBeNull();
 
 		await act(async () => {
 			resume?.click();
@@ -103,7 +101,9 @@ describe("Timeline pause", () => {
 		await act(async () => {
 			pauseButton(node)?.click();
 		});
-		expect(resumeButton(node)?.getAttribute("aria-label")).toBe("Resume live tail");
+		expect(resumeButton(node)?.getAttribute("aria-label")).toBe(
+			"Возобновить обновление журнала",
+		);
 		expect(resumeButton(node)?.textContent).toBe("");
 	});
 });
@@ -150,7 +150,7 @@ it("copies the filtered, paused ledger with complete pairs and no hidden rows or
 		},
 	];
 	const { node, render } = await mount(timeline(rows));
-	const copy = node.querySelector<HTMLButtonElement>('[aria-label="Copy filtered log as JSON"]')!;
+	const copy = node.querySelector<HTMLButtonElement>('[data-testid="copy-log"]')!;
 	const field = node.querySelector("input")!;
 	await act(async () => {
 		pauseButton(node)!.click();
@@ -179,14 +179,12 @@ it("copies the filtered, paused ledger with complete pairs and no hidden rows or
 	expect(JSON.parse(text)[0]).not.toHaveProperty("ok");
 	expect(secret.value).toBe("private");
 	expect(copy.querySelector(".lucide-check")).not.toBeNull();
-	const requests = [...node.querySelectorAll<HTMLButtonElement>('[role="tab"]')].find(
-		tab => tab.textContent === "Requests",
-	)!;
+	const requests = node.querySelector<HTMLButtonElement>('[data-testid="filter-requests"]')!;
 	await act(async () => requests.click());
 	await act(async () => copy.click());
 	expect(JSON.parse(writeText.mock.calls[1]![0])).toMatchObject([{ seq: 6 }, { seq: 1 }]);
 	await act(async () =>
-		node.querySelector<HTMLButtonElement>('[aria-label="Clear timeline"]')!.click(),
+		node.querySelector<HTMLButtonElement>('[data-testid="clear-log"]')!.click(),
 	);
 	expect(copy.disabled).toBe(true);
 });
@@ -257,11 +255,13 @@ it("finds redacted request and response content as a pair and distinguishes erro
 	expect(visible()).toEqual([]);
 	await search("VKWebAppCallAPIMethod");
 	expect(visible()).toEqual(["3", "1", "2"]);
-	await act(async () => node.querySelector<HTMLButtonElement>('[aria-label="Errors"]')!.click());
+	await act(async () =>
+		node.querySelector<HTMLButtonElement>('[data-testid="filter-errors"]')!.click(),
+	);
 	expect(visible()).toEqual(["1", "2"]);
 	await search("");
 	await act(async () =>
-		node.querySelector<HTMLButtonElement>('[aria-label="Unanswered requests"]')!.click(),
+		node.querySelector<HTMLButtonElement>('[data-testid="filter-unanswered"]')!.click(),
 	);
 	expect(visible()).toEqual(["4", "3"]);
 	await render(
@@ -305,14 +305,12 @@ it("compares the two clients across filters without retaining reset sessions or 
 	]);
 	const view = (events: WireEvent[]) => <Timeline clients={clients} events={events} />;
 	const { node, render } = await mount(view(rows));
-	const panel = () => node.querySelector<HTMLElement>('[aria-label="Response comparison"]');
+	const panel = () => node.querySelector<HTMLElement>('[data-testid="comparison"]');
 	async function pick(seq: number) {
 		const row = node.querySelector(`[data-seq="${seq}"]`)!;
 		await act(async () => row.querySelector<HTMLButtonElement>("button")!.click());
 		await act(async () =>
-			[...row.querySelectorAll("button")]
-				.find(b => b.textContent?.startsWith("Compare"))!
-				.click(),
+			row.querySelector<HTMLButtonElement>('[data-testid="compare-response"]')!.click(),
 		);
 	}
 	await pick(2);
@@ -354,12 +352,10 @@ describe("Timeline filter chrome", () => {
 
 	it("keeps the search at its full width in the single row", async () => {
 		const { node } = await mount(chrome([client]));
-		const search = rows(node)[0]?.querySelector<HTMLInputElement>(
-			'input[aria-label="Search names, parameters and responses"]',
-		);
+		const search = rows(node)[0]?.querySelector<HTMLInputElement>('input[type="search"]');
 		expect(search?.className).toContain("min-w-40");
 		expect(search?.className).not.toContain("min-w-24");
-		expect(search?.placeholder).toBe("Search events…");
+		expect(search?.placeholder).toBe("Поиск событий…");
 	});
 
 	it("switches to one row only where it fits, later with the client filter", async () => {

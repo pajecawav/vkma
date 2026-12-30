@@ -45,10 +45,10 @@ async function mount(ui: ReactNode): Promise<HTMLDivElement> {
 }
 
 const copyAction = (node: HTMLElement): HTMLButtonElement | null =>
-	node.querySelector<HTMLButtonElement>('button[aria-label^="Copy "]');
+	node.querySelector<HTMLButtonElement>('button[data-testid="copy-url"]');
 
 const appIdLabel = (node: HTMLElement): HTMLElement | null =>
-	[...node.querySelectorAll("span")].find(span => span.textContent === "app 5177159") ?? null;
+	node.querySelector('[data-testid="app-id"]');
 
 beforeEach(() => {
 	writeText.mockReset();
@@ -81,7 +81,7 @@ describe("Clients copy-url action", () => {
 		// the glyph flips to the check while the card still shows nothing
 		expect(action?.querySelector(".lucide-check")).not.toBeNull();
 		expect(action?.getAttribute("aria-label")).toBe(
-			"Copy the original page URL (tokens included)",
+			"Скопировать исходный адрес страницы вместе с токенами",
 		);
 		for (const credential of CREDENTIALS) {
 			expect(node.textContent).not.toContain(credential);
@@ -94,7 +94,7 @@ describe("Clients copy-url action", () => {
 		const node = await mount(
 			<Clients clients={[client({ url: "http://localhost:5173/" })]} copyUrl />,
 		);
-		expect(copyAction(node)?.getAttribute("aria-label")).toBe("Copy the page URL");
+		expect(copyAction(node)?.getAttribute("aria-label")).toBe("Скопировать адрес страницы");
 	});
 
 	it("stays off until a surface opts in", async () => {

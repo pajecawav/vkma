@@ -1,12 +1,13 @@
 import type { ReactNode } from "react";
+import { useI18n } from "../i18n.tsx";
 import { ClientsIcon, ExecuteIcon, TimelineIcon } from "./icons.tsx";
 
 export type Section = "timeline" | "execute" | "clients";
 
-const SECTIONS: Record<Section, { label: string; icon: ReactNode }> = {
-	timeline: { label: "Timeline", icon: <TimelineIcon /> },
-	execute: { label: "Execute", icon: <ExecuteIcon /> },
-	clients: { label: "Clients", icon: <ClientsIcon /> },
+const ICONS: Record<Section, ReactNode> = {
+	timeline: <TimelineIcon />,
+	execute: <ExecuteIcon />,
+	clients: <ClientsIcon />,
 };
 
 export function Rail({
@@ -18,13 +19,13 @@ export function Rail({
 	sections: Section[];
 	onSelect: (section: Section) => void;
 }) {
+	const { t } = useI18n();
 	return (
 		<nav
-			aria-label="Sections"
+			aria-label={t.sections}
 			className="flex shrink-0 gap-1 border-b border-neutral-200 bg-white px-2 py-1.5 dark:border-neutral-800 dark:bg-neutral-900 sm:w-44 sm:flex-col sm:gap-0.5 sm:border-r sm:border-b-0 sm:py-3"
 		>
 			{sections.map(id => {
-				const { label, icon } = SECTIONS[id];
 				const active = section === id;
 				return (
 					<button
@@ -38,8 +39,8 @@ export function Rail({
 								: "text-neutral-500 hover:bg-neutral-50 hover:text-neutral-900 dark:text-neutral-400 dark:hover:bg-neutral-800/60 dark:hover:text-neutral-100"
 						}`}
 					>
-						{icon}
-						{label}
+						{ICONS[id]}
+						{t[id]}
 					</button>
 				);
 			})}

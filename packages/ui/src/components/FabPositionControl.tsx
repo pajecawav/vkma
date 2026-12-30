@@ -1,11 +1,6 @@
 import { FAB_POSITIONS, type FabPosition } from "../fab-position.ts";
+import { useI18n } from "../i18n.tsx";
 import { CheckIcon } from "./icons.tsx";
-
-const LABELS: Record<FabPosition, string> = {
-	"bottom-left": "Bottom left",
-	bottom: "Bottom",
-	"bottom-right": "Bottom right",
-};
 
 /** Mini page: bottom edge + a dot at the placement. */
 function PositionGlyph({ option }: { option: FabPosition }) {
@@ -53,11 +48,17 @@ export function FabPositionControl({
 	onPick: (position: FabPosition) => void;
 	variant?: "segmented" | "list";
 }) {
+	const { t } = useI18n();
+	const LABELS: Record<FabPosition, string> = {
+		"bottom-left": t.bottomLeft,
+		bottom: t.bottom,
+		"bottom-right": t.bottomRight,
+	};
 	if (variant === "list") {
 		return (
-			<div role="radiogroup" aria-label="DevTools position" className="flex flex-col gap-0.5">
+			<div role="radiogroup" aria-label={t.position} className="flex flex-col gap-0.5">
 				<p className="px-2 pt-1 pb-1 text-[11px] font-medium text-neutral-500 dark:text-neutral-400">
-					Panel position
+					{t.panelPosition}
 				</p>
 				{FAB_POSITIONS.map(option => {
 					const active = position === option;
@@ -94,7 +95,7 @@ export function FabPositionControl({
 		<div
 			className="flex h-7 items-center rounded-md border border-neutral-200 p-0.5 dark:border-neutral-800"
 			role="radiogroup"
-			aria-label="DevTools position"
+			aria-label={t.position}
 		>
 			{FAB_POSITIONS.map(option => {
 				const active = position === option;
@@ -103,6 +104,7 @@ export function FabPositionControl({
 						key={option}
 						type="button"
 						role="radio"
+						aria-label={LABELS[option]}
 						aria-checked={active}
 						onClick={() => onPick(option)}
 						className={`grid h-6 w-7 place-items-center rounded-[4px] ${

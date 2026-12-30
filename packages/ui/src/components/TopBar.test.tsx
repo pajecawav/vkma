@@ -41,18 +41,17 @@ afterEach(() => {
 
 const theme = { dark: false, toggle: () => {} };
 
-const button = (scope: ParentNode, label: string): HTMLButtonElement | null =>
-	scope.querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`);
+const button = (scope: ParentNode, id: string): HTMLButtonElement | null =>
+	scope.querySelector<HTMLButtonElement>(`button[data-testid="${id}"]`);
 
 describe("TopBar secondary controls", () => {
 	const position = { position: "bottom" as const, onPick: () => {} };
-	const radiogroups = (scope: ParentNode) =>
-		scope.querySelectorAll('[role="radiogroup"][aria-label="DevTools position"]');
+	const radiogroups = (scope: ParentNode) => scope.querySelectorAll('[role="radiogroup"]');
 
 	/** Opens the ⋯ popover; its popup portals to the body. */
 	const openMenu = async (node: HTMLElement) => {
 		await act(async () => {
-			button(node, "More controls")?.click();
+			button(node, "more")?.click();
 		});
 	};
 
@@ -71,7 +70,7 @@ describe("TopBar secondary controls", () => {
 		// the popover is closed: only the inline copy is mounted
 		expect(radiogroups(node)).toHaveLength(1);
 		// and the trigger steps aside exactly where that copy shows
-		expect(button(node, "More controls")?.className).toContain("@lg:hidden");
+		expect(button(node, "more")?.className).toContain("@lg:hidden");
 
 		await openMenu(node);
 		expect(radiogroups(document.body)).toHaveLength(2);
@@ -86,7 +85,7 @@ describe("TopBar secondary controls", () => {
 				overflow={{ menu: <FabPositionControl {...position} variant="list" /> }}
 			/>,
 		);
-		expect(button(node, "More controls")?.className).not.toContain("@lg:hidden");
+		expect(button(node, "more")?.className).not.toContain("@lg:hidden");
 		expect(radiogroups(node)).toHaveLength(0);
 
 		await openMenu(node);
@@ -123,13 +122,13 @@ describe("TopBar close", () => {
 		const bare = await mount(
 			<TopBar status="connected" onReconnect={() => {}} theme={theme} />,
 		);
-		expect(button(bare.node, "Close panel")).toBeNull();
+		expect(button(bare.node, "close-panel")).toBeNull();
 
 		const { node } = await mount(
 			<TopBar status="connected" onReconnect={() => {}} theme={theme} onClose={onClose} />,
 		);
 		await act(async () => {
-			button(node, "Close panel")?.click();
+			button(node, "close-panel")?.click();
 		});
 		expect(onClose).toHaveBeenCalledTimes(1);
 	});
@@ -170,7 +169,7 @@ describe("TopBar close", () => {
 		);
 		// A Base UI popup stops the key at the React root; unclaimed, the
 		// panel still has to see it.
-		const themeToggle = button(node, "Switch to dark theme");
+		const themeToggle = button(node, "theme");
 		await act(async () => {
 			themeToggle?.addEventListener("keydown", event => event.stopPropagation());
 			themeToggle?.dispatchEvent(
@@ -224,13 +223,13 @@ describe("TopBar narrow tiers", () => {
 		expect(spans(node, "vkmadevtools")[0]?.className).toContain("@lg:inline");
 		// the badge: the short id, then its dot alone
 		expect(spans(node, "854fd583")[0]?.className).toContain("@sm:inline-flex");
-		const dot = node.querySelector('span[role="img"][aria-label="Client 854fd583"]');
+		const dot = node.querySelector('span[role="img"][aria-label="Клиент 854fd583"]');
 		expect(dot?.className).toContain("@sm:hidden");
 		// the capture chip hides but stays announced
-		expect(spans(node, "sniffer")[0]?.className).toContain("@sm:inline-flex");
-		expect(spans(node, "Capture mode: sniffer")[0]?.className).toContain("sr-only");
+		expect(spans(node, "сниффер")[0]?.className).toContain("@sm:inline-flex");
+		expect(spans(node, "Режим перехвата: сниффер")[0]?.className).toContain("sr-only");
 		// the status keeps its words at every size — it truncates instead
-		const status = spans(node, "Connected").at(-1);
+		const status = spans(node, "Подключено").at(-1);
 		expect(status?.className).toContain("truncate");
 		expect(status?.className).not.toContain("@");
 	});
@@ -252,13 +251,13 @@ describe("TopBar narrow tiers", () => {
 				overflow={{ inline: <span>inline</span>, menu: <span>menu</span> }}
 			/>,
 		);
-		expect(spans(dense.node, "vkmadevtools")[0]?.className).toContain("@xl:inline");
+		expect(spans(dense.node, "vkmadevtools")[0]?.className).toContain("@min-[40rem]:inline");
 		// the controls themselves stay inline down to 512px
 		const inlineCopy = [...dense.node.querySelectorAll("div")].find(
 			div => div.textContent === "inline",
 		);
 		expect(inlineCopy?.className).toContain("@lg:flex");
-		expect(button(dense.node, "More controls")?.className).toContain("@lg:hidden");
+		expect(button(dense.node, "more")?.className).toContain("@lg:hidden");
 	});
 
 	it("hides the reconnect button under the wide tier, where every gate repeats it", async () => {
@@ -267,13 +266,13 @@ describe("TopBar narrow tiers", () => {
 			const { node } = await mount(
 				<TopBar status={status} onReconnect={() => {}} theme={theme} />,
 			);
-			expect(button(node, "Reconnect")?.parentElement?.className).toContain(
+			expect(button(node, "reconnect")?.parentElement?.className).toContain(
 				"@xl:inline-flex",
 			);
 		}
 		const { node } = await mount(
 			<TopBar status="connected" onReconnect={() => {}} theme={theme} />,
 		);
-		expect(button(node, "Reconnect")).toBeNull();
+		expect(button(node, "reconnect")).toBeNull();
 	});
 });

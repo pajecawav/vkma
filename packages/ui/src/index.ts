@@ -52,6 +52,8 @@ export { TopBar } from "./components/TopBar.tsx";
 export type { TopBarOverflow } from "./components/TopBar.tsx";
 export { JsonTree } from "./components/JsonTree.tsx";
 export { UiProvider } from "./provider.tsx";
+export { useI18n, LOCALE_KEY, type Locale, type LocaleStorage } from "./i18n.tsx";
+export { LanguageSwitch } from "./components/LanguageSwitch.tsx";
 export { FabPositionControl } from "./components/FabPositionControl.tsx";
 export {
 	ArrowInIcon,

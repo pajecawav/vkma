@@ -14,9 +14,8 @@ import type { HostMessage } from "../shared/protocol.ts";
 export interface PeerStatus {
 	state: "starting" | "online" | "error";
 	lastError?: string;
-	/** The broker refused our id twice, hijack or a stale registration;
-	 * the panel offers Rotate. */
-	idTaken?: boolean;
+	/** Panel-owned errors are localized at render time. */
+	issue?: "idTaken" | "signingFailed" | "idFailed";
 }
 
 /** The DataConnection adapter the host consumes. */
@@ -103,8 +102,7 @@ export class InspectPeer {
 				}
 				this.setStatus({
 					state: "error",
-					lastError: "The peer id is taken on the signaling server.",
-					idTaken: true,
+					issue: "idTaken",
 				});
 				return;
 			}

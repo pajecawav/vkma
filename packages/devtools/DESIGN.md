@@ -62,10 +62,12 @@ event, matching the wire.
   status dot + label, theme toggle; embedded panels show a colored client
   badge left of the status. Sized by the panel itself, items yield as the
   room runs out: on a FAB panel the wordmark gives way to the bare logo
-  (below 576px), secondary controls fold behind a ⋯ button (512px), the
+  (below 640px, also in the inspector), secondary controls fold behind a ⋯ button (512px), the
   capture chip hides and the client badge keeps only its color dot
   (384px). The status never yields — its label truncates; theme and
-  close are always there.
+  close are always there. Russian by default; the language button beside
+  theme names the other language (EN/RU) and moves into ⋯ below 512px.
+  The inspector repeats it in the first-run connection dialog.
 - **Rail** — icon+label nav (Timeline / Execute / Clients); left column
   ≥640px, segmented top bar below (the panel lives in small overlays).
   Embedded panels drop the Clients entry.
@@ -79,7 +81,8 @@ event, matching the wire.
   (including regex) and literal text in masked JSON. The filter row is single only where
   everything fits at its natural size — the search keeps its 160px;
   below 672px (896px with a client switcher), actions sit beside search
-  and the selector and tabs move to the second row.
+  and the selector and tabs move to the second row. Below 416px the
+  all-clients trigger shows the Clients icon instead of the full label.
 - **Execute** — target select (hidden in embedded mode), event name input
   with the Base UI Autocomplete popup (bridge catalogue + session-seen
   names; picking a catalogue event prefills Params with its generated
