@@ -11,6 +11,7 @@ import { CopyButton } from "./CopyButton.tsx";
 import { IconButton } from "./IconButton.tsx";
 import { ChevronIcon, CrossIcon, LocateIcon, PlatformIcon, WarningIcon } from "./icons.tsx";
 import { LaunchParams } from "./LaunchParams.tsx";
+import { Tooltip } from "./Tooltip.tsx";
 
 function ClientCard({
 	client,
@@ -37,6 +38,7 @@ function ClientCard({
 	const { t, locale } = useI18n();
 	const [open, setOpen] = useState(false);
 	const cardRef = useRef<HTMLLIElement>(null);
+	const url = scrubUrl(client.url);
 
 	useEffect(() => {
 		if (focused) {
@@ -78,13 +80,14 @@ function ClientCard({
 						 * metadata on its right. */}
 						<span className="flex flex-wrap items-center gap-2 text-sm font-medium">
 							{platformLabel(client.platform, locale)}
-							<span
-								className={`inline-flex items-center gap-1 font-mono text-[11px] font-normal ${clientColor(client.clientId).text}`}
-								title={client.clientId}
-							>
-								<ClientDot clientId={client.clientId} />
-								{shortId(client.clientId)}
-							</span>
+							<Tooltip content={client.clientId} variant="code">
+								<span
+									className={`inline-flex items-center gap-1 font-mono text-[11px] font-normal ${clientColor(client.clientId).text}`}
+								>
+									<ClientDot clientId={client.clientId} />
+									{shortId(client.clientId)}
+								</span>
+							</Tooltip>
 							{!client.online && (
 								<span className="rounded-[4px] bg-neutral-200 px-1.5 py-0.5 text-[10px] font-medium leading-none text-neutral-600 dark:bg-neutral-700 dark:text-neutral-300">
 									{t.offline}
@@ -94,12 +97,9 @@ function ClientCard({
 								<WarningIcon width={13} height={13} className="text-amber-500" />
 							)}
 						</span>
-						<span
-							className="truncate text-xs text-neutral-400"
-							title={scrubUrl(client.url)}
-						>
-							{scrubUrl(client.url)}
-						</span>
+						<Tooltip content={url} variant="code">
+							<span className="truncate text-xs text-neutral-400">{url}</span>
+						</Tooltip>
 					</span>
 					<span className="ml-auto flex shrink-0 items-center gap-2 pr-3 text-[11px] text-neutral-400">
 						{/* The app id yields first on a narrow card that carries the copy
@@ -122,17 +122,14 @@ function ClientCard({
 						/>
 					</span>
 				</button>
-				{/* The clipboard gets the ORIGINAL url, not the masked row above
-				 * it. The mask guards what a screen shows passively (shoulder
-				 * surfing, a shared screen); a deliberate click is the one way
-				 * the real launch params leave the card. An empty url has
-				 * nothing to give: copying it would only wipe the clipboard. */}
+				{/* Only an explicit copy gets the original URL. The row and
+				 * its tooltip must both use the scrubbed version. */}
 				{copyUrl && client.url !== "" && (
 					<CopyButton
 						data-testid="copy-url"
 						className="mr-2"
 						text={client.url}
-						label={scrubUrl(client.url) === client.url ? t.copyUrl : t.copyFullUrl}
+						label={url === client.url ? t.copyUrl : t.copyFullUrl}
 					/>
 				)}
 				{/* Locate is a SIBLING of the toggle, like remove. Inside it
@@ -167,12 +164,11 @@ function ClientCard({
 							{bridgeWarning ?? t.noBridge}
 						</p>
 					)}
-					<p
-						className="truncate px-9 py-1 font-mono text-[11px] text-neutral-400"
-						title={client.ua}
-					>
-						{client.ua}
-					</p>
+					<Tooltip content={client.ua} variant="code">
+						<p className="truncate px-9 py-1 font-mono text-[11px] text-neutral-400">
+							{client.ua}
+						</p>
+					</Tooltip>
 					{active && (
 						<div className="px-3 py-2 text-xs">
 							<LaunchParams

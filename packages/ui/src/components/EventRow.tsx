@@ -27,13 +27,18 @@ function ClientBadge({ clientId, clients }: { clientId: string; clients: ClientI
 	const { t } = useI18n();
 	const client = clients.find(c => c.clientId === clientId);
 	return (
-		<span
-			className={`inline-flex shrink-0 items-center gap-1 font-mono text-[11px] leading-none ${clientColor(clientId).text}`}
-			title={`${shortId(clientId)} · ${client ? scrubUrl(client.url) : t.clientDisconnected}`}
+		<Tooltip
+			content={`${shortId(clientId)} · ${client ? scrubUrl(client.url) : t.clientDisconnected}`}
+			variant="code"
+			delay={600}
 		>
-			<ClientDot clientId={clientId} />
-			<span className="sr-only @sm:not-sr-only">{shortId(clientId)}</span>
-		</span>
+			<span
+				className={`inline-flex shrink-0 items-center gap-1 font-mono text-[11px] leading-none ${clientColor(clientId).text}`}
+			>
+				<ClientDot clientId={clientId} />
+				<span className="sr-only @sm:not-sr-only">{shortId(clientId)}</span>
+			</span>
+		</Tooltip>
 	);
 }
 

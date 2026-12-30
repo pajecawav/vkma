@@ -1,24 +1,31 @@
 import { sensitiveField } from "@vkma.dev/protocol";
-import { useState } from "react";
+import { useState, type ReactElement } from "react";
 import { useI18n } from "../i18n.tsx";
 import { copyText } from "../lib/clipboard.ts";
 import { SENSITIVE_PARAMS } from "../lib/sensitive.ts";
 import { CheckIcon, CopyIcon, CrossIcon, EyeIcon, EyeOffIcon } from "./icons.tsx";
+import { Tooltip } from "./Tooltip.tsx";
 import styles from "./LaunchParams.module.css";
 
 type Props = {
 	params: Record<string, string>;
 	write?: (text: string) => Promise<boolean>;
+	/** Sandbox uses VKUI and its own tooltip provider. */
+	renderTooltip?: (label: string, button: ReactElement) => ReactElement;
 };
+
+function panelTooltip(label: string, button: ReactElement) {
+	return <Tooltip content={label}>{button}</Tooltip>;
+}
 
 function Field({
 	name,
 	value,
 	write = copyText,
-}: {
+	renderTooltip = panelTooltip,
+}: Omit<Props, "params"> & {
 	name: string;
 	value: string;
-	write?: Props["write"];
 }) {
 	const { t } = useI18n();
 	const [revealed, setRevealed] = useState(false);
@@ -33,38 +40,41 @@ function Field({
 			<dt>{name}</dt>
 			<dd>
 				<code>{sensitive && !revealed ? "•••••" : value}</code>
-				{sensitive && (
+				{sensitive &&
+					renderTooltip(
+						reveal,
+						<button
+							type="button"
+							aria-label={reveal}
+							onClick={() => setRevealed(!revealed)}
+						>
+							<Eye size={15} />
+						</button>,
+					)}
+				{renderTooltip(
+					label,
 					<button
 						type="button"
-						aria-label={reveal}
-						title={reveal}
-						onClick={() => setRevealed(!revealed)}
+						aria-label={label}
+						onBlur={() => setCopied(undefined)}
+						onMouseLeave={() => setCopied(undefined)}
+						onClick={async () => setCopied(await write(value))}
 					>
-						<Eye size={15} />
-					</button>
+						<Icon size={15} />
+					</button>,
 				)}
-				<button
-					type="button"
-					title={label}
-					aria-label={label}
-					onBlur={() => setCopied(undefined)}
-					onMouseLeave={() => setCopied(undefined)}
-					onClick={async () => setCopied(await write(value))}
-				>
-					<Icon size={15} />
-				</button>
 			</dd>
 		</div>
 	);
 }
 
-export function LaunchParams({ params, write }: Props) {
+export function LaunchParams({ params, ...actions }: Props) {
 	const { t } = useI18n();
 	const entries = Object.entries(params).toSorted(([a], [b]) => a.localeCompare(b));
 	return entries.length ? (
 		<dl className={styles.fields}>
 			{entries.map(([name, value]) => (
-				<Field key={name} name={name} value={value} write={write} />
+				<Field key={name} name={name} value={value} {...actions} />
 			))}
 		</dl>
 	) : (

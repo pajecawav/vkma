@@ -193,7 +193,11 @@ export function LaunchInfo() {
 					)}
 				</Flex>
 			</Flex>
-			<LaunchParams params={launchValues} write={writeClipboard} />
+			<LaunchParams
+				params={launchValues}
+				write={writeClipboard}
+				renderTooltip={(label, button) => <Tooltip description={label}>{button}</Tooltip>}
+			/>
 		</Sheet>
 	);
 }

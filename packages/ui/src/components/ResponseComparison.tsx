@@ -6,6 +6,7 @@ import { diffResponses } from "../lib/response-diff.ts";
 import { ClientDot } from "./ClientDot.tsx";
 import { IconButton } from "./IconButton.tsx";
 import { CrossIcon } from "./icons.tsx";
+import { Tooltip } from "./Tooltip.tsx";
 
 export interface SelectedResponse {
 	event: WireEvent;
@@ -59,9 +60,9 @@ export function ResponseComparison({
 			className="flex max-h-[42dvh] shrink-0 flex-col border-b border-neutral-200 bg-white text-xs dark:border-neutral-800 dark:bg-neutral-900"
 		>
 			<div className="flex items-center gap-2 px-3 py-1">
-				<code className="min-w-0 flex-1 truncate" title={title}>
-					{title}
-				</code>
+				<Tooltip content={title} variant="code">
+					<code className="min-w-0 flex-1 truncate">{title}</code>
+				</Tooltip>
 				{second && (
 					<label className="flex shrink-0 cursor-pointer items-center gap-1.5">
 						<input

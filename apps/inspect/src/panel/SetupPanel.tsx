@@ -7,6 +7,7 @@ import {
 	RefreshIcon,
 	StatusLine,
 	Switch,
+	Tooltip,
 	WarningIcon,
 	platformLabel,
 	shortId,
@@ -250,7 +251,9 @@ function TrustedClients({ connection }: { connection: InspectConnection }) {
 										{platform && platformLabel(platform, locale)}
 										{appId && host && <span>{t.app(appId)}</span>}
 										{(host || appId) && (
-											<code title={clientId}>{shortId(clientId)}</code>
+											<Tooltip content={clientId} variant="code">
+												<code>{shortId(clientId)}</code>
+											</Tooltip>
 										)}
 										{connected && (
 											<span className="text-emerald-700 dark:text-emerald-400">

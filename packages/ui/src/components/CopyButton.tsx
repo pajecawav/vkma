@@ -5,6 +5,7 @@ import { copyText } from "../lib/clipboard.ts";
 import { Button } from "./Button.tsx";
 import { IconButton } from "./IconButton.tsx";
 import { CheckIcon, CopyIcon, CrossIcon } from "./icons.tsx";
+import { Tooltip } from "./Tooltip.tsx";
 
 export interface CopyButtonProps {
 	"data-testid"?: string;
@@ -63,27 +64,29 @@ export function CopyButton({
 			className={result === "failed" ? "text-red-500" : undefined}
 		/>
 	);
+	const accessibleLabel = result === "failed" ? t.copyError : label;
 	if (caption) {
 		return (
-			<Button
-				data-testid={testId}
-				variant="ghost"
-				className={className}
-				disabled={disabled}
-				onClick={event => void copy(event)}
-				aria-label={result === "failed" ? t.copyError : label}
-				title={result === "failed" ? t.copyError : result === "copied" ? t.copied : label}
-			>
-				{icon}
-				{caption}
-			</Button>
+			<Tooltip content={result === "copied" ? t.copied : accessibleLabel}>
+				<Button
+					data-testid={testId}
+					variant="ghost"
+					className={className}
+					disabled={disabled}
+					onClick={event => void copy(event)}
+					aria-label={accessibleLabel}
+				>
+					{icon}
+					{caption}
+				</Button>
+			</Tooltip>
 		);
 	}
 	return (
 		<IconButton
 			data-testid={testId}
 			size={size}
-			label={result === "failed" ? t.copyError : label}
+			label={accessibleLabel}
 			disabled={disabled}
 			onClick={event => void copy(event)}
 			className={className}

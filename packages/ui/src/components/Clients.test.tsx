@@ -67,6 +67,24 @@ afterEach(() => {
 });
 
 describe("Clients copy-url action", () => {
+	it.each(["Показать sign", "Скопировать sign"])(
+		"shows %s in a panel tooltip without exposing the value",
+		async label => {
+			const node = await mount(
+				<Clients clients={[client({ launchParams: { sign: "launch-sign" } })]} copyUrl />,
+			);
+			await act(async () =>
+				node.querySelector<HTMLButtonElement>("button[aria-expanded]")!.click(),
+			);
+			expect(node.querySelector("[title]")).toBeNull();
+			const button = node.querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`)!;
+			await act(async () => button.focus());
+			// The panel renders the hint in a portal outside the card.
+			expect(document.body.textContent).toContain(label);
+			expect(document.body.innerHTML).not.toContain("launch-sign");
+		},
+	);
+
 	it("copies a launch field without revealing it and closes reveals on tab or session change", async () => {
 		const view = (sessionId: string, active = true) => (
 			<Clients
