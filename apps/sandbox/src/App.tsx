@@ -43,6 +43,7 @@ import {
 	slotFor,
 	type ApiToken,
 	authMethod,
+	authResponse,
 	decodeCall,
 	encodeCall,
 	isShareable,
@@ -430,7 +431,7 @@ export function App({
 					start,
 					end: Date.now(),
 					ok: true,
-					data: name === authMethod ? redactPayload(data, "clipboard") : data,
+					...(name === authMethod ? authResponse(data, attach) : { data }),
 					authenticated: !!token,
 				});
 			} catch (reason) {
@@ -571,6 +572,9 @@ export function App({
 							getToken={scope => send(tokenRequest(appId, scope, local), true)}
 							forgetToken={() => {
 								setTokens(items => items.filter(item => item !== session));
+								if (result?.authTokens) {
+									setResult(undefined);
+								}
 								if (linked && call) {
 									setDraft(draftFor(withToken(call, "")));
 								}

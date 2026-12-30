@@ -79,6 +79,24 @@ export function expired(token?: ApiToken) {
 	return token?.expiresAt !== undefined && token.expiresAt <= Date.now();
 }
 
+// Only an explicit GetAuthToken call returns credentials to the editor.
+// Acquiring one for CallAPIMethod is a session operation, not a token export.
+export function authResponse(payload: unknown, acquire: boolean) {
+	const data = redactPayload(payload, "clipboard");
+	if (acquire || !isObject(data) || !isObject(payload)) {
+		return { data };
+	}
+	const authTokens: Record<string, string> = {};
+	for (const field of ["access_token", "local_access_token"]) {
+		const value: unknown = Object.getOwnPropertyDescriptor(payload, field)?.value;
+		if (typeof value === "string" && value) {
+			authTokens[field] = value;
+			data[field] = value;
+		}
+	}
+	return { data, authTokens };
+}
+
 export function readToken(request: Call, data: unknown, appId: number): ApiToken | undefined {
 	if (
 		!appId ||

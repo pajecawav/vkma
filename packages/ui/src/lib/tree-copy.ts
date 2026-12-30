@@ -15,7 +15,21 @@ export function propertyPath(path: TreePath) {
 
 // Redact before selecting: a leaf alone has lost the sensitive key or
 // StorageGet sibling that determines whether its value may be copied.
-export function propertyText(root: unknown, path: TreePath) {
+export function propertyText(
+	root: unknown,
+	path: TreePath,
+	copyValues?: Readonly<Record<string, string>>,
+) {
+	// A direct auth result can offer a returned token for copying at the root only.
+	const [key] = path;
+	if (
+		copyValues &&
+		path.length === 1 &&
+		typeof key === "string" &&
+		Object.hasOwn(copyValues, key)
+	) {
+		return copyValues[key]!;
+	}
 	let value = redactPayload(root, "clipboard");
 	for (const key of path) {
 		if (!value || typeof value !== "object" || !Object.hasOwn(value, key)) {

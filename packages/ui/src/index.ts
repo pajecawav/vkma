@@ -8,8 +8,7 @@
 export { EventRow, RequestGroup } from "./components/EventRow.tsx";
 export { ParamsEditor } from "./components/ParamsEditor.tsx";
 export { ParamsPreview, useParamsPreview } from "./components/ParamsPreview.tsx";
-export { ScopeOptions } from "./components/ScopeOptions.tsx";
-export { TokenInfo, useTokenExpired } from "./components/TokenInfo.tsx";
+export { TokenInfo, TokenMenu, useTokenExpired } from "./components/TokenInfo.tsx";
 export { requestCode } from "./lib/format.ts";
 export { useCallPaste } from "./lib/use-call-paste.ts";
 export type { RequestGroupProps } from "./components/EventRow.tsx";

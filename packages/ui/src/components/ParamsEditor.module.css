@@ -61,8 +61,34 @@
 .fields {
 	color: color-mix(in srgb, currentColor 75%, transparent);
 }
-.fields summary {
+.tools {
+	display: flex;
+	align-items: center;
+	flex-wrap: wrap;
+	gap: 0 12px;
+}
+.tools > span {
+	margin-inline-start: auto;
+	color: color-mix(in srgb, currentColor 75%, transparent);
+}
+.toggle {
+	display: inline-flex;
+	align-items: center;
+	gap: 5px;
+	color: color-mix(in srgb, currentColor 75%, transparent);
+	background: none;
+	border: none;
+	padding: 0;
+	font: inherit;
 	cursor: pointer;
+}
+.toggle::before {
+	content: "";
+	border-block: 4px solid transparent;
+	border-inline-start: 6px solid currentColor;
+}
+.toggle[aria-expanded="true"]::before {
+	transform: rotate(90deg);
 }
 .token {
 	flex-basis: 100%;
@@ -70,13 +96,6 @@
 	font-size: 12px;
 	overflow-wrap: anywhere;
 	color: color-mix(in srgb, currentColor 80%, transparent);
-}
-.token summary {
-	cursor: pointer;
-	padding-block: 4px;
-}
-.fields summary span {
-	float: right;
 }
 .fields > div {
 	padding-top: 5px;

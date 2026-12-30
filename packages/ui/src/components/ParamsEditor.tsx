@@ -17,12 +17,14 @@ export function ParamsEditor({
 	value,
 	onChange,
 	ru = false,
+	token,
 	children,
 }: {
 	name: string;
 	value: string;
 	onChange: (text: string) => void;
 	ru?: boolean;
+	token?: ReactNode;
 	children: (props: TextareaHTMLAttributes<HTMLTextAreaElement>) => ReactNode;
 }) {
 	const [assist, setAssist] = useState<typeof import("../lib/params-schema.ts")>();
@@ -56,6 +58,8 @@ export function ParamsEditor({
 		[assist, schema, value, ru],
 	);
 	const id = useId();
+	const [expanded, setExpanded] = useState(false);
+	const fields = help && help.fields.length > 0;
 	const root = useRef<HTMLDivElement | null>(null);
 	const [selection, setSelection] = useState<Completion>();
 	const [menu, setMenu] = useState<{
@@ -194,12 +198,24 @@ export function ParamsEditor({
 					{help.warning}
 				</div>
 			)}
-			{help && help.fields.length > 0 && (
-				<details className={styles.fields}>
-					<summary>
-						{help.nested ? "params" : ru ? "Поля" : "Fields"} ({help.fields.length}){" "}
-						<span>Ctrl + Space</span>
-					</summary>
+			{(fields || token) && (
+				<div className={styles.tools}>
+					{fields && (
+						<button
+							type="button"
+							className={styles.toggle}
+							aria-expanded={expanded}
+							onClick={() => setExpanded(!expanded)}
+						>
+							{help.nested ? "params" : ru ? "Поля" : "Fields"} ({help.fields.length})
+						</button>
+					)}
+					{token}
+					{fields && <span>Ctrl + Space</span>}
+				</div>
+			)}
+			{fields && expanded && (
+				<div className={styles.fields}>
 					<div>
 						{ru ? "Переменные запуска: введите " : "Launch variables: type "}
 						<code>{"{{vk_"}</code>
@@ -227,7 +243,7 @@ export function ParamsEditor({
 							{field.description && <div>{field.description}</div>}
 						</div>
 					))}
-				</details>
+				</div>
 			)}
 		</div>
 	);

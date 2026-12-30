@@ -1,0 +1,97 @@
+.trigger,
+.popup button {
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+	border: none;
+	border-radius: 6px;
+	min-height: 28px;
+	padding: 0 5px;
+	background: none;
+	font: inherit;
+	font-size: 12px;
+	font-weight: 500;
+	color: inherit;
+	cursor: pointer;
+}
+.trigger:hover,
+.trigger[data-popup-open],
+.popup button:hover {
+	background: color-mix(in srgb, currentColor 8%, transparent);
+}
+.trigger:not([aria-label]) {
+	color: var(--vkui--color_text_accent_themed, inherit);
+}
+.check {
+	color: var(--vkui--color_text_positive, #00865a);
+}
+.chevron {
+	transform: rotate(90deg);
+}
+.trigger[data-popup-open] .chevron {
+	transform: rotate(-90deg);
+}
+.positioner {
+	z-index: 50;
+}
+.popup {
+	box-sizing: border-box;
+	width: min(302px, var(--available-width));
+	max-height: var(--available-height);
+	overflow: auto;
+	padding: 12px;
+	border: 1px solid color-mix(in srgb, currentColor 14%, transparent);
+	border-radius: 8px;
+	background: var(--vkui--color_background_content, white);
+	box-shadow: 0 5px 18px rgb(0 0 0 / 14%);
+	font-size: 12px;
+	line-height: 1.5;
+}
+.details {
+	margin-bottom: 10px;
+	overflow-wrap: anywhere;
+	font-variant-numeric: tabular-nums;
+}
+.form {
+	display: flex;
+	gap: 8px;
+	margin: 0;
+}
+.form input {
+	flex: 1;
+	min-width: 0;
+	background: transparent;
+	border: 1px solid color-mix(in srgb, currentColor 20%, transparent);
+	border-radius: 6px;
+	padding: 6px 8px;
+	font: 13px/1.4 var(--font-mono, monospace);
+	color: inherit;
+}
+.form button {
+	padding-inline: 10px;
+	background: color-mix(in srgb, currentColor 6%, transparent);
+	color: var(--vkui--color_text_accent_themed, inherit);
+}
+.popup button:disabled {
+	opacity: 0.5;
+	cursor: not-allowed;
+}
+.popup .forget {
+	margin: 6px 0 -4px -5px;
+	color: var(--vkui--color_text_negative, #b91c1c);
+}
+.expired {
+	color: #924807;
+}
+:global(html.dark) .popup {
+	background: var(--vkui--color_background_content, #171717);
+}
+:global(html.dark) .check {
+	color: var(--vkui--color_text_positive, #34d399);
+}
+:global(html.dark) .expired {
+	color: #f9bc77;
+}
+:global(html.dark) .forget {
+	color: var(--vkui--color_text_negative, #fca5a5);
+}

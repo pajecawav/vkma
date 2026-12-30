@@ -201,7 +201,8 @@ describe("Edit & Resend", () => {
 		});
 		expect(sendButton(node)!.disabled).toBe(true);
 		execute.mockResolvedValueOnce({ status: "ok", payload: { local_access_token: "fresh" } });
-		await click(node, "get-ok-token");
+		await click(node, "token-menu");
+		await click(document.body, "get-ok-token");
 		await click(node, "send");
 		expect(execute).toHaveBeenLastCalledWith(
 			"c-1",
@@ -217,6 +218,44 @@ describe("Edit & Resend", () => {
 });
 
 describe("Execute draft", () => {
+	it("shows and copies a direct auth response only for the requesting page", async () => {
+		const writeText = vi.fn<(text: string) => Promise<void>>().mockResolvedValue(undefined);
+		Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
+		const view = (sessionId: string) => (
+			<Execute clients={[client({ sessionId, appId: "42" })]} events={[]} execute={execute} />
+		);
+		const { node, render } = await mount(view("s-1"));
+		await typeInto(eventField(node)!, "VKWebAppGetAuthToken");
+		await typeInto(paramsField(node)!, '{"app_id":42,"scope":"","append_local":true}');
+		const payload = {
+			access_token: "vk-value",
+			local_access_token: "ok-value",
+			secret: "hidden",
+		};
+		execute.mockResolvedValueOnce({ status: "ok", payload });
+		await click(node, "send");
+		expect(node.textContent).toContain("vk-value");
+		expect(node.textContent).toContain("ok-value");
+		expect(node.textContent).not.toContain("hidden");
+		expect(paramsField(node)?.value).not.toContain("ok-value");
+		for (const label of ["Скопировать токен", "Скопировать токен ОК"]) {
+			await act(async () =>
+				node.querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`)!.click(),
+			);
+		}
+		expect(writeText.mock.calls).toEqual([["vk-value"], ["ok-value"]]);
+		await click(node, "forget-token");
+		expect(node.textContent).not.toContain("vk-value");
+		expect(node.textContent).not.toContain("ok-value");
+
+		execute.mockResolvedValueOnce({ status: "ok", payload });
+		await click(node, "send");
+		expect(node.textContent).toContain("vk-value");
+		await render(view("s-2"));
+		expect(node.textContent).not.toContain("vk-value");
+		expect(node.textContent).not.toContain("ok-value");
+	});
+
 	it("previews the current target's substitutions without sending, changing the draft or rendering secrets", async () => {
 		const view = (id: string) => (
 			<Execute
@@ -269,7 +308,8 @@ describe("Execute draft", () => {
 		);
 		await typeInto(eventField(node)!, "VKWebAppCallAPIMethod");
 		execute.mockResolvedValueOnce({ status: "ok", payload: { access_token: "vk-only" } });
-		await click(node, "get-token");
+		await click(node, "token-menu");
+		await click(document.body, "get-token");
 		const vkDraft = paramsField(node)!.value;
 		await typeInto(
 			paramsField(node)!,
@@ -280,15 +320,19 @@ describe("Execute draft", () => {
 			status: "ok",
 			payload: { local_access_token: "expired-credential", expires: 10, scope: "photos" },
 		});
-		await click(node, "get-ok-token");
+		await click(node, "token-menu");
+		await click(document.body, "get-ok-token");
 		expect(sendButton(node)?.disabled).toBe(true);
-		expect(node.textContent).toContain("photos · Токен истёк");
+		expect(node.textContent).toContain("Токен истёк");
+		expect(action(node, "token-menu")?.textContent).toBe("Обновить");
 		expect(node.textContent).not.toContain("expired-credential");
+		await click(node, "token-menu");
+		expect(document.querySelector('[role="dialog"]')?.textContent).toContain("photos");
 		execute.mockResolvedValueOnce({
 			status: "ok",
 			payload: { local_access_token: "ok-only", access_token: "other", expires: 0 },
 		});
-		await click(node, "get-ok-token");
+		await click(document.body, "get-ok-token");
 		expect(execute).toHaveBeenLastCalledWith(
 			"c-1",
 			"VKWebAppGetAuthToken",
@@ -329,12 +373,13 @@ describe("Execute draft", () => {
 		const { node, render } = await mount(view("c-1", "s-1"));
 		await typeInto(eventField(node)!, "VKWebAppCallAPIMethod");
 		await typeInto(paramsField(node)!, '{"method":"users.get","params":{"v":"5.131"}}');
+		await click(node, "token-menu");
 		await typeInto(
-			node.querySelector<HTMLInputElement>('[data-testid="token-scope"]')!,
+			document.querySelector<HTMLInputElement>('[data-testid="token-scope"]')!,
 			"friends",
 		);
 		execute.mockResolvedValueOnce({ status: "ok", payload: { access_token: "session-only" } });
-		await click(node, "get-token");
+		await click(document.body, "get-token");
 		expect(execute).toHaveBeenLastCalledWith(
 			"c-1",
 			"VKWebAppGetAuthToken",
@@ -342,6 +387,8 @@ describe("Execute draft", () => {
 			"s-1",
 		);
 		expect(node.textContent).not.toContain("session-only");
+		expect(node.textContent).toContain("[redacted]");
+		expect(node.querySelector('button[aria-label="Скопировать токен"]')).toBeNull();
 		expect(paramsField(node)?.value).toContain("{{access_token}}");
 		await click(node, "send");
 		expect(execute).toHaveBeenLastCalledWith(
@@ -378,7 +425,8 @@ describe("Execute draft", () => {
 		});
 		const { node, render } = await mount(view(initial));
 		execute.mockResolvedValueOnce({ status: "ok", payload: { access_token: "private-token" } });
-		await click(node, "get-token");
+		await click(node, "token-menu");
+		await click(document.body, "get-token");
 		const saved = save.mock.calls[0]![0];
 		expect(JSON.parse(saved.paramsText)).toEqual({
 			method: "users.get",
@@ -386,7 +434,10 @@ describe("Execute draft", () => {
 		});
 		await render(view(saved));
 		expect(sendButton(node)?.disabled).toBe(false);
-		await click(node, "forget-token");
+		expect(action(node, "token-menu")?.textContent).toBe("Токен");
+		expect(action(document.body, "forget-token")).toBeNull();
+		await click(node, "token-menu");
+		await click(document.body, "forget-token");
 		expect(JSON.parse(save.mock.calls[1]![0].paramsText).params.access_token).toBe("");
 		expect(JSON.stringify(save.mock.calls)).not.toContain("private-token");
 		await render(view(saved));
@@ -415,7 +466,8 @@ describe("Execute draft", () => {
 				onDraftChange={save}
 			/>,
 		);
-		await click(node, "get-token");
+		await click(node, "token-menu");
+		await click(document.body, "get-token");
 		await click(node, "cancel");
 		await act(async () => {
 			resolve({ status: "ok", payload: { access_token: "cancelled" } });

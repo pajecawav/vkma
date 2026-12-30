@@ -1,5 +1,4 @@
 import type { ClientStatus, ExecResult, WireEvent } from "@vkma.dev/protocol";
-import { redactPayload } from "@vkma.dev/protocol";
 import {
 	useCallback,
 	useImperativeHandle,
@@ -26,6 +25,7 @@ import {
 	apiStub,
 	attachToken,
 	authMethod,
+	authResponse,
 	callCode,
 	expired,
 	hasTokenSlot,
@@ -49,20 +49,46 @@ import { CheckIcon, CrossIcon, GlobeIcon, TimelineIcon } from "./icons.tsx";
 import { JsonTree } from "./JsonTree.tsx";
 import { ParamsEditor } from "./ParamsEditor.tsx";
 import { ParamsPreview, useParamsPreview } from "./ParamsPreview.tsx";
-import { ScopeOptions } from "./ScopeOptions.tsx";
-import { TokenInfo, useTokenExpired } from "./TokenInfo.tsx";
+import { TokenInfo, TokenMenu, useTokenExpired } from "./TokenInfo.tsx";
 import { Tooltip } from "./Tooltip.tsx";
 
 type Pending =
 	| { state: "pending" }
 	| { state: "missing-token"; field: string }
-	| { state: "done"; result: ExecResult }
+	| { state: "done"; result: ExecResult; auth?: TokenPage & { values: Record<string, string> } }
 	| { state: "cancelled" };
 
-interface SessionToken extends ApiToken {
+interface TokenPage {
 	clientId: string;
 	sessionId: string;
 	appId: number;
+}
+
+type SessionToken = ApiToken & TokenPage;
+
+function TokenCopies({ values }: { values: Record<string, string> }) {
+	const { t } = useI18n();
+	const tokens = Object.entries(values);
+	return tokens.map(([field, value]) => {
+		const local = field === "local_access_token";
+		const label = local ? t.copyOkToken : t.copyToken;
+		return (
+			<CopyButton
+				key={field}
+				text={value}
+				label={label}
+				caption={tokens.length === 1 ? label : local ? "OK" : "VK"}
+			/>
+		);
+	});
+}
+
+function samePage(page: TokenPage, client?: ClientStatus) {
+	return (
+		client?.clientId === page.clientId &&
+		client.sessionId === page.sessionId &&
+		clientAppId(client) === page.appId
+	);
 }
 
 function clientAppId(client?: ClientStatus) {
@@ -95,43 +121,6 @@ function resultPanel(result: ExecResult, t: ReturnType<typeof useI18n>["t"]) {
 				payload: t.forbiddenHint(shortId(result.clientId)),
 			};
 	}
-}
-
-function TokenForm({
-	initial,
-	local,
-	pending,
-	acquire,
-}: {
-	initial?: string;
-	local: boolean;
-	pending: boolean;
-	acquire: (scope: string) => void;
-}) {
-	const { t } = useI18n();
-	const [scope, setScope] = useState(initial ?? "");
-	return (
-		<div className="flex w-full flex-wrap items-center gap-2">
-			<input
-				data-testid="token-scope"
-				aria-label={t.tokenScope}
-				list="execute-scopes"
-				placeholder="scope"
-				value={scope}
-				onChange={event => setScope(event.target.value)}
-				className="h-8 min-w-20 flex-1 rounded-md border border-neutral-200 px-2 font-mono text-neutral-800 dark:border-neutral-800 dark:text-neutral-200"
-			/>
-			<ScopeOptions id="execute-scopes" value={scope} />
-			<Button
-				data-testid={local ? "get-ok-token" : "get-token"}
-				size="md"
-				disabled={pending}
-				onClick={() => acquire(scope)}
-			>
-				{local ? t.getOkToken : t.getToken}
-			</Button>
-		</div>
-	);
 }
 
 export interface Replay {
@@ -255,14 +244,7 @@ export function Execute({
 	// ExecuteDraft is persisted and replicated by some consumers. Only the
 	// placeholder belongs there; credentials live in this panel's memory.
 	const [tokens, setTokens] = useState<SessionToken[]>([]);
-	const live = tokens.filter(item =>
-		clients.some(
-			c =>
-				c.clientId === item.clientId &&
-				c.sessionId === item.sessionId &&
-				clientAppId(c) === item.appId,
-		),
-	);
+	const live = tokens.filter(item => clients.some(c => samePage(item, c)));
 	if (live.length !== tokens.length) {
 		setTokens(live);
 	}
@@ -271,6 +253,10 @@ export function Execute({
 		latest.current = { form, client };
 	});
 	const [pending, setPending] = useState<Pending>();
+	const authResult = pending?.state === "done" ? pending.auth : undefined;
+	if (authResult && !samePage(authResult, client)) {
+		setPending(undefined);
+	}
 	// Identifies the in-flight execute: Cancel bumps it, so the abandoned
 	// call's late settlement (real result or the store's 60s timeout) finds
 	// a stale token and is ignored.
@@ -409,30 +395,27 @@ export function Execute({
 				return;
 			}
 			if (auth && result.status === "ok") {
+				const current = latest.current;
+				if (!client) {
+					setPending(undefined);
+					return;
+				}
+				const page = { clientId: activeTarget, sessionId: client.sessionId, appId };
+				if (!samePage(page, current.client)) {
+					setPending(undefined);
+					return;
+				}
 				const credential = readToken(
 					{ name: request.name, params: request.params ?? {} },
 					result.payload,
 					appId,
 				);
-				const current = latest.current;
-				if (
-					client &&
-					credential &&
-					current.client?.clientId === activeTarget &&
-					current.client.sessionId === client.sessionId &&
-					clientAppId(current.client) === appId
-				) {
-					const next = {
-						clientId: activeTarget,
-						sessionId: client.sessionId,
-						appId,
-						...credential,
-					};
+				if (credential) {
 					setTokens(items => [
 						...items.filter(
 							item => item.clientId !== activeTarget || item.local !== local,
 						),
-						next,
+						{ ...page, ...credential },
 					]);
 					if (
 						acquire &&
@@ -442,20 +425,19 @@ export function Execute({
 						load(attachToken(call));
 					}
 				}
-				setPending(
-					acquire && !credential
-						? {
-								state: "missing-token",
-								field: local ? "local_access_token" : "access_token",
-							}
-						: {
-								state: "done",
-								result: {
-									status: "ok",
-									payload: redactPayload(result.payload, "clipboard"),
-								},
-							},
-				);
+				if (acquire && !credential) {
+					setPending({
+						state: "missing-token",
+						field: local ? "local_access_token" : "access_token",
+					});
+					return;
+				}
+				const { data, authTokens } = authResponse(result.payload, acquire);
+				setPending({
+					state: "done",
+					result: { status: "ok", payload: data },
+					auth: authTokens && { ...page, values: authTokens },
+				});
 				return;
 			}
 			setPending({ state: "done", result });
@@ -481,15 +463,33 @@ export function Execute({
 		pendingTokenRef.current++;
 		setPending({ state: "cancelled" });
 	};
-	const requestToken = (
-		<TokenForm
-			key={JSON.stringify([activeTarget, client?.sessionId, local, session?.scope])}
-			initial={session?.scope}
-			local={local}
-			pending={pending?.state === "pending"}
-			acquire={scope => void send(scope)}
-		/>
-	);
+	function forgetToken() {
+		setTokens(items => items.filter(item => item !== session));
+		if (authResult) {
+			setPending(undefined);
+		}
+		if (linked) {
+			load(withToken(call, ""));
+		}
+	}
+	const attached = linked && !missingToken;
+	const inlineToken = attached && !preview.active;
+	const tokenMenu =
+		api &&
+		(session || linked || !api["access_token"]) &&
+		(appId ? (
+			<TokenMenu
+				key={JSON.stringify([activeTarget, client?.sessionId, local, session?.scope])}
+				token={session}
+				local={local}
+				attached={attached}
+				pending={pending?.state === "pending"}
+				acquire={scope => void send(scope)}
+				forget={forgetToken}
+			/>
+		) : (
+			<span>{t.appRequired}</span>
+		));
 
 	return (
 		<section
@@ -647,6 +647,7 @@ export function Execute({
 							<div hidden={preview.active}>
 								<ParamsEditor
 									ru={locale === "ru"}
+									token={inlineToken && tokenMenu}
 									name={name}
 									value={paramsText}
 									onChange={text => setForm({ ...form, paramsText: text })}
@@ -666,53 +667,32 @@ export function Execute({
 									{t.missingLaunch} {missingLaunch}
 								</span>
 							)}
-							{(api || (call.name === authMethod && session)) && (
+							{!inlineToken && tokenMenu && (
 								<div className="flex flex-wrap items-center gap-2 text-xs text-neutral-500">
-									{session ? (
-										<>
-											{tokenExpired ? null : linked && !missingToken ? (
-												<span className="text-emerald-700 dark:text-emerald-400">
-													{local ? t.okAttached : t.attached}
-												</span>
-											) : (
-												<Button onClick={() => load(attachToken(call))}>
-													{api ? t.useToken : t.callWithToken}
-												</Button>
-											)}
-											<Button
-												data-testid="forget-token"
-												variant="ghost"
-												disabled={pending?.state === "pending"}
-												onClick={() => {
-													setTokens(items =>
-														items.filter(item => item !== session),
-													);
-													if (linked) {
-														load(withToken(call, ""));
-													}
-												}}
-											>
-												{t.forget}
-											</Button>
-											<TokenInfo ru={locale === "ru"} token={session}>
-												{api && requestToken}
-											</TokenInfo>
-										</>
-									) : (
-										(linked || !api?.["access_token"]) &&
-										(appId ? (
-											<>
-												{requestToken}
-												{linked && (
-													<span className="basis-full">
-														{t.tokenRequired}
-													</span>
-												)}
-											</>
-										) : (
-											<span>{t.appRequired}</span>
-										))
+									{session && !tokenExpired && !attached && (
+										<Button onClick={() => load(attachToken(call))}>
+											{t.useToken}
+										</Button>
 									)}
+									{tokenMenu}
+								</div>
+							)}
+							{call.name === authMethod && session && (
+								<div className="flex flex-wrap items-center gap-2 text-xs text-neutral-500">
+									{!tokenExpired && (
+										<Button onClick={() => load(attachToken(call))}>
+											{t.callWithToken}
+										</Button>
+									)}
+									<Button
+										data-testid="forget-token"
+										variant="ghost"
+										disabled={pending?.state === "pending"}
+										onClick={forgetToken}
+									>
+										{t.forget}
+									</Button>
+									<TokenInfo ru={locale === "ru"} token={session} />
 								</div>
 							)}
 						</div>
@@ -780,7 +760,7 @@ export function Execute({
 										}`}
 										role="status"
 									>
-										<p className="flex items-center gap-1.5 text-xs font-medium">
+										<div className="flex flex-wrap items-center gap-1.5 text-xs font-medium">
 											{panel.tone === "ok" && (
 												<CheckIcon
 													width={13}
@@ -795,12 +775,17 @@ export function Execute({
 													className="text-red-500"
 												/>
 											)}
-											{panel.title}
-										</p>
+											<span className="mr-auto">{panel.title}</span>
+											{authResult && (
+												<TokenCopies values={authResult.values} />
+											)}
+										</div>
 										<div className="scroll-area mt-2 max-h-[55vh] flex-1 overflow-auto font-mono text-[11px] leading-relaxed text-neutral-700 dark:text-neutral-300">
 											<JsonTree
 												ru={locale === "ru"}
 												value={panel.payload ?? null}
+												copyValues={authResult?.values}
+												wrap={!!authResult}
 											/>
 										</div>
 									</div>

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import type { MouseEvent } from "react";
 import { useI18n } from "../i18n.tsx";
 import { copyText } from "../lib/clipboard.ts";
+import { Button } from "./Button.tsx";
 import { IconButton } from "./IconButton.tsx";
 import { CheckIcon, CopyIcon, CrossIcon } from "./icons.tsx";
 
@@ -12,18 +13,21 @@ export interface CopyButtonProps {
 	/** Accessible name and hover hint. It names what is copied, so a
 	 * caller handing over unmasked values says so here. */
 	label: string;
+	/** Optional visible text beside the copy glyph. */
+	caption?: string;
 	size?: "sm" | "md";
 	disabled?: boolean;
 	className?: string;
 }
 
 /**
- * An icon-only copy action for dense rows and cards: puts `text` on the
+ * A copy action for dense rows and cards: puts `text` on the
  * clipboard verbatim and swaps the glyph for a check for a beat.
  */
 export function CopyButton({
 	text,
 	label,
+	caption,
 	className,
 	size = "sm",
 	disabled,
@@ -52,6 +56,29 @@ export function CopyButton({
 	};
 
 	const Icon = result === "copied" ? CheckIcon : result === "failed" ? CrossIcon : CopyIcon;
+	const icon = (
+		<Icon
+			width={iconSize}
+			height={iconSize}
+			className={result === "failed" ? "text-red-500" : undefined}
+		/>
+	);
+	if (caption) {
+		return (
+			<Button
+				data-testid={testId}
+				variant="ghost"
+				className={className}
+				disabled={disabled}
+				onClick={event => void copy(event)}
+				aria-label={result === "failed" ? t.copyError : label}
+				title={result === "failed" ? t.copyError : result === "copied" ? t.copied : label}
+			>
+				{icon}
+				{caption}
+			</Button>
+		);
+	}
 	return (
 		<IconButton
 			data-testid={testId}
@@ -61,11 +88,7 @@ export function CopyButton({
 			onClick={event => void copy(event)}
 			className={className}
 		>
-			<Icon
-				width={iconSize}
-				height={iconSize}
-				className={result === "failed" ? "text-red-500" : undefined}
-			/>
+			{icon}
 		</IconButton>
 	);
 }

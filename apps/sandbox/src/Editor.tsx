@@ -7,8 +7,8 @@ import {
 	ParamsEditor,
 	ParamsPreview,
 	useParamsPreview,
-	ScopeOptions,
 	TokenInfo,
+	TokenMenu,
 	useCallPaste,
 } from "@vkma.dev/ui";
 import {
@@ -72,6 +72,7 @@ export interface Result {
 	end: number;
 	ok: boolean;
 	data: unknown;
+	authTokens?: Record<string, string>;
 	authenticated?: boolean;
 }
 
@@ -266,30 +267,6 @@ export function Run({
 	);
 }
 
-function TokenForm({
-	session,
-	busy,
-	getToken,
-	call,
-}: Pick<EditorProps, "session" | "busy" | "getToken" | "call">) {
-	const [scope, setScope] = useState(session?.scope ?? "");
-	return (
-		<Flex className="token-form" gap={6} align="center">
-			<Input
-				className="grow"
-				placeholder="scope"
-				slotProps={{ input: { list: "sandbox-scopes", "aria-label": "Права доступа" } }}
-				value={scope}
-				onChange={event => setScope(event.target.value)}
-			/>
-			<ScopeOptions id="sandbox-scopes" value={scope} />
-			<Button mode="secondary" size="m" disabled={!!busy} onClick={() => getToken(scope)}>
-				{isLocal(call) ? "Получить токен ОК" : "Получить токен"}
-			</Button>
-		</Flex>
-	);
-}
-
 export function Editor(props: EditorProps) {
 	const { draft, change, error, shareError, call, copy, result, delay, setDelay } = props;
 	const [timing, setTiming] = useState(false);
@@ -301,7 +278,21 @@ export function Editor(props: EditorProps) {
 	const linked = hasTokenSlot(call);
 	const local = isLocal(call);
 	const { session, tokenExpired } = props;
-	const requestToken = <TokenForm key={`${local}:${session?.scope}`} {...props} />;
+	const apiSession =
+		result?.authenticated && !tokenExpired && draft.name === authMethod ? session : undefined;
+	const attached = linked && !props.missingToken;
+	const inlineToken = attached && !preview.active;
+	const tokenMenu = api && (linked || !api.access_token) && (
+		<TokenMenu
+			key={`${local}:${session?.scope}`}
+			token={session}
+			local={local}
+			attached={attached}
+			pending={!!props.busy}
+			acquire={props.getToken}
+			forget={props.forgetToken}
+		/>
+	);
 	const { onPaste, invalidPaste } = useCallPaste(draft, imported =>
 		change({
 			name: imported.name,
@@ -414,6 +405,7 @@ export function Editor(props: EditorProps) {
 			<div hidden={preview.active}>
 				<ParamsEditor
 					ru
+					token={inlineToken && tokenMenu}
 					name={draft.name}
 					value={draft.text}
 					onChange={text => change({ ...draft, text, autoFill: false })}
@@ -440,40 +432,14 @@ export function Editor(props: EditorProps) {
 					{error || shareError}
 				</div>
 			)}
-			{api && (linked || !api.access_token) && (
+			{!inlineToken && tokenMenu && (
 				<Flex gap={6} marginBlockStart={8} align="center">
-					{session ? (
-						<>
-							{tokenExpired ? null : linked && !props.missingToken ? (
-								<span className="success">
-									{local ? "Токен ОК подключён" : "Токен подключён"}
-								</span>
-							) : (
-								<Button mode="secondary" onClick={props.attachToken}>
-									{local ? "Использовать токен ОК" : "Использовать токен"}
-								</Button>
-							)}
-							<Button
-								mode="tertiary"
-								disabled={!!props.busy}
-								onClick={props.forgetToken}
-							>
-								Забыть токен
-							</Button>
-							<TokenInfo ru token={session}>
-								{requestToken}
-							</TokenInfo>
-						</>
-					) : (
-						<>
-							{requestToken}
-							{linked && (
-								<span className="failure help">
-									Для подстановки нужен токен этой сессии.
-								</span>
-							)}
-						</>
+					{session && !tokenExpired && !attached && (
+						<Button mode="secondary" onClick={props.attachToken}>
+							{local ? "Использовать токен ОК" : "Использовать токен"}
+						</Button>
 					)}
+					{tokenMenu}
 				</Flex>
 			)}
 			<Flex align="center" justify="space-between" marginBlock={12} gap={6}>
@@ -552,7 +518,13 @@ export function Editor(props: EditorProps) {
 									label="Скопировать ответ"
 									icon={Icon20CopyOutline}
 									onClick={() =>
-										copy(formatJson(redactPayload(result.data, "clipboard")))
+										copy(
+											formatJson(
+												result.authTokens
+													? result.data
+													: redactPayload(result.data, "clipboard"),
+											),
+										)
 									}
 								/>
 							</Flex>
@@ -562,23 +534,34 @@ export function Editor(props: EditorProps) {
 				{result ? (
 					<>
 						<code className="response-name">{result.name}</code>
-						{result.authenticated &&
-							session &&
-							!tokenExpired &&
-							draft.name === authMethod && (
-								<Flex align="center" gap={6}>
-									<Button mode="secondary" onClick={props.attachToken}>
-										Перейти к API с токеном
+						{result.authTokens && (
+							<Flex align="center" gap={2}>
+								{apiSession && (
+									<Button
+										mode="secondary"
+										aria-label="Перейти к API с токеном"
+										onClick={props.attachToken}
+									>
+										Перейти к API
 									</Button>
-									<TokenInfo ru token={session} />
-								</Flex>
-							)}
+								)}
+								{Object.entries(result.authTokens).map(([field, value]) => (
+									<Button key={field} mode="tertiary" onClick={() => copy(value)}>
+										{field === "local_access_token"
+											? "Скопировать токен ОК"
+											: "Скопировать токен"}
+									</Button>
+								))}
+								{apiSession && <TokenInfo ru token={apiSession} />}
+							</Flex>
+						)}
 						<div className="json" key={result.start}>
 							{tree ? (
 								<JsonTree
 									ru
 									write={writeClipboard}
 									value={result.data}
+									copyValues={result.authTokens}
 									wrap={props.treeWrap.enabled}
 								/>
 							) : (
