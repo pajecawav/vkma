@@ -3,8 +3,9 @@ import { devframeViteBridge, type DevframeViteBridgeOptions } from "@devframes/v
 import type { McpSetting } from "devframe/types";
 import { resolveStaticAssetsSource } from "devframe/utils/remote-assets";
 import { serveStaticNodeMiddleware } from "devframe/utils/serve-static";
-import type { Plugin, PluginOption } from "vite";
-import { vkmaDevframe } from "./node/definition.ts";
+import type { Plugin, PluginOption, ViteDevServer } from "vite";
+import { vkmaDevframe, withInitiator } from "./node/definition.ts";
+import { viteInitiator } from "./node/initiator.ts";
 import { vkmaMcp } from "./node/mcp.ts";
 import { injectSnippet } from "./shared/inject-snippet.ts";
 import { TAP_IMPORTERS } from "./shared/tap-importers.ts";
@@ -21,6 +22,8 @@ export interface VkmaDevtoolsOptions {
 	 * Default `true`.
 	 */
 	alias?: boolean;
+	/** Capture outgoing call stacks and map them to Vite sources. Default false. */
+	initiator?: boolean;
 	/**
 	 * Mount the panel as a dock inside Vite DevTools (`@vitejs/devtools`)
 	 * instead of serving it standalone. Requires `@vitejs/devtools` in the
@@ -69,9 +72,18 @@ export function vkmaDevtools(options: VkmaDevtoolsOptions = {}): PluginOption[] 
 		return [];
 	}
 	const base = options.base ?? "/__vkma/";
+	let resolveFrame: ReturnType<typeof viteInitiator> | undefined;
+	const definition = options.initiator
+		? withInitiator(frame => resolveFrame?.(frame) ?? frame)
+		: vkmaDevframe;
+	const core = vkmaCorePlugin(base, options, server => {
+		if (options.initiator) {
+			resolveFrame = viteInitiator(server);
+		}
+	});
 
 	if (options.hub) {
-		return [vkmaCorePlugin(base, options), createVkmaHubPlugin()];
+		return [core, createVkmaHubPlugin(definition)];
 	}
 
 	return [
@@ -80,14 +92,14 @@ export function vkmaDevtools(options: VkmaDevtoolsOptions = {}): PluginOption[] 
 		// `__mcp` and `__sse` and owns no SPA fallback, so the reserved
 		// routes always reach the router).
 		vkmaStaticPlugin(base),
-		devframeViteBridge(vkmaDevframe, {
+		devframeViteBridge(definition, {
 			base,
 			allowedOrigins: options.allowedOrigins ?? false,
 			...options.bridge,
 			// MCP off unless asked for. The option owns the route decision
 			mcp: vkmaMcp(options.mcp),
 		}),
-		vkmaCorePlugin(base, options),
+		core,
 	];
 }
 
@@ -134,10 +146,10 @@ function vkmaStaticPlugin(base: string): Plugin {
  * ring buffer). Vite awaits plugin promises, so the kit is imported
  * lazily: it only has to exist when `hub: true` is actually used.
  */
-function createVkmaHubPlugin(): Promise<Plugin> {
+function createVkmaHubPlugin(definition: typeof vkmaDevframe): Promise<Plugin> {
 	return import("@vitejs/devtools-kit/node")
 		.then(({ createPluginFromDevframe }) =>
-			createPluginFromDevframe(vkmaDevframe, {
+			createPluginFromDevframe(definition, {
 				dock: { icon: "ph:boat-duotone", category: "app" },
 			}),
 		)
@@ -153,12 +165,17 @@ function createVkmaHubPlugin(): Promise<Plugin> {
  * redirect, the panel URL printout, the `@vkontakte/vk-bridge` dev
  * interception and the FAB/collector injection.
  */
-function vkmaCorePlugin(base: string, options: VkmaDevtoolsOptions): Plugin {
+function vkmaCorePlugin(
+	base: string,
+	options: VkmaDevtoolsOptions,
+	configure: (server: ViteDevServer) => void,
+): Plugin {
 	return {
 		name: "vkma-devtools",
 		apply: "serve",
 		enforce: "pre",
 		configureServer(server) {
+			configure(server);
 			// `/__vkma` (no trailing slash) serves the panel HTML too, but its
 			// relative asset URLs then resolve against the parent directory,
 			// causing a white screen. Redirect to the slashed base, query included.
@@ -211,7 +228,10 @@ function vkmaCorePlugin(base: string, options: VkmaDevtoolsOptions): Plugin {
 			return [
 				{
 					tag: "script",
-					children: injectSnippet(base, { fabPosition: options.fabPosition }),
+					children: injectSnippet(base, {
+						fabPosition: options.fabPosition,
+						initiator: options.initiator,
+					}),
 					injectTo: "body",
 				},
 			];

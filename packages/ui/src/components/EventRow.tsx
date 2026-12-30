@@ -10,6 +10,7 @@ import { CopyButton } from "./CopyButton.tsx";
 import type { Replay } from "./Execute.tsx";
 import { IconButton } from "./IconButton.tsx";
 import { ArrowOutIcon, CheckIcon, CrossIcon, DiamondIcon, EyeOffIcon } from "./icons.tsx";
+import { Initiator } from "./Initiator.tsx";
 import { JsonTree } from "./JsonTree.tsx";
 import { Tooltip } from "./Tooltip.tsx";
 
@@ -192,6 +193,9 @@ const EventRow = memo(function Row({
 						</IconButton>
 					)}
 					<div className="min-w-0 flex-1">
+						{kind === "request" && event.initiator && (
+							<Initiator frames={event.initiator} />
+						)}
 						{api && (
 							<code className="mb-1 block break-all text-xs text-neutral-500">
 								{event.name}

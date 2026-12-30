@@ -38,6 +38,7 @@ vkmaDevtools({
     base: "/__vkma/",
     alias: true,
     fabPosition: "bottom-left",
+    initiator: false,
     mcp: false,
     allowedOrigins: false,
     hub: false,
@@ -49,6 +50,7 @@ vkmaDevtools({
 | `enabled`        | `boolean`                                         | `true`          | `false` отключает весь плагин: панель, сбор событий, подмену Bridge, MCP и вкладку VKMA в Vite DevTools                           |
 | `base`           | `string`                                          | `"/__vkma/"`    | Начало адресов панели и [MCP-сервера](/devtools/mcp/)                                                                             |
 | `alias`          | `boolean`                                         | `true`          | Подмена импортов `@vkontakte/vk-bridge` на `@vkma.dev/bridge` в dev-сборке                                                        |
+| `initiator`      | `boolean`                                         | `false`         | Собирать стек вызовов `bridge.send` для Timeline                                                                                  |
 | `fabPosition`    | `"bottom-left"` \| `"bottom"` \| `"bottom-right"` | `"bottom-left"` | Начальное положение FAB; выбор, сделанный в панели, запоминается на origin и побеждает это значение                               |
 | `mcp`            | `boolean` или объект `McpRouteOptions`            | `false`         | [MCP-инструменты](/devtools/mcp/) на `<base>__mcp` для AI-агентов                                                                 |
 | `allowedOrigins` | `false` или список origin                         | `false`         | Проверка `Origin` у WebSocket-соединений; `false` — любой origin (граница доверия — подтверждение по одноразовому коду, см. ниже) |
@@ -56,6 +58,8 @@ vkmaDevtools({
 | `bridge`         | объект                                            | —               | Дополнительные настройки соединения панели с dev-сервером. Редко нужно                                                            |
 
 Выбранное в панели положение кнопки сохраняется для адреса dev-сервера и имеет приоритет над `fabPosition`.
+
+Чтобы найти место вызова, включите `vkmaDevtools({ initiator: true })`, перезагрузите приложение и раскройте запрос в Timeline. В строке **Initiator** нажмите на файл, чтобы открыть его в редакторе на машине с dev-сервером. **Call stack** покажет остальные вызовы, если браузер сохранил стек. Без подходящей карты исходников видны только координаты загруженного JavaScript. Сбор стека добавляет работу при каждой отправке, поэтому по умолчанию он отключён.
 
 Чтобы отключать плагин на время запуска, задайте `vkmaDevtools({ enabled: process.env.VKMA_DEVTOOLS !== "0" })`. Тогда `VKMA_DEVTOOLS=0 pnpm dev` запустит приложение без панели и перехвата вызовов.
 

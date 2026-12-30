@@ -42,6 +42,7 @@ vkmaDevtoolsRsbuild({
     base: "/__vkma/",
     alias: true,
     fabPosition: "bottom-left",
+    initiator: false,
     mcp: false,
     allowedOrigins: false,
 });
@@ -53,6 +54,7 @@ vkmaDevtoolsRsbuild({
 | `base`           | `string`                                          | `"/__vkma/"`    | Base for the panel, the RPC bridge and the MCP route                                             |
 | `alias`          | `boolean`                                         | `true`          | Rewrite `@vkontakte/vk-bridge` imports; `false` when the app imports `@vkma.dev/bridge` directly |
 | `fabPosition`    | `"bottom-left"` \| `"bottom"` \| `"bottom-right"` | `"bottom-left"` | Initial FAB placement; a placement picked in the panel is remembered per origin and wins         |
+| `initiator`      | `boolean`                                         | `false`         | Show `bridge.send` stacks in Timeline with locations in the bundled JavaScript                   |
 | `mcp`            | `boolean` or an `McpRouteOptions` object          | `false`         | MCP tools at `<base>__mcp`                                                                       |
 | `allowedOrigins` | `false` or a list of origins                      | `false`         | WebSocket `Origin` check                                                                         |
 

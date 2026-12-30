@@ -7,9 +7,13 @@ export default defineConfig({
 	plugins: [
 		react(),
 		...(process.env.VKMA_HUB === "1"
-			? [(await import("@vitejs/devtools")).DevTools(), vkmaDevtools({ hub: true })]
+			? [
+					(await import("@vitejs/devtools")).DevTools(),
+					vkmaDevtools({ hub: true, initiator: process.env.VKMA_INITIATOR === "1" }),
+				]
 			: [
 					vkmaDevtools({
+						initiator: process.env.VKMA_INITIATOR === "1",
 						mcp: process.env.VKMA_MCP === "1",
 						fabPosition: process.env.VKMA_FAB === "1" ? "bottom-left" : undefined,
 					}),

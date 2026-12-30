@@ -57,6 +57,12 @@ One line gives the mini app:
   group with its paired response nested beneath it (round-trip duration,
   ok/error mark); unsolicited VK events stand alone. Filterable by type
   and name; payloads expand into a collapsible JSON tree with copy.
+- **Initiator** (opt-in). Set `initiator: true` in `vkmaDevtools` or
+  `vkmaDevtoolsRsbuild`, reload, then expand a request to see where the
+  app called `bridge.send`. Vite maps served project modules back to
+  source and opens linked locations in the dev server's editor. Rsbuild
+  and unmapped frames show browser coordinates. Capturing stacks adds
+  work per send. Frame URLs omit origins, queries and fragments.
 - **Execute.** Send any bridge event into a chosen connected client from
   the panel; the round-trip result lands right there.
 - **Clients.** Every connected page script (desktop tab, phone on LAN,
