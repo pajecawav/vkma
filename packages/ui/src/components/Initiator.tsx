@@ -34,7 +34,7 @@ function Location({ frame }: { frame: CallFrame }) {
 	const location = (
 		<>
 			{library && (
-				<span className="mr-1.5 shrink-[999] truncate font-sans text-[11px] text-neutral-500 dark:text-neutral-400">
+				<span className="mr-1.5 shrink-[999] truncate font-sans text-neutral-500 dark:text-neutral-400">
 					{library}
 				</span>
 			)}
@@ -52,12 +52,12 @@ function Location({ frame }: { frame: CallFrame }) {
 						type="button"
 						aria-label={`Open ${label} in editor`}
 						onClick={() => void open()}
-						className="group flex min-h-7 min-w-0 items-center font-mono"
+						className="group flex min-w-0 items-baseline py-1.5 font-mono"
 					>
 						{location}
 					</button>
 				) : (
-					<code className="flex min-w-0 items-center">{location}</code>
+					<code className="flex min-w-0 items-baseline py-1.5">{location}</code>
 				)}
 			</Tooltip>
 			{failed && (
@@ -82,18 +82,18 @@ export function Initiator({ frames }: { frames: CallFrame[] }) {
 	}
 	return (
 		<div className="mb-1 max-w-sm text-xs text-neutral-800 dark:text-neutral-200">
-			<div className="flex min-h-7 items-center gap-2">
+			<div className="flex min-h-7 items-baseline gap-2">
 				{expandable ? (
 					<button
 						type="button"
 						aria-expanded={expanded}
 						onClick={() => setExpanded(value => !value)}
-						className="flex min-h-7 shrink-0 items-center gap-1 text-neutral-600 hover:text-neutral-900 dark:text-neutral-400 dark:hover:text-neutral-100"
+						className="flex shrink-0 items-baseline gap-1 py-1.5 text-neutral-600 hover:text-neutral-900 dark:text-neutral-400 dark:hover:text-neutral-100"
 					>
 						<ChevronIcon
 							width={12}
 							height={12}
-							className={expanded ? "rotate-90" : ""}
+							className={`self-center ${expanded ? "rotate-90" : ""}`}
 						/>
 						{title}
 					</button>
@@ -122,7 +122,7 @@ export function Initiator({ frames }: { frames: CallFrame[] }) {
 								<li
 									// oxlint-disable-next-line react/no-array-index-key
 									key={index}
-									className={`flex min-h-7 items-center justify-between gap-2 ${muted ? "text-neutral-500 dark:text-neutral-400" : ""}`}
+									className={`flex min-h-7 items-baseline justify-between gap-2 ${muted ? "text-neutral-500 dark:text-neutral-400" : ""}`}
 								>
 									<Tooltip content={frame.name} className="break-all font-mono">
 										<code className="max-w-[45%] truncate">
