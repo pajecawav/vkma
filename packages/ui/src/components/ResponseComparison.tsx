@@ -103,7 +103,22 @@ export function ResponseComparison({
 							</tr>
 						</thead>
 						<tbody className="font-mono text-[11px] @sm:text-xs">
-							{diff?.changes.map(({ path, before, after }) => {
+							{diff?.changes.map(({ path, before, after, hiddenChange }) => {
+								if (hiddenChange) {
+									return (
+										<tr
+											key={path}
+											className="border-t border-neutral-100 dark:border-neutral-800"
+										>
+											<th scope="row" className="px-3 py-1.5 font-normal">
+												{path}
+											</th>
+											<td colSpan={2} className="px-2 py-1.5 font-sans">
+												{t.hiddenChange}
+											</td>
+										</tr>
+									);
+								}
 								const a = JSON.stringify(before);
 								const b = JSON.stringify(after);
 								return (

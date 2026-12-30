@@ -247,6 +247,39 @@ it("copies the filtered, paused ledger with complete pairs and no hidden rows or
 	expect(copy.disabled).toBe(true);
 });
 
+it("temporarily shows ignored matches, keeping refinements but resetting on clear", async () => {
+	const onChange = vi.fn();
+	const { node } = await mount(
+		<Timeline
+			clients={[client]}
+			events={[{ ...event(1), name: "VKWebAppUpdateInsets" }]}
+			ignoredEvents={{ settings: DEFAULT_IGNORED_SETTINGS, onChange, suggestions: [] }}
+		/>,
+	);
+	const field = node.querySelector("input")!;
+	async function search(text: string) {
+		await act(async () => {
+			Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(
+				field,
+				text,
+			);
+			field.dispatchEvent(new Event("input", { bubbles: true }));
+		});
+	}
+	await search("Update");
+	expect(node.textContent).toContain("Скрытых совпадений: 1");
+	expect(node.querySelector("[data-seq]")).toBeNull();
+	await act(async () =>
+		[...node.querySelectorAll("button")].find(b => b.textContent === "Показать")!.click(),
+	);
+	await search("UpdateInsets");
+	expect(node.querySelector("[data-seq]")).not.toBeNull();
+	await search("");
+	await search("Update");
+	expect(node.querySelector("[data-seq]")).toBeNull();
+	expect(onChange).not.toHaveBeenCalled();
+});
+
 it("finds redacted request and response content as a pair and distinguishes errors from unanswered sends", async () => {
 	const send = {
 		...event(1),
@@ -269,7 +302,10 @@ it("finds redacted request and response content as a pair and distinguishes erro
 			reqId: 1,
 			ok: false,
 			payload: {
-				error_data: { reason: "No access [42]", url: "https://app.test/?sign=wire-secret" },
+				error_data: {
+					reason: "No access [42]",
+					url: "https://app.test/?item=17&sign=wire-secret#details",
+				},
 			},
 		},
 		{
@@ -305,7 +341,15 @@ it("finds redacted request and response content as a pair and distinguishes erro
 	expect(node.textContent).toContain("OK API · users.getInfo");
 	expect(node.textContent).toContain("OK API · photos.getPhotos");
 	expect(node.textContent).not.toContain("wire-secret");
-	for (const term of ["8234", "NO ACCESS [42]", "error_data", "^users\\.get$", "^Failed$"]) {
+	for (const term of [
+		"8234",
+		"NO ACCESS [42]",
+		"error_data",
+		"^users\\.get$",
+		"^Failed$",
+		"item=17",
+		"#details",
+	]) {
 		await search(term);
 		expect(visible()).toEqual(["1", "2"]);
 	}
@@ -386,12 +430,11 @@ it("compares the two clients across filters without retaining reset sessions or 
 	const comparison = panel()!;
 	expect(comparison.textContent).toContain("VK API · users.get");
 	expect(comparison.textContent).toContain("iOS");
-	expect(comparison.querySelectorAll("tbody tr")).toHaveLength(1);
-	expect([...comparison.querySelectorAll("tbody tr > *")].map(cell => cell.textContent)).toEqual([
-		"$.response[0].city",
-		'"Moscow"',
-		'"Kazan"',
-	]);
+	expect(comparison.querySelectorAll("tbody tr")).toHaveLength(3);
+	expect(comparison.textContent).toContain("Скрытые значения отличаются");
+	expect(
+		[...comparison.querySelectorAll("tbody tr:first-child > *")].map(cell => cell.textContent),
+	).toEqual(["$.response[0].city", '"Moscow"', '"Kazan"']);
 	await act(async () => comparison.querySelector("input")!.click());
 	expect(comparison.textContent).toContain("Same");
 	expect(comparison.textContent).not.toMatch(/wire-|credential-|storage-secret-/);

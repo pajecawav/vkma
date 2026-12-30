@@ -47,7 +47,7 @@ export function timelineSearch(query: string, matchesName?: (name: string) => bo
 		}
 		let text = searchIndex.get(event);
 		if (text === undefined) {
-			text = JSON.stringify(redactPayload(event.payload, "clipboard")).toLowerCase();
+			text = JSON.stringify(redactPayload(event.payload, "local")).toLowerCase();
 			searchIndex.set(event, text);
 		}
 		return text.includes(term);

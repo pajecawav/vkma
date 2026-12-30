@@ -131,6 +131,7 @@ export function Timeline({
 }) {
 	const { t } = useI18n();
 	const [query, setQuery] = useState("");
+	const [includeIgnored, setIncludeIgnored] = useState(false);
 	const [filter, setFilter] = useState<EventFilter>("all");
 	/** `"all"` or a scoped clientId. */
 	const [clientFilter, setClientFilter] = useState<string>("all");
@@ -197,16 +198,26 @@ export function Timeline({
 			ignoredEvents.onChange(ignoreName(ignoredEvents.settings, name));
 		});
 
-	const groups = useMemo(() => {
+	const { groups, hiddenCount } = useMemo(() => {
 		// Match after pairing: even an exact method or response search keeps
 		// both halves together, and ignored requests never leak orphan replies.
 		const matches = timelineSearch(query, compileNameFilter(query));
-		return buildGroups(visible, filter).filter(
-			({ head, response }) =>
-				!ignoredSet?.has(head.name.toLowerCase()) &&
-				(matches(head) || (response && matches(response))),
-		);
-	}, [visible, filter, ignoredSet, query]);
+		let hiddenCount = 0;
+		const searching = !!query.trim();
+		const groups = buildGroups(visible, filter).filter(({ head, response }) => {
+			if (!matches(head) && !(response && matches(response))) {
+				return false;
+			}
+			if (!ignoredSet?.has(head.name.toLowerCase())) {
+				return true;
+			}
+			if (searching) {
+				hiddenCount++;
+			}
+			return searching && includeIgnored;
+		});
+		return { groups, hiddenCount };
+	}, [visible, filter, ignoredSet, query, includeIgnored]);
 
 	// Newest first: the ledger opens on the latest traffic. The scroll
 	// container starts at the top, so no follow-the-bottom logic is needed.
@@ -255,7 +266,12 @@ export function Timeline({
 			<input
 				type="search"
 				value={query}
-				onChange={event => setQuery(event.target.value)}
+				onChange={event => {
+					setQuery(event.target.value);
+					if (!event.target.value.trim()) {
+						setIncludeIgnored(false);
+					}
+				}}
 				placeholder={t.search}
 				aria-label={t.searchLabel}
 				className={`h-7 rounded-md border border-neutral-200 bg-white px-2.5 text-xs text-neutral-800 placeholder:text-neutral-400 focus:border-neutral-400 dark:border-neutral-800 dark:bg-neutral-900 dark:text-neutral-200 dark:placeholder:text-neutral-500 ${className}`}
@@ -413,6 +429,18 @@ export function Timeline({
 				</div>
 			</div>
 
+			{(hiddenCount > 0 || (includeIgnored && ignoredSet)) && (
+				<div className="flex items-center gap-2 px-3 py-1 text-xs">
+					{!includeIgnored && <span>{t.hiddenMatches(hiddenCount)}</span>}
+					<button
+						type="button"
+						className="min-h-7 underline underline-offset-2"
+						onClick={() => setIncludeIgnored(!includeIgnored)}
+					>
+						{includeIgnored ? t.hideMatches : t.showMatches}
+					</button>
+				</div>
+			)}
 			{first && (
 				<ResponseComparison
 					first={first}
@@ -436,7 +464,7 @@ export function Timeline({
 							)}
 						</p>
 					</div>
-				) : groups.length === 0 ? (
+				) : groups.length === 0 && !hiddenCount ? (
 					<p className="px-4 py-8 text-center text-xs text-neutral-500 dark:text-neutral-400">
 						{t.noMatch}
 					</p>

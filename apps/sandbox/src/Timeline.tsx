@@ -174,6 +174,7 @@ export function Timeline({ entries, clear, edit, copy, treeWrap }: TimelineProps
 	);
 	const [paused, setPaused] = useState<Entry[]>();
 	const [query, setQuery] = useState("");
+	const [includeInternal, setIncludeInternal] = useState(false);
 	const [filter, setFilter] = useState("all");
 	const [status, setStatus] = useState<ReplyFilter>();
 	function toggle(next: ReplyFilter) {
@@ -186,8 +187,10 @@ export function Timeline({ entries, clear, edit, copy, treeWrap }: TimelineProps
 		new URLSearchParams(location.hash.replace(/^#\??/, "")).has("debug"),
 	);
 	const snapshot = paused ?? entries;
-	const visible = showInternal ? snapshot : snapshot.filter(entry => !entry.internal);
-	const list = filterEntries(visible, filter, status, query);
+	const matches = filterEntries(snapshot, filter, status, query);
+	const visible = showInternal ? matches : matches.filter(entry => !entry.internal);
+	const hiddenCount = query.trim() ? matches.length - visible.length : 0;
+	const list = includeInternal ? matches : visible;
 	return (
 		<section className="timeline" aria-label="Журнал событий">
 			<div className="toolbar">
@@ -250,7 +253,12 @@ export function Timeline({ entries, clear, edit, copy, treeWrap }: TimelineProps
 							placeholder="Поиск в журнале"
 							aria-label="Поиск по имени, параметрам и ответу"
 							value={query}
-							onChange={e => setQuery(e.target.value)}
+							onChange={e => {
+								setQuery(e.target.value);
+								if (!e.target.value.trim()) {
+									setIncludeInternal(false);
+								}
+							}}
 						/>
 						<Tool
 							label="Только ошибки"
@@ -266,6 +274,18 @@ export function Timeline({ entries, clear, edit, copy, treeWrap }: TimelineProps
 						/>
 					</Flex>
 				</div>
+				{!showInternal && (hiddenCount > 0 || includeInternal) && (
+					<Flex align="center">
+						{!includeInternal && <span>Скрытых совпадений: {hiddenCount}</span>}
+						<Button
+							mode="tertiary"
+							size="s"
+							onClick={() => setIncludeInternal(!includeInternal)}
+						>
+							{includeInternal ? "Скрыть обратно" : "Показать"}
+						</Button>
+					</Flex>
+				)}
 				{first && (
 					<div className="comparison">
 						<Flex align="center" justify="space-between">
@@ -289,12 +309,15 @@ export function Timeline({ entries, clear, edit, copy, treeWrap }: TimelineProps
 								{diff.changes.map(change => (
 									<div key={change.path}>
 										<code>{change.path}</code>
-										{change.before !== undefined && (
+										{change.hiddenChange && (
+											<div>Скрытые значения отличаются</div>
+										)}
+										{!change.hiddenChange && change.before !== undefined && (
 											<pre className="failure">
 												− {formatJson(change.before)}
 											</pre>
 										)}
-										{change.after !== undefined && (
+										{!change.hiddenChange && change.after !== undefined && (
 											<pre className="success">
 												+ {formatJson(change.after)}
 											</pre>
@@ -324,9 +347,9 @@ export function Timeline({ entries, clear, edit, copy, treeWrap }: TimelineProps
 						copy={copy}
 					/>
 				))}
-				{!list.length && (
+				{!list.length && !hiddenCount && (
 					<Placeholder>
-						{visible.length
+						{snapshot.length
 							? "Нет совпадений. Проверьте фильтры."
 							: "Здесь появятся вызовы и события VK Bridge."}
 					</Placeholder>
