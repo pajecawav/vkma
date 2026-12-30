@@ -300,6 +300,8 @@ export function App({
 	const iconsOnly = useSyncExternalStore(watchHeader, () => compactHeader.matches);
 	const [initial] = useState(() => readDraft(initialHash));
 	const [draft, setDraft] = useState(initial.draft);
+	const [saved, setSaved] = useState(initial.draft);
+	const [previous, setPrevious] = useState<{ draft: Draft; saved: Draft; key?: string }>();
 	const [notice, notify] = useState(
 		initial.error ??
 			(inspector === "error" ? "Inspector недоступен. Песочница работает без него." : ""),
@@ -313,21 +315,34 @@ export function App({
 	const treeWrap = { enabled: wrap, toggle: () => setWrap(value => !value) };
 	const cancel = useRef<AbortController | undefined>(undefined);
 	const { entries, clear } = useTimeline();
+	function change(next: Draft) {
+		setPrevious(undefined);
+		setDraft(next);
+	}
+	const load = useCallback(
+		(call: Call, key?: string) => {
+			if (draft.name !== saved.name || draft.text !== saved.text) {
+				setPrevious(current => current ?? { draft, saved, key: activeKey });
+			}
+			const next = draftFor(call);
+			setActiveKey(key);
+			setDraft(next);
+			setSaved(next);
+			setResult(undefined);
+		},
+		[draft, saved, activeKey],
+	);
 	const edit = useCallback(
 		(call?: Call, path?: string) => {
 			if (call) {
-				setActiveKey(undefined);
-				setDraft(draftFor(call));
-				setResult(undefined);
+				load(call);
 			}
 			setTab(path === "/timeline" ? "timeline" : path === "/library" ? "library" : "request");
 		},
-		[setTab, setActiveKey],
+		[setTab, load],
 	);
 	function pick(call: Call, key?: string) {
-		setActiveKey(key);
-		setDraft(draftFor(call));
-		setResult(undefined);
+		load(call, key);
 		if (matchMedia("(max-width: 699px)").matches) {
 			setTab("request");
 		}
@@ -365,7 +380,13 @@ export function App({
 	} catch (reason) {
 		error = reason instanceof SyntaxError ? "Проверьте синтаксис JSON" : describeError(reason);
 	}
-	const presets = usePresets(notify, call, activeKey, setActiveKey);
+	const presets = usePresets(notify, call, activeKey, key => {
+		setActiveKey(key);
+		if (key) {
+			setSaved(draft);
+			setPrevious(undefined);
+		}
+	});
 	const stopSync = useLocationSync(encoded, tab, edit, notify);
 	const copy = useCallback(async (value: string) => {
 		notify(copyMessage(await writeClipboard(value)));
@@ -576,12 +597,27 @@ export function App({
 									setResult(undefined);
 								}
 								if (linked && call) {
-									setDraft(draftFor(withToken(call, "")));
+									change(draftFor(withToken(call, "")));
 								}
 							}}
 							treeWrap={treeWrap}
 							draft={draft}
-							change={setDraft}
+							change={change}
+							replace={load}
+							undo={
+								previous && {
+									restore: () => {
+										setActiveKey(
+											presets.items.find(item => item.key === previous.key)
+												?.key,
+										);
+										setSaved(previous.saved);
+										change(previous.draft);
+										setResult(undefined);
+									},
+									dismiss: () => setPrevious(undefined),
+								}
+							}
 							error={error}
 							shareError={shareError}
 							setDelay={setDelay}

@@ -217,6 +217,8 @@ function Method({ draft, change }: { draft: Draft; change: (draft: Draft) => voi
 
 export interface EditorProps {
 	draft: Draft;
+	replace: (call: Call) => void;
+	undo?: { restore: () => void; dismiss: () => void };
 	treeWrap: TreeWrap;
 	change: (draft: Draft) => void;
 	call?: Call;
@@ -292,13 +294,7 @@ export function Editor(props: EditorProps) {
 			forget={props.forgetToken}
 		/>
 	);
-	const { onPaste, invalidPaste } = useCallPaste(draft, imported =>
-		change({
-			name: imported.name,
-			text: pretty(imported.params),
-			autoFill: false,
-		}),
-	);
+	const { onPaste, invalidPaste } = useCallPaste(draft, props.replace);
 	return (
 		<section
 			className="editor"
@@ -354,6 +350,21 @@ export function Editor(props: EditorProps) {
 					/>
 				</Flex>
 			</Flex>
+			{props.undo && (
+				<Flex align="center" justify="space-between" role="status">
+					<Button mode="tertiary" size="s" onClick={props.undo.restore}>
+						Вернуть черновик
+					</Button>
+					<Button
+						mode="tertiary"
+						size="s"
+						appearance="neutral"
+						onClick={props.undo.dismiss}
+					>
+						Закрыть
+					</Button>
+				</Flex>
+			)}
 			<Method draft={draft} change={change} />
 			{invalidPaste && (
 				<div role="status" className="failure help">
