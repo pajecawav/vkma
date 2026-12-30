@@ -65,6 +65,62 @@ afterEach(() => {
 });
 
 describe("InspectHost", () => {
+	it("revokes a legacy grant without disconnecting a different one-time holder of the same ID", () => {
+		const principal = JSON.stringify(["client", "a".repeat(43)]);
+		localStorage.setItem("vkma:inspect:approved-credentials", JSON.stringify([principal]));
+		const host = new InspectHost();
+		const once = new FakeChannel();
+		host.addChannel(once);
+		host.handleMessage(once, hello(info("client"), "b".repeat(43)));
+		host.approve(host.pendingApprovals()[0].requestId, false);
+		expect(host.trustedClients()).toEqual([{ clientId: "client", connected: false }]);
+		host.revokeTrusted("client");
+		expect(host.trustedClients()).toEqual([]);
+		expect(once.closed).toBe(false);
+		host.dropChannel(once);
+		const retry = new FakeChannel();
+		host.addChannel(retry);
+		host.handleMessage(retry, hello(info("client")));
+		expect(retry.closed).toBe(true);
+		host.dispose();
+	});
+
+	it("keeps labels after reload, revoking only remembered connections on reset", () => {
+		const host = new InspectHost();
+		const remembered = new FakeChannel();
+		const once = new FakeChannel();
+		for (const [id, channel] of [
+			["remembered", remembered],
+			["once", once],
+		] as const) {
+			host.addChannel(channel);
+			host.handleMessage(channel, hello(info(id)));
+			host.approve(host.pendingApprovals()[0].requestId, id === "remembered");
+		}
+		const fresh = new InspectHost();
+		expect(fresh.trustedClients()).toEqual([
+			{
+				clientId: "remembered",
+				platform: "android",
+				host: "app.example.com",
+				appId: "42",
+				connected: false,
+			},
+		]);
+		host.handleMessage(remembered, events("remembered", [tapSend(1)]));
+		expect(host.trustedClients()[0].connected).toBe(true);
+		host.revokeTrusted();
+		expect(remembered.closed).toBe(true);
+		expect(once.closed).toBe(false);
+		expect(host.snapshot().events).toHaveLength(1);
+		expect(fresh.trustedClients()).toEqual([]);
+		const retry = new FakeChannel();
+		host.addChannel(retry);
+		host.handleMessage(retry, hello(info("remembered")));
+		expect(retry.closed).toBe(true);
+		host.dispose();
+		fresh.dispose();
+	});
 	it("revokes a client's saved approval and active channel without removing history or other grants", () => {
 		const host = new InspectHost();
 		const revoked = new FakeChannel();

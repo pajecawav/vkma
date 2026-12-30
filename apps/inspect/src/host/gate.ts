@@ -1,3 +1,5 @@
+import type { ClientInfo } from "@vkma.dev/protocol";
+
 /**
  * The approve gate: new connections wait until the operator admits
  * them. A peer id lets callers reach the panel and is not an approval.
@@ -26,12 +28,42 @@ function writeStore(key: string, value: string): void {
 	}
 }
 
-function readApproved(): string[] {
+export interface TrustedClient {
+	clientId: string;
+	host?: string;
+	platform?: string;
+	appId?: string;
+	connected: boolean;
+}
+
+interface Grant {
+	principal: string;
+	host?: string;
+	platform?: string;
+	appId?: string;
+}
+
+// Keep the credential private. Older grants were the principal string alone.
+function readApproved(): Grant[] {
 	try {
 		const parsed: unknown = JSON.parse(readStore(APPROVED_KEY) ?? "[]");
-		return Array.isArray(parsed)
-			? parsed.filter((id): id is string => typeof id === "string")
-			: [];
+		if (!Array.isArray(parsed)) {
+			return [];
+		}
+		const grants: Grant[] = [];
+		for (const item of parsed.slice(0, APPROVED_CAP)) {
+			if (typeof item === "string") {
+				grants.push({ principal: item });
+			} else if (item && typeof item.principal === "string") {
+				grants.push({
+					principal: item.principal,
+					host: typeof item.host === "string" ? item.host : undefined,
+					platform: typeof item.platform === "string" ? item.platform : undefined,
+					appId: typeof item.appId === "string" ? item.appId : undefined,
+				});
+			}
+		}
+		return grants;
 	} catch {
 		return [];
 	}
@@ -67,26 +99,26 @@ export class Gate {
 	}
 
 	public isApproved(clientId: string): boolean {
-		return readApproved().includes(clientId);
+		return readApproved().some(grant => grant.principal === clientId);
 	}
 
-	public approvedClientIds(): Set<string> {
-		const ids = new Set<string>();
-		for (const principal of readApproved()) {
-			const id = approvedClientId(principal);
-			if (id !== undefined) {
-				ids.add(id);
+	public trustedClients(active?: (clientId: string) => string | undefined): TrustedClient[] {
+		const clients = new Map<string, TrustedClient>();
+		for (const { principal, host, platform, appId } of readApproved()) {
+			const clientId = approvedClientId(principal);
+			if (clientId !== undefined) {
+				const connected = active?.(clientId) === principal;
+				if (connected || !clients.has(clientId)) {
+					clients.set(clientId, { clientId, host, platform, appId, connected });
+				}
 			}
 		}
-		return ids;
+		return [...clients.values()];
 	}
 
-	public revokeClient(clientId: string, activePrincipal?: string): void {
-		if (activePrincipal !== undefined) {
-			this.denied.add(activePrincipal);
-		}
-		const approved = readApproved().filter(principal => {
-			if (approvedClientId(principal) !== clientId) {
+	public revokeTrusted(clientId?: string): void {
+		const approved = readApproved().filter(({ principal }) => {
+			if (clientId !== undefined && approvedClientId(principal) !== clientId) {
 				return true;
 			}
 			this.denied.add(principal);
@@ -95,11 +127,19 @@ export class Gate {
 		writeStore(APPROVED_KEY, JSON.stringify(approved));
 	}
 
-	public approve(clientId: string, remember: boolean): void {
+	public approve(principal: string, remember: boolean, info?: ClientInfo): void {
 		if (!remember) {
 			return;
 		}
-		const next = [clientId, ...readApproved().filter(id => id !== clientId)].slice(
+		const grant: Grant = { principal };
+		if (info) {
+			grant.platform = info.platform;
+			grant.appId = info.appId;
+			if (URL.canParse(info.url)) {
+				grant.host = new URL(info.url).host;
+			}
+		}
+		const next = [grant, ...readApproved().filter(item => item.principal !== principal)].slice(
 			0,
 			APPROVED_CAP,
 		);
@@ -113,7 +153,7 @@ export class Gate {
 	 */
 	public deny(clientId: string): void {
 		this.denied.add(clientId);
-		const next = readApproved().filter(id => id !== clientId);
+		const next = readApproved().filter(item => item.principal !== clientId);
 		writeStore(APPROVED_KEY, JSON.stringify(next));
 	}
 

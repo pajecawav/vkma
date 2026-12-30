@@ -1,5 +1,6 @@
 import {
 	Button,
+	ClientDot,
 	CopyInput,
 	Modal,
 	LanguageSwitch,
@@ -7,6 +8,9 @@ import {
 	StatusLine,
 	Switch,
 	WarningIcon,
+	platformLabel,
+	shortId,
+	useI18n,
 } from "@vkma.dev/ui";
 import { sandboxAppId } from "@vkma.dev/ui/sandbox-call";
 import { useState, type ReactNode } from "react";
@@ -151,6 +155,7 @@ export function SetupPanel({
 									ariaLabel={t.approval}
 								/>
 							</div>
+							<TrustedClients connection={connection} />
 						</section>
 
 						<section className="flex flex-col gap-2">
@@ -207,5 +212,95 @@ export function SetupPanel({
 		<Modal open={open} onOpenChange={onOpenChange} actions={<LanguageSwitch />} title={t.title}>
 			{contents}
 		</Modal>
+	);
+}
+
+function TrustedClients({ connection }: { connection: InspectConnection }) {
+	const { locale } = useI18n();
+	const t = useMessages();
+	const { trusted } = connection;
+	const [confirm, setConfirm] = useState<{ clientId?: string }>();
+	const selected = confirm?.clientId;
+	return (
+		<details
+			className="border-y border-neutral-200 py-2 text-xs dark:border-neutral-800"
+			onToggle={event => {
+				if (!event.currentTarget.open) {
+					setConfirm(undefined);
+				}
+			}}
+		>
+			<summary className="cursor-pointer py-1 font-semibold">
+				{t.trusted}{" "}
+				<span className="ml-1 font-normal text-neutral-500">{trusted.length}</span>
+			</summary>
+			{!trusted.length ? (
+				<p className="py-2 text-neutral-500">{t.noTrusted}</p>
+			) : (
+				<>
+					<ul className="scroll-area max-h-60 divide-y divide-neutral-200 overflow-y-auto dark:divide-neutral-800">
+						{trusted.map(({ clientId, host, platform, appId, connected }) => (
+							<li className="flex items-center gap-2 py-2" key={clientId}>
+								<ClientDot clientId={clientId} />
+								<div className="min-w-0 flex-1 [overflow-wrap:anywhere]">
+									<strong className="font-medium">
+										{host || (appId ? t.app(appId) : <code>{clientId}</code>)}
+									</strong>
+									<div className="flex flex-wrap items-center gap-1.5 text-[11px] text-neutral-600 dark:text-neutral-400">
+										{platform && platformLabel(platform, locale)}
+										{appId && host && <span>{t.app(appId)}</span>}
+										{(host || appId) && (
+											<code title={clientId}>{shortId(clientId)}</code>
+										)}
+										{connected && (
+											<span className="text-emerald-700 dark:text-emerald-400">
+												{t.live}
+											</span>
+										)}
+									</div>
+								</div>
+								<Button onClick={() => setConfirm({ clientId })}>{t.revoke}</Button>
+							</li>
+						))}
+					</ul>
+					{confirm && (!selected || trusted.some(c => c.clientId === selected)) ? (
+						<div className="mt-2" role="status">
+							<strong>
+								{selected ? t.confirmRevoke(shortId(selected)) : t.confirmAll}
+							</strong>
+							<p className="my-2 text-neutral-600 dark:text-neutral-400">
+								{t.revokeHint}
+							</p>
+							<div className="flex justify-end gap-2">
+								<Button onClick={() => setConfirm(undefined)}>{t.cancel}</Button>
+								<button
+									type="button"
+									className="rounded-md border border-red-500/50 px-2 text-red-700 dark:text-red-400"
+									onClick={() => {
+										connection.revokeTrusted(selected);
+										setConfirm(undefined);
+									}}
+								>
+									{selected ? t.revoke : t.resetAll}
+								</button>
+							</div>
+						</div>
+					) : (
+						<div className="flex flex-wrap items-center justify-between gap-2">
+							<span className="text-neutral-600 dark:text-neutral-400">
+								{t.automatic}
+							</span>
+							<button
+								type="button"
+								className="min-h-7 text-red-700 dark:text-red-400"
+								onClick={() => setConfirm({})}
+							>
+								{t.resetAll}
+							</button>
+						</div>
+					)}
+				</>
+			)}
+		</details>
 	);
 }

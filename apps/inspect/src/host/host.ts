@@ -141,7 +141,7 @@ export class InspectHost {
 			return;
 		}
 		if (this.admit(state, claim)) {
-			this.gate.approve(this.principal(claim), remember);
+			this.gate.approve(this.principal(claim), remember, claim.info);
 		}
 		this.publishApprovals();
 	}
@@ -156,13 +156,31 @@ export class InspectHost {
 	}
 
 	public revokeClient(clientId: string): void {
-		const state = this.byClient.get(clientId);
-		this.gate.revokeClient(clientId, state?.claim && this.principal(state.claim));
-		if (state !== undefined) {
-			this.dropChannel(state.channel);
-		} else {
-			this.broadcastClients();
+		// Revoking from a live client card also ends a one-time admission.
+		const claim = this.byClient.get(clientId)?.claim;
+		if (claim) {
+			this.gate.deny(this.principal(claim));
 		}
+		this.revokeTrusted(clientId);
+	}
+
+	public trustedClients() {
+		return this.gate.trustedClients(clientId => {
+			const claim = this.byClient.get(clientId)?.claim;
+			return claim && this.principal(claim);
+		});
+	}
+
+	public revokeTrusted(clientId?: string): void {
+		this.gate.revokeTrusted(clientId);
+		// A one-time connection can share an old client's public ID. Only
+		// close channels whose actual saved credential was revoked.
+		for (const state of this.conns) {
+			if (state.claim && this.gate.isDenied(this.principal(state.claim))) {
+				this.dropChannel(state.channel);
+			}
+		}
+		this.broadcastClients();
 	}
 
 	/** Rotate: trust is re-anchored to a fresh capability. Remembered
@@ -284,7 +302,14 @@ export class InspectHost {
 	}
 
 	public deleteClients(clientIds: string[]): string[] {
-		const removed = this.store.deleteClients(clientIds);
+		// Closed channels are offline immediately, even before the heartbeat TTL.
+		const removed = [
+			...this.store.deleteClients(
+				clientIds.filter(id => !this.byClient.has(id)),
+				Infinity,
+			),
+			...this.store.deleteClients(clientIds.filter(id => this.byClient.has(id))),
+		];
 		if (removed.length > 0) {
 			this.broadcastClients();
 		}
@@ -396,7 +421,8 @@ export class InspectHost {
 				}
 				state.claim = message;
 				state.requestId = crypto.randomUUID();
-				if (this.gate.isEnabled() && !this.gate.isApproved(principal)) {
+				const trusted = this.gate.isApproved(principal);
+				if (this.gate.isEnabled() && !trusted) {
 					state.pending = {
 						requestId: state.requestId,
 						clientId: info.clientId,
@@ -407,7 +433,10 @@ export class InspectHost {
 					this.publishApprovals();
 					return;
 				}
-				this.admit(state, message);
+				if (this.admit(state, message) && trusted) {
+					this.gate.approve(principal, true, info);
+					this.publishApprovals();
+				}
 				return;
 			}
 			case "events": {
@@ -486,9 +515,10 @@ export class InspectHost {
 	}
 
 	private listClients(): InspectClientStatus[] {
-		const approved = this.gate.approvedClientIds();
+		const approved = new Set(this.gate.trustedClients().map(client => client.clientId));
 		return this.store.listClients().map(client =>
 			Object.assign(client, {
+				online: client.online && this.byClient.has(client.clientId),
 				canRevokeAccess:
 					approved.has(client.clientId) || this.byClient.has(client.clientId),
 			}),

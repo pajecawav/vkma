@@ -1,5 +1,6 @@
 import type { ConnectionStatus, ExecResult, WireEvent } from "@vkma.dev/protocol";
 import { useCallback, useEffect, useState } from "react";
+import type { TrustedClient } from "../host/gate.ts";
 import type { InspectClientStatus } from "../host/host.ts";
 import type { ApprovalRequest, InspectRuntime } from "../host/runtime.ts";
 import { absorbEvents } from "./absorb.ts";
@@ -33,6 +34,8 @@ export interface InspectConnection {
 	approve: (requestId: string, remember: boolean) => void;
 	deny: (requestId: string) => void;
 	revokeClient: (clientId: string) => void;
+	trusted: TrustedClient[];
+	revokeTrusted: (clientId?: string) => void;
 	setGateEnabled: (enabled: boolean) => void;
 	/** Setup screen inputs. */
 	peerId: string | undefined;
@@ -52,6 +55,7 @@ export function useInspect(runtime: InspectRuntime): InspectConnection {
 	const [clients, setClients] = useState<InspectClientStatus[]>(() => host.snapshot().clients);
 	const [approvals, setApprovals] = useState<ApprovalRequest[]>(() => host.pendingApprovals());
 	const [gateEnabled, setGateEnabledState] = useState(() => host.isGateEnabled());
+	const [trusted, setTrusted] = useState(() => host.trustedClients());
 	const [peerStatus, setPeerStatus] = useState(() => runtime.peerStatus());
 	const [peerId, setPeerId] = useState(() => runtime.peerId());
 	const [publicKey, setPublicKey] = useState(() => runtime.publicKey());
@@ -83,15 +87,24 @@ export function useInspect(runtime: InspectRuntime): InspectConnection {
 		const offTimeline = host.timelineHub.subscribe(batch => {
 			setEvents(prev => absorbEvents(prev, batch));
 		});
-		const offClients = host.clientsHub.subscribe(next => setClients(next));
+		const refreshTrust = () => setTrusted(host.trustedClients());
+		window.addEventListener("storage", refreshTrust);
+		const offClients = host.clientsHub.subscribe(next => {
+			setClients(next);
+			refreshTrust();
+		});
 		const offSessionReset = host.sessionResetHub.subscribe(({ clientId }) => {
 			setEvents(prev => prev.filter(event => event.clientId !== clientId));
 		});
-		const offApprovals = host.approvalsHub.subscribe(next => setApprovals(next));
+		const offApprovals = host.approvalsHub.subscribe(next => {
+			setApprovals(next);
+			refreshTrust();
+		});
 		const offStatus = runtime.statusHub.subscribe(next => setPeerStatus(next));
 		return () => {
 			offTimeline();
 			offClients();
+			window.removeEventListener("storage", refreshTrust);
 			offSessionReset();
 			offApprovals();
 			offStatus();
@@ -166,6 +179,8 @@ export function useInspect(runtime: InspectRuntime): InspectConnection {
 		approve,
 		deny,
 		revokeClient,
+		trusted,
+		revokeTrusted: clientId => host.revokeTrusted(clientId),
 		setGateEnabled,
 		peerId,
 		scriptUrl,
