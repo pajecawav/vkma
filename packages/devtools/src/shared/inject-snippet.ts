@@ -61,8 +61,7 @@ function watchEarlySends() {
 }
 
 export function injectSnippet(base: string, config: InjectSnippetConfig = {}): string {
-	// Config globals are emitted only when set, so the default install
-	// keeps the historical single-global snippet.
+	// With capture disabled and no FAB override, emit only the base global.
 	const globals = [`globalThis.__VKMA_DEVTOOLS_BASE__=${JSON.stringify(base)}`];
 	const configured = Object.entries(config).filter(
 		([, value]) => value !== undefined && value !== false,

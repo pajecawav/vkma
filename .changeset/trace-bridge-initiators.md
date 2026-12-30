@@ -2,4 +2,4 @@
 "@vkma.dev/devtools": minor
 ---
 
-Add opt-in Bridge request call stacks with Vite source maps and editor links.
+Show Bridge request call stacks by default with Vite source maps and editor links.

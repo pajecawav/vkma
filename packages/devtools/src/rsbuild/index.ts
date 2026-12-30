@@ -19,7 +19,7 @@ export interface VkmaRsbuildOptions {
 	 * Default `true`. Applies to the rspack bundler chain only.
 	 */
 	alias?: boolean;
-	/** Capture outgoing call stacks with browser coordinates. Default false. */
+	/** Capture outgoing call stacks with browser coordinates. Default `true`. */
 	initiator?: boolean;
 	/**
 	 * Expose Bridge tools, diagnostic prompts and read-only resources at
@@ -56,6 +56,7 @@ const TAP_PACKAGE = "@vkma.dev/bridge";
  */
 export function vkmaDevtoolsRsbuild(options: VkmaRsbuildOptions = {}): RsbuildPlugin {
 	const base = options.base ?? "/__vkma/";
+	const initiator = options.initiator ?? true;
 
 	return {
 		name: "vkma-devtools",
@@ -102,7 +103,7 @@ export function vkmaDevtoolsRsbuild(options: VkmaRsbuildOptions = {}): RsbuildPl
 					tag: "script",
 					children: injectSnippet(base, {
 						fabPosition: options.fabPosition,
-						initiator: options.initiator,
+						initiator,
 					}),
 					append: true,
 				};
@@ -129,7 +130,7 @@ export function vkmaDevtoolsRsbuild(options: VkmaRsbuildOptions = {}): RsbuildPl
 							{
 								allowedOrigins: options.allowedOrigins ?? false,
 								mcp: vkmaMcp(options.mcp),
-								initiator: options.initiator,
+								initiator,
 							},
 						);
 						releaseDevframe = release;
