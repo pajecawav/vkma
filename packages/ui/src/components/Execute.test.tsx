@@ -129,7 +129,9 @@ describe("Edit & Resend", () => {
 	}
 	async function click(node: HTMLElement, label: string) {
 		await act(async () => {
-			[...node.querySelectorAll("button")].find(b => b.textContent === label)!.click();
+			[...node.querySelectorAll("button")]
+				.find(b => (b.getAttribute("aria-label") ?? b.textContent) === label)!
+				.click();
 		});
 	}
 	async function open(event: Partial<WireEvent>) {

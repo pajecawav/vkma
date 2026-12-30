@@ -8,8 +8,16 @@ import { apiSummary } from "../lib/timeline-search.ts";
 import { ClientDot } from "./ClientDot.tsx";
 import { CopyButton } from "./CopyButton.tsx";
 import type { Replay } from "./Execute.tsx";
-import { IconButton } from "./IconButton.tsx";
-import { ArrowOutIcon, CheckIcon, CrossIcon, DiamondIcon, EyeOffIcon } from "./icons.tsx";
+import { ExternalIconLink, IconButton } from "./IconButton.tsx";
+import {
+	ArrowOutIcon,
+	CheckIcon,
+	CrossIcon,
+	DiamondIcon,
+	EditIcon,
+	ExternalLinkIcon,
+	EyeOffIcon,
+} from "./icons.tsx";
 import { Initiator } from "./Initiator.tsx";
 import { JsonTree } from "./JsonTree.tsx";
 import { Tooltip } from "./Tooltip.tsx";
@@ -174,24 +182,48 @@ const EventRow = memo(function Row({
 					{preview}
 				</span>
 			</button>
-			{/* The panel shares the row's own inset (px-3), so the copy
-			 * action starts at the time column and the payload box keeps
-			 * the width a second inset used to take. */}
+			{/* Replay shares the copy/ignore columns so a 320px panel keeps its JSON width. */}
 			{open && (
 				<div className="flex items-start gap-1 px-3 pb-2">
-					<CopyButton
-						text={JSON.stringify(event.payload ?? null, null, "\t")}
-						label="Copy JSON"
-					/>
-					{onIgnore && (
-						<IconButton
-							size="sm"
-							label={`Ignore ${event.name} — hide it in the timeline`}
-							onClick={stopEvent(() => onIgnore(event.name))}
-						>
-							<EyeOffIcon width={13} height={13} />
-						</IconButton>
-					)}
+					<div className="grid shrink-0 grid-cols-2 gap-x-1">
+						<CopyButton
+							text={JSON.stringify(event.payload ?? null, null, "\t")}
+							label="Copy JSON"
+						/>
+						{onIgnore && (
+							<IconButton
+								size="sm"
+								label={`Ignore ${event.name} — hide it in the timeline`}
+								onClick={stopEvent(() => onIgnore(event.name))}
+							>
+								<EyeOffIcon width={13} height={13} />
+							</IconButton>
+						)}
+						{actions && onEdit && source && (
+							<IconButton
+								size="sm"
+								label="Edit & Resend"
+								onClick={() =>
+									onEdit({
+										draft: {
+											v: 1,
+											target: source.clientId,
+											name: actions.name,
+											paramsText: actions.paramsText,
+										},
+										sessionId: source.sessionId,
+									})
+								}
+							>
+								<EditIcon width={13} height={13} />
+							</IconButton>
+						)}
+						{actions?.sandbox && (
+							<ExternalIconLink label="Open in Sandbox" href={actions.sandbox}>
+								<ExternalLinkIcon width={13} height={13} />
+							</ExternalIconLink>
+						)}
+					</div>
 					<div className="min-w-0 flex-1">
 						{kind === "request" && event.initiator && (
 							<Initiator frames={event.initiator} />
@@ -224,39 +256,6 @@ const EventRow = memo(function Row({
 										? "Compare with selected"
 										: "Compare response"}
 							</button>
-						)}
-						{actions && (
-							<div className="flex flex-wrap items-center gap-x-4 text-xs font-medium">
-								{onEdit && source && (
-									<button
-										type="button"
-										className="min-h-7 underline-offset-2 hover:underline"
-										onClick={() =>
-											onEdit({
-												draft: {
-													v: 1,
-													target: source.clientId,
-													name: actions.name,
-													paramsText: actions.paramsText,
-												},
-												sessionId: source.sessionId,
-											})
-										}
-									>
-										Edit &amp; Resend
-									</button>
-								)}
-								{actions.sandbox && (
-									<a
-										href={actions.sandbox}
-										target="_blank"
-										rel="noopener noreferrer"
-										className="inline-flex min-h-7 items-center text-xs font-medium text-neutral-600 underline-offset-2 hover:underline dark:text-neutral-300"
-									>
-										Open in Sandbox
-									</a>
-								)}
-							</div>
 						)}
 					</div>
 				</div>
