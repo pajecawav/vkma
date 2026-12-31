@@ -59,7 +59,7 @@
 		"test:watch": "vitest watch"
 	},
 	"dependencies": {
-		"@sinclair/typebox": "^0.34.39",
+		"@sinclair/typebox": "^0.34.52",
 		"fflate": "^0.8.4"
 	},
 	"devDependencies": {

@@ -25,7 +25,7 @@
 		"@vkma.dev/bridge": "workspace:*",
 		"@vkma.dev/devtools": "workspace:*",
 		"@vkma.dev/protocol": "workspace:*",
-		"peerjs": "^1.5.4"
+		"peerjs": "^1.5.5"
 	},
 	"devDependencies": {
 		"@base-ui/react": "catalog:",
