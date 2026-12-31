@@ -32,14 +32,16 @@ const restore = `try{(${applyNavState.toString()})(document.currentScript.previo
 						</a>
 					</li>
 				) : (
-					<li>
-						<details class="grp" open={item.entries.some(isCurrent)}>
-							<summary>
-								<span class="grp-name">{item.dir}</span>
+					<li class="nav-package">
+						<a class="nl grp-name" href={entryPath(item.entry)} aria-current={isCurrent(item.entry) ? "page" : undefined}>
+							{item.dir}
+						</a>
+						<details class="grp" data-package={item.dir} open={isCurrent(item.entry) || item.children.some(isCurrent)}>
+							<summary aria-label={`${s.packagePages} ${item.dir}`}>
 								<Icon name="chevron" />
 							</summary>
 							<ul>
-								{item.entries.map(entry => (
+								{item.children.map(entry => (
 									<li>
 										<a class="nl" href={entryPath(entry)} aria-current={isCurrent(entry) ? "page" : undefined}>
 											{navLabel(entry)}

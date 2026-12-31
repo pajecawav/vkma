@@ -235,7 +235,7 @@ $$(".code-group").forEach(group => {
 // drawer carry the same tree, so they are kept in step.
 const groups = $$<HTMLDetailsElement>("details.grp");
 if (groups.length > 0) {
-	const nameOf = (group: HTMLDetailsElement): string => $(".grp-name", group)?.textContent ?? "";
+	const nameOf = (group: HTMLDetailsElement): string => group.dataset.package ?? "";
 	const read = (key: string): Set<string> =>
 		new Set((store(key, undefined, "sessionStorage") ?? "").split("\n").filter(Boolean));
 	const opened = read("vkma-nav-open");
@@ -248,6 +248,25 @@ if (groups.length > 0) {
 	// markup; this is for the drawer, which is not rendered until opened
 	for (const nav of $$<HTMLElement>(".nav")) {
 		applyNavState(nav, [...opened], [...folded]);
+	}
+	// Following a package link opens its pages on arrival, even when the
+	// reader previously folded that group. Reloads still respect a manual fold.
+	for (const group of groups) {
+		const link = group.parentElement?.querySelector<HTMLAnchorElement>(".grp-name");
+		link?.addEventListener("click", event => {
+			if (
+				event.defaultPrevented ||
+				event.ctrlKey ||
+				event.metaKey ||
+				event.shiftKey ||
+				event.altKey
+			) {
+				return;
+			}
+			if (folded.delete(nameOf(group))) {
+				save();
+			}
+		});
 	}
 	document.addEventListener(
 		"toggle",
@@ -407,11 +426,13 @@ if (drawer) {
 				return;
 			}
 			showModal(drawer);
-			// start where the reader is: the current page, else the close button
-			const start =
-				$<HTMLElement>(".nl[aria-current='page']", drawer) ??
-				$<HTMLElement>("[data-drawer-close]", drawer);
-			start?.focus();
+			// If the current page is folded away, focus its package link.
+			const page = $<HTMLElement>(".nl[aria-current='page']", drawer);
+			const folded = page?.closest("details:not([open])");
+			const start = folded
+				? folded.parentElement?.querySelector<HTMLElement>(".grp-name")
+				: page;
+			(start ?? $<HTMLElement>("[data-drawer-close]", drawer))?.focus();
 		}),
 	);
 	$$("[data-drawer-close]", drawer).forEach(button =>

@@ -11,8 +11,8 @@ export function applyNavState(
 	folded: readonly string[],
 ): void {
 	for (const group of nav.querySelectorAll<HTMLDetailsElement>("details.grp")) {
-		const name = group.querySelector(".grp-name")?.textContent ?? "";
-		const current = group.querySelector('[aria-current="page"]') !== null;
+		const name = group.dataset.package ?? "";
+		const current = group.parentElement?.querySelector('[aria-current="page"]');
 		group.open = current ? !folded.includes(name) : opened.includes(name);
 	}
 }

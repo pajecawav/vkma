@@ -227,11 +227,13 @@ svg {
    is hovered */
 .nl[aria-current="page"] {
 	color: var(--accent-text);
-	font-weight: 500;
 	background: var(--accent-soft);
 }
-.n-top {
+.n-top,
+.grp .nl[aria-current="page"] {
 	font-weight: 500;
+}
+.n-top {
 	color: var(--ink);
 }
 /* a page sits under its package name, indented from the rail its list hangs
@@ -257,42 +259,58 @@ svg {
 	width: 1px;
 	background: var(--line);
 }
+/* The index link and the native disclosure are separate tab stops. Only
+   the summary takes the last column; the list spans the full width. */
+.nav-package {
+	--toggle-size: 30px;
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) var(--toggle-size);
+	column-gap: 4px;
+	align-items: start;
+}
+.drawer .nav-package {
+	--toggle-size: 38px;
+}
+.grp-name {
+	grid-area: 1 / 1;
+	z-index: 1;
+	height: var(--toggle-size);
+	font-weight: 600;
+	letter-spacing: -0.01em;
+	color: var(--ink);
+}
 .grp {
-	margin-top: 4px;
+	grid-area: 1 / 1 / 2 / -1;
+	min-width: 0;
 }
 .grp summary {
 	list-style: none;
-	display: flex;
-	align-items: center;
-	justify-content: space-between;
-	height: 30px;
-	padding: 0 10px;
+	display: grid;
+	place-items: center;
+	width: var(--toggle-size);
+	height: var(--toggle-size);
+	margin-left: auto;
+	color: var(--ink-3);
 	border-radius: 6px;
 	cursor: pointer;
 	user-select: none;
-	transition: background-color 0.12s;
+	transition:
+		color 0.12s,
+		background-color 0.12s;
 }
 .grp summary::-webkit-details-marker {
 	display: none;
 }
 .grp summary:hover {
+	color: var(--ink);
 	background: var(--hover);
 }
-/* the package names head their groups: same family as the pages, heavier and
-   in ink — the hierarchy is weight and colour, not a second typeface */
-.grp-name {
-	font-size: 14px;
-	font-weight: 600;
-	line-height: 1;
-	letter-spacing: -0.01em;
-	color: var(--ink);
-}
 .grp summary .i {
-	color: var(--ink-3);
+	transform: rotate(-90deg);
 	transition: transform 0.2s var(--ease);
 }
 .grp[open] summary .i {
-	transform: rotate(180deg);
+	transform: none;
 }
 .grp ul {
 	margin: 2px 0 8px 10px;

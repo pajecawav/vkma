@@ -69,16 +69,19 @@ is to get out of the way of the answer.
   search field, language, theme and GitHub on the right. Its content aligns to
   the island: the wordmark sits over the navigation text, the controls end over
   the contents.
-- **Navigation** — one link to the start page, then one collapsible group per
-  package: the package name in Inter 600 as the group's head, a chevron at the
-  row end, the pages inside indented under the name in Inter 400 and a muted
-  ink. An open group hangs its pages on a hairline rail that lines up with the
-  package name's text — the rule the contents rail uses — and the rail stays a
-  hairline. The current page is named in accent on a translucent accent field,
+- **Navigation** — links to the start page and guides, then one group per
+  package. The package name in Inter 600 links to its overview. A separate
+  chevron at the row end opens and closes the list without navigating; it
+  points right when closed and down when open. The link and chevron have
+  separate hover and focus states. The pages inside are indented under the
+  name in Inter 400 and a muted ink. An open group hangs its pages on a
+  hairline rail that lines up with the package name's text, like the contents
+  rail. The current page is named in accent on a translucent accent field,
   the way Nitro marks it, on the start page and inside a group alike. What a
   reader opens or folds follows them across the pages of the tab. The current
-  page's group is open on arrival; groups a reader opened stay open for the
-  tab, in the island and in the drawer alike. The column is no taller than the
+  page's group is open on arrival. Following the package link reopens a
+  folded group; reloading respects a manual fold. The island and the drawer
+  share the same open groups. The column is no taller than the
   window under the header: a tree that outgrows it scrolls inside the column,
   the wheel passes on to the page past either end, and the scroll offset is
   restored from the first paint. With no saved offset, the current page is

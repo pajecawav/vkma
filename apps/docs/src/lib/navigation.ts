@@ -9,7 +9,7 @@ export type Doc = CollectionEntry<"docs">;
 
 export type NavItem =
 	| { type: "link"; entry: Doc; label: string }
-	| { type: "group"; dir: string; entries: Doc[] };
+	| { type: "group"; dir: string; entry: Doc; children: Doc[] };
 
 export const allDocs = (): Promise<Doc[]> => getCollection("docs");
 
@@ -42,7 +42,15 @@ export function navFor(entries: Doc[], locale: Locale): NavItem[] {
 			const entry = pages.find(page => bareId(page.id) === id);
 			return entry ? [{ type: "link" as const, entry, label: navLabel(entry) }] : [];
 		}),
-		...PACKAGES.map(dir => ({ type: "group" as const, dir, entries: sorted(dir) })),
+		...PACKAGES.map(dir => {
+			const entries = sorted(dir);
+			const entry = entries.find(page => bareId(page.id) === dir);
+			if (!entry) {
+				throw new Error(`docs: no index for "${dir}" in the "${locale}" locale`);
+			}
+			const children = entries.filter(page => page.id !== entry.id);
+			return { type: "group" as const, dir, entry, children };
+		}),
 	];
 }
 
@@ -55,8 +63,9 @@ export function neighbours(nav: NavItem[], entry: Doc): { prev: Doc | null; next
 		return { prev: null, next: null };
 	}
 	// by id: getCollection hands out fresh objects, so identity never holds
-	const index = group.entries.findIndex(page => page.id === entry.id);
-	return { prev: group.entries[index - 1] ?? null, next: group.entries[index + 1] ?? null };
+	const pages = [group.entry, ...group.children];
+	const index = pages.findIndex(page => page.id === entry.id);
+	return { prev: pages[index - 1] ?? null, next: pages[index + 1] ?? null };
 }
 
 /** The sidebar's short name, else the title. */
@@ -73,7 +82,7 @@ export function breadcrumbsFor(nav: NavItem[], entry: Doc) {
 	}
 
 	const group = nav.find(item => item.type === "group" && item.dir === section);
-	if (group?.type !== "group" || !group.entries.some(page => page.id === sectionId)) {
+	if (group?.type !== "group") {
 		return [];
 	}
 
@@ -92,18 +101,11 @@ export interface QuickLink {
 
 /** The start page and every package index — the search dialog's opening list. */
 export function quickLinks(nav: NavItem[]): QuickLink[] {
-	return nav.flatMap(item => {
-		const entry = item.type === "link" ? item.entry : item.entries[0];
-		return entry
-			? [
-					{
-						href: entryPath(entry),
-						title: entry.data.title,
-						section: item.type === "link" ? "vkma.dev" : item.dir,
-					},
-				]
-			: [];
-	});
+	return nav.map(item => ({
+		href: entryPath(item.entry),
+		title: item.entry.data.title,
+		section: item.type === "link" ? "vkma.dev" : item.dir,
+	}));
 }
 
 /** The same page in the other locale, if it exists. */
