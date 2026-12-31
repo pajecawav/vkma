@@ -20,44 +20,96 @@ for (const gallery of document.querySelectorAll<HTMLElement>(".shots")) {
 	const labels = [...gallery.querySelectorAll("button")];
 	const wrap = (i: number) => (i + links.length) % links.length;
 
-	function select(i: number, smooth = true) {
-		strip.scrollTo({
-			left: i * strip.clientWidth,
-			behavior: smooth && !reduced.matches ? "smooth" : "instant",
-		});
-	}
-
-	// Native scroll snapping handles touch and trackpads. Keep just the
-	// visible screenshot in the tab order, including after history restore.
 	let active = -1;
-	function sync() {
-		const visible = Math.round(strip.scrollLeft / strip.clientWidth);
-		const current = labels[visible];
-		if (!current || active === visible) {
+	let indicator: Animation | undefined;
+	function activate(index: number) {
+		const current = labels[index];
+		if (!current || active === index) {
 			return;
 		}
 		const from = labels[active]?.querySelector(".shot-segment")?.getBoundingClientRect();
+		indicator?.cancel();
 		labels.forEach((button, i) => {
-			button.setAttribute("aria-pressed", String(i === visible));
-			links[i].tabIndex = i === visible ? 0 : -1;
+			button.setAttribute("aria-pressed", String(i === index));
+			links[i].tabIndex = i === index ? 0 : -1;
 		});
 		if (from && !reduced.matches) {
 			const to = current.getBoundingClientRect();
-			current.querySelector(".shot-segment")!.animate(
+			indicator = current.querySelector(".shot-segment")!.animate(
 				[
 					{
 						transform: `translate(${from.x - to.x}px, ${from.y - to.y}px) scaleX(${from.width / to.width})`,
 					},
 					{ transform: "none" },
 				],
-				{ duration: 220, easing: "cubic-bezier(.23,1,.32,1)" },
+				{ duration: 160, easing: "cubic-bezier(.2,.65,.35,1)" },
 			);
 		}
-		active = visible;
+		active = index;
 	}
+
+	// Native smooth scrolling takes longer for wider strips. Give tab clicks
+	// a fixed duration and let touch and trackpad gestures take over at once.
+	let frame: number | undefined;
+	function stopSlide() {
+		if (frame === undefined) {
+			return;
+		}
+		cancelAnimationFrame(frame);
+		frame = undefined;
+		strip.style.scrollSnapType = "";
+	}
+
+	function select(index: number, smooth = true) {
+		if (smooth && frame !== undefined && index === active) {
+			return;
+		}
+		const width = strip.clientWidth;
+		const start = width ? strip.scrollLeft / width : 0;
+		activate(index);
+		if (!smooth || reduced.matches || !width || start === index) {
+			stopSlide();
+			strip.scrollLeft = index * width;
+			return;
+		}
+		if (frame !== undefined) {
+			cancelAnimationFrame(frame);
+		}
+		strip.style.scrollSnapType = "none";
+		const started = performance.now();
+		const duration = Math.abs(index - start) > 1 ? 250 : 210;
+		function step() {
+			const t = Math.min(1, (performance.now() - started) / duration);
+			const position = index + (start - index) * (1 - t) ** 2;
+			strip.scrollLeft = position * strip.clientWidth;
+			if (t === 1) {
+				stopSlide();
+			} else {
+				frame = requestAnimationFrame(step);
+			}
+		}
+		frame = requestAnimationFrame(step);
+	}
+
 	if (labels.length) {
+		// Follow manual scrolling and history restoration. A click already
+		// selected its target, so skip the tabs it passes along the way.
+		const sync = () => {
+			if (frame === undefined) {
+				activate(Math.round(strip.scrollLeft / strip.clientWidth));
+			}
+		};
+		const interrupt = () => {
+			if (frame !== undefined) {
+				stopSlide();
+				// Before the first frame there won't be a scroll event to sync from.
+				sync();
+			}
+		};
 		sync();
 		strip.addEventListener("scroll", sync);
+		strip.addEventListener("pointerdown", interrupt);
+		strip.addEventListener("wheel", interrupt, { passive: true });
 		labels.forEach((button, i) => {
 			button.addEventListener("click", () => select(i));
 			button.addEventListener("keydown", event =>

@@ -2,7 +2,7 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import sharp from "sharp";
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 
 const dist = join(import.meta.dirname, "../dist");
 
@@ -54,6 +54,35 @@ it.each(["ru", "en"])("renders gallery controls and standalone links in %s", asy
 		}
 	}
 	expect(page(prefix + "bridge").querySelector("dialog.shot-viewer")).toBeNull();
+});
+
+it("selects the destination immediately and follows the strip again after interruption", async () => {
+	const doc = page("create-app/presets");
+	document.body.replaceChildren(doc.querySelector(".shots")!, doc.querySelector(".shot-viewer")!);
+	const strip = document.querySelector<HTMLElement>(".shot-strip")!;
+	const buttons = document.querySelectorAll<HTMLButtonElement>(".shots button");
+	const selected = () => document.querySelector('.shots [aria-pressed="true"]');
+	vi.spyOn(strip, "clientWidth", "get").mockReturnValue(720);
+	// happy-dom rejects an unobserved finished promise when cancelling the indicator.
+	const cancel = vi.spyOn(Animation.prototype, "cancel").mockImplementation(() => {});
+	await vi.importActual("../src/scripts/screenshots");
+
+	buttons[3].click();
+	expect(selected()).toBe(buttons[3]);
+	// A gesture can take over before the first frame, without a scroll event.
+	strip.dispatchEvent(new Event("pointerdown"));
+	expect(selected()).toBe(buttons[0]);
+	expect(cancel).toHaveBeenCalledOnce();
+
+	buttons[3].click();
+	strip.scrollLeft = 720;
+	strip.dispatchEvent(new Event("scroll"));
+	expect(selected()).toBe(buttons[3]);
+	strip.dispatchEvent(new Event("wheel"));
+	expect(selected()).toBe(buttons[1]);
+	expect(strip.style.scrollSnapType).toBe("");
+	expect([...strip.querySelectorAll("a")].map(link => link.tabIndex)).toEqual([-1, 0, -1, -1]);
+	cancel.mockRestore();
 });
 
 it("uses every shipped screenshot in the documentation", () => {
