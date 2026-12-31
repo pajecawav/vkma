@@ -148,7 +148,7 @@ npx skills sync --include '@vkma.dev/*' -a codex -a opencode
 
 Для одного пакета замените `@vkma.dev/*` на его имя, например `@vkma.dev/bridge`. Проверьте ссылки в `.agents/skills/`. Генератор также записывает подсказки в `AGENTS.md`: даже без регистрации агент может прочитать `node_modules/@vkma.dev/<пакет>/skills/<имя>/SKILL.md`. Если каталога `skills` нет, проверьте версию пакета в lock-файле и обновите зависимость.
 
-## vkma-bridge
+### vkma-bridge
 
 Пакет [`@vkma.dev/bridge`](/bridge/) входит во все пресеты, включая `game`.
 
@@ -160,7 +160,7 @@ npx skills sync --include '@vkma.dev/*' -a codex -a opencode
 
 > Используй `vkma-bridge-storage`. Проверь, что произойдёт, если игрок побьёт рекорд до ответа `VKWebAppStorageGet`. Повтори проверку с ошибкой чтения: игра не должна затереть неизвестный рекорд.
 
-## vkma-devtools
+### vkma-devtools
 
 Во всех пресетах [`@vkma.dev/devtools`](/devtools/) входит в `devDependencies`. [Подключение скиллов](#скиллы-из-npm-пакетов) не включает доступ к запущенному приложению.
 
@@ -173,7 +173,7 @@ npx skills sync --include '@vkma.dev/*' -a codex -a opencode
 
 > Используй `vkma-devtools-mcp`. Найди последний `VKWebAppStorageSet` в игре на телефоне. Проверь, ответил ли хост, и сравни ключ с `VKWebAppStorageGet` в коде. Не повторяй запись и не показывай сохранённое значение.
 
-## vkma-deploy
+### vkma-deploy
 
 Во всех пресетах [`@vkma.dev/deploy`](/deploy/) входит в `devDependencies`. Загрузка сборки и переключение адресов в кабинете VK — отдельные действия.
 
@@ -184,19 +184,19 @@ npx skills sync --include '@vkma.dev/*' -a codex -a opencode
 
 > Используй `vkma-deploy-ci`. Проверь, что релиз обновит только production, а в режиме разработки останется адрес туннеля. Покажи план через `--dry-run` без загрузки сборки.
 
-## vkma-tunnel
+### vkma-tunnel
 
 Во всех пресетах есть [`@vkma.dev/tunnel`](/tunnel/). Скилл `vkma-tunnel` поможет открыть локальную сборку на телефоне через HTTPS, настроить плагин Vite или CLI и разобраться с [ошибкой 403](/tunnel/config/).
 
 > Используй `vkma-tunnel`. По HTTPS вижу свежую сборку на телефоне, а внутри VK открывается старая. Проверь порт и профиль туннеля, подскажи, какой адрес сверить в кабинете VK.
 
-## vkma-vkui-bridge
+### vkma-vkui-bridge
 
 В пресетах `vkui` и `router` уже подключён [`@vkma.dev/vkui-bridge`](/vkui-bridge/). Скилл `vkma-vkui-bridge` поможет настроить [провайдер](/vkui-bridge/provider/), перейти с хуков `@vkontakte/vk-bridge-react` и проверить тему, безопасные отступы и адаптивность.
 
 > Используй `vkma-vkui-bridge`. После смены темы в VK приложение остаётся светлым. Сравни начальные настройки и `VKWebAppUpdateConfig`, проверь, не задана ли тема явно в провайдере.
 
-## vkma-router
+### vkma-router
 
 В npm-пакете [`@vkma.dev/router`](/router/) есть пять скиллов для установленной версии роутера. Они работают без MCP и входа через VK ID.
 
@@ -214,7 +214,7 @@ npx skills sync --include '@vkma.dev/*' -a codex -a opencode
 
 В пресете путь записи — `post/$id`. При открытии прямой ссылки роутер восстанавливает историю по порядку панелей и пропускает запись: известен `authorId`, но нет `id` записи. Если оба параметра назвать `id`, роутер подставит номер автора вместо номера записи.
 
-## vkma-api-schema
+### vkma-api-schema
 
 Пакет [`@vkma.dev/api-schema`](/api-schema/) устанавливается отдельно. После установки [подключите скиллы](#скиллы-из-npm-пакетов) ещё раз. Скилл `vkma-api-schema` поможет найти [типы по имени метода](/api-schema/types/) и [проверить ответ через Zod или Valibot](/api-schema/validators/).
 

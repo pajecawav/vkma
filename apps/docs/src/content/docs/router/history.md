@@ -79,7 +79,7 @@ const swipeBack = createSwipeBackManager({
 
 Чтобы всегда отключать нативный выход, передайте `enabled: false` вместе с `history` и `bridge`. Для временного запрета используйте `swipeBack.setOverride(false)`, для возврата к автоматическому управлению — `swipeBack.setOverride(null)`. Настройка `enabled: false` приоритетнее переопределения. При завершении работы вызовите `swipeBack.destroy()`.
 
-## Настройка жеста для одной панели
+### Настройка жеста для одной панели
 
 ```tsx
 useEnableSwipeBack(false, panel);

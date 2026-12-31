@@ -23,7 +23,7 @@ const items = headings.filter(heading => heading.depth === 2 || heading.depth ==
 			</summary>
 			<ul>
 				{items.map(heading => (
-					<li>
+					<li class:list={{ depth3: heading.depth === 3 }}>
 						<a href={`#${heading.slug}`}>{heading.text}</a>
 					</li>
 				))}

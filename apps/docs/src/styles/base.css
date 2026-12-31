@@ -987,6 +987,9 @@ html[data-theme="dark"] .shiki span {
 	color: var(--ink-2);
 	text-decoration: none;
 }
+.toc-m li.depth3 a {
+	padding-left: 14px;
+}
 .toc-m li a:hover {
 	color: var(--ink);
 }

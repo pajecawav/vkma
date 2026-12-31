@@ -27,11 +27,11 @@ The tag's URL looks like this. The panel provides the values for `PANEL_ID` and 
 
 Do not construct a URL with just `id`. Without `k`, the inspector will not send data to the panel. Remove the tag from your app after debugging.
 
-## If a game gets stuck on the loading screen
+### If a game gets stuck on the loading screen
 
 Connect the inspector before the game engine loads. [Open the game from the VK Games dashboard link](/en/publish-vk-html5-game/) and find `VKWebAppInit` in the timeline. If there's no send, check whether the code waits for all textures and sounds to load before initializing the bridge. If the host already responded successfully, check what condition hides the game's loading screen.
 
-## The console variant
+### The console variant
 
 If you can open the page's console, copy the `import()` variant from **Connect** and run it:
 
@@ -52,6 +52,8 @@ The page's CSP may block the script. In Android WebView, connecting after the ap
 | Cross-origin iframe on desktop                | no, it needs the extension      | yes             | yes     |
 
 The service event `VKWebAppSettings` never appears in the timeline.
+
+### Call stacks
 
 To see call sites, turn on **Capture call stacks** in **Connect** and copy the updated tag or `import()` for the next page load. This adds `&initiator=1` to the script URL. Expand a request in Timeline to see **Initiator** with the filename, line and column in the loaded JavaScript. Hover over the file to see its path. If the stack contains only dependencies, expand **Dependency stack**. Transport-level stacks may start inside Bridge. Earlier calls cannot be traced retroactively. Capture is off by default.
 

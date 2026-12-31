@@ -59,15 +59,17 @@ vkmaDevtools({
 
 The button position selected in the panel is saved for the dev server's origin and overrides `fabPosition`.
 
+To disable the plugin for a single run, configure `vkmaDevtools({ enabled: process.env.VKMA_DEVTOOLS !== "0" })`. Then `VKMA_DEVTOOLS=0 pnpm dev` starts the app without the panel or Bridge interception.
+
+### Call stacks
+
 To find a call site, expand a request in Timeline. Click the underlined filename next to **Initiator** to open it in the editor on the dev server machine. If another package in the workspace sent the request, its name appears next to the file. Without a matching source map you see coordinates in the JavaScript the browser loaded.
 
 Click the arrow next to **Initiator** to expand the stack. Frames from `node_modules` and those marked in the source map’s `ignoreList` are hidden by default. **Show … ignored frames** restores them in their original order. If all frames are hidden, expand **Dependency stack** instead.
 
 The plugin captures a stack on each `bridge.send`. To disable capture, for example while profiling the app, set `vkmaDevtools({ initiator: false })` and reload the app.
 
-To disable the plugin for a single run, configure `vkmaDevtools({ enabled: process.env.VKMA_DEVTOOLS !== "0" })`. Then `VKMA_DEVTOOLS=0 pnpm dev` starts the app without the panel or Bridge interception.
-
-## Importing @vkma.dev/bridge directly
+### Importing @vkma.dev/bridge directly
 
 If the app imports `@vkma.dev/bridge` itself, the alias is redundant. The panel finds the package's event log on its own. Turn the alias off:
 

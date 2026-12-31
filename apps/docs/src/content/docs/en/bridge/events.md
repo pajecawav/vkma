@@ -20,11 +20,11 @@ const user = await bridge.send("VKWebAppGetUserInfo");
 
 TypeScript checks parameters and infers the response type. If the catalogue does not describe response data for a method, its return type is `Promise<void>`.
 
-## The response
+### The response
 
 On success, `send` returns the response data without the event wrapper. Handle host errors with `try/catch`.
 
-## Errors
+### Errors
 
 The host returns an object with `error_type` and `error_data`, not an `Error` instance:
 

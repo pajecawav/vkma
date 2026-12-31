@@ -61,7 +61,7 @@ Use `vkma-deploy <command> --help` to see which flags a command accepts. `config
 | `--status`                           | Enable OSC 7501 terminal status reports (off by default)           |
 | `--help`, `-h` / `--version`, `-V`   | Help / version                                                     |
 
-## Interactivity
+### Interactivity
 
 In a terminal, the CLI shows a deployment plan. Press Enter to continue or `n` to cancel. `--yes` skips this confirmation.
 
@@ -69,7 +69,7 @@ Add `--interactive` to prompt for missing settings. Answers are not saved to the
 
 VK may request a confirmation code. Enter it in the terminal or cancel with Ctrl+C. CI and `--json`/`--quiet` modes never prompt, so a code request causes an error.
 
-## URL policy
+### URL policy
 
 Publishing a build and switching app URLs to it are separate settings. Use `--update-prod` or `--no-update-prod` for production and the corresponding `--update-dev` flags for dev.
 
@@ -81,6 +81,10 @@ Publishing a build and switching app URLs to it are separate settings. Use `--up
 
 Explicit flags and `updateProd`/`updateDev` config fields take precedence over prompts. Declining a URL update does not cancel publication. In CI, set both policies explicitly, even with `--yes`.
 
+### Terminal status
+
+`--status` lets a compatible terminal show progress and pending confirmation through OSC 7501. It is off by default and does not add control sequences to JSON output.
+
 ## After a hosting queue timeout
 
 If VK already created the task, the CLI prints the app ID, version, and a command to watch that same task:
@@ -90,10 +94,6 @@ vkma-deploy wait 17 --app-id 42 --env dev --timeout 120
 ```
 
 Use the original connection settings. `wait` does not upload an archive, create a task, or submit a confirmation code. It only sees events VK still provides. If those events are unavailable, or task creation timed out before returning a version, check the VK dashboard before deploying again.
-
-## Terminal status
-
-`--status` lets a compatible terminal show progress and pending confirmation through OSC 7501. It is off by default and does not add control sequences to JSON output.
 
 ## login and logout
 

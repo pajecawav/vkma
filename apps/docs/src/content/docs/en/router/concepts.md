@@ -48,7 +48,7 @@ Panel declaration order determines VKUI animation direction. Declare panels from
 
 Details in [views and panels](/en/router/views-and-panels/).
 
-## Data hooks during the back animation
+### Data hooks during the back animation
 
 In panel components, use `usePanelParams`, `usePanelSearch` and `usePanelLoaderData` instead of the corresponding TanStack hooks directly. During back navigation, a route may be inactive while its panel is still animating. The package hooks retain its last data and do not throw because the route is no longer active.
 

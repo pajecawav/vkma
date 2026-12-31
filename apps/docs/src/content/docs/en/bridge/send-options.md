@@ -28,7 +28,7 @@ await bridge.send("VKWebAppGetUserInfo", undefined, {
 
 The two are independent. Pass either or both.
 
-## timeout
+### timeout
 
 When the wait expires, `send` rejects with an `Error` whose `name` is `"TimeoutError"`:
 
@@ -42,7 +42,7 @@ try {
 }
 ```
 
-## signal
+### signal
 
 Call `abort()` when you no longer need the response, such as when leaving a screen:
 

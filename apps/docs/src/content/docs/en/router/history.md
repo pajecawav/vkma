@@ -79,7 +79,7 @@ Native exit is enabled on the first history entry and disabled deeper, where VKU
 
 To always disable native exit, pass `enabled: false` together with `history` and `bridge`. Use `swipeBack.setOverride(false)` for a temporary restriction and `swipeBack.setOverride(null)` to restore automatic control. The `enabled: false` setting takes precedence over overrides. Call `swipeBack.destroy()` when the app is disposed.
 
-## Per-panel gesture setting
+### Per-panel gesture setting
 
 ```tsx
 useEnableSwipeBack(false, panel);

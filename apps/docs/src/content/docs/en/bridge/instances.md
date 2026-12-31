@@ -28,12 +28,12 @@ The first argument sets the bridge version that the instance reports to the web 
 
 Each instance keeps its own subscribers and its own request/response pairs: two instances never mix up each other's responses, even on the same page.
 
-## When you need your own instance
+### When you need your own instance
 
 - In tests, so each test gets an instance with its own subscriptions and requests.
 - In a separate module whose traffic should stay out of the shared log.
 
-## Connecting to devtools
+### Connecting to devtools
 
 By default, devtools does not show traffic from a new instance. Pass the shared log to show it in the panel:
 

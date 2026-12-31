@@ -62,7 +62,7 @@ Resetting an OpenTunnel profile changes its URL on the next run. Resetting a Clo
 
 Flags accept the `--flag=value` form. An unknown flag, or a flag without a value, is an error, not something the CLI ignores.
 
-## Provider flags
+### Provider flags
 
 Pass settings for the selected provider with its corresponding flags:
 

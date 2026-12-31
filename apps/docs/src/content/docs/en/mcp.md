@@ -148,7 +148,7 @@ npx skills sync --include '@vkma.dev/*' -a codex -a opencode
 
 For just one package, replace `@vkma.dev/*` with its name, such as `@vkma.dev/bridge`. Check the links in `.agents/skills/`. The generator also maps tasks to skills in `AGENTS.md`: even without registration, agents can read `node_modules/@vkma.dev/<package>/skills/<name>/SKILL.md`. If the `skills` directory is missing, check the installed version in your lockfile and update the package.
 
-## vkma-bridge
+### vkma-bridge
 
 Every preset includes [`@vkma.dev/bridge`](/en/bridge/), including `game`.
 
@@ -160,7 +160,7 @@ Every preset includes [`@vkma.dev/bridge`](/en/bridge/), including `game`.
 
 > Use `vkma-bridge-storage`. Check what happens if a player beats their high score before `VKWebAppStorageGet` returns. Repeat with a failed read: the game should preserve the unknown record.
 
-## vkma-devtools
+### vkma-devtools
 
 Every preset includes [`@vkma.dev/devtools`](/en/devtools/) in `devDependencies`. [Linking skills](#skills-from-npm-packages) does not enable access to the running app.
 
@@ -173,7 +173,7 @@ After connecting devtools MCP, try:
 
 > Use `vkma-devtools-mcp`. Find the last `VKWebAppStorageSet` in the game on my phone. Check whether the host replied and compare the key with `VKWebAppStorageGet` in the code. Don't repeat the write or show the saved value.
 
-## vkma-deploy
+### vkma-deploy
 
 Every preset includes [`@vkma.dev/deploy`](/en/deploy/) in `devDependencies`. Uploading a build and switching the URLs in the VK dashboard are separate actions.
 
@@ -184,19 +184,19 @@ Every preset includes [`@vkma.dev/deploy`](/en/deploy/) in `devDependencies`. Up
 
 > Use `vkma-deploy-ci`. Check that the release will switch only production URLs and keep the development tunnel address. Show the plan with `--dry-run` without uploading the build.
 
-## vkma-tunnel
+### vkma-tunnel
 
 Every preset includes [`@vkma.dev/tunnel`](/en/tunnel/). Use `vkma-tunnel` to open a local build on a phone over HTTPS, configure the Vite plugin or CLI, or troubleshoot [Vite 403 errors](/en/tunnel/config/).
 
 > Use `vkma-tunnel`. The HTTPS link shows my latest build on my phone, but VK opens an older one. Check the port and profile and tell me which URL to check in the VK dashboard.
 
-## vkma-vkui-bridge
+### vkma-vkui-bridge
 
 The `vkui` and `router` presets already use [`@vkma.dev/vkui-bridge`](/en/vkui-bridge/). Use `vkma-vkui-bridge` to configure the [provider](/en/vkui-bridge/provider/), migrate from `@vkontakte/vk-bridge-react` hooks or check the theme, safe-area insets and adaptivity.
 
 > Use `vkma-vkui-bridge`. My app stays light after I change the theme in VK. Compare the initial settings with `VKWebAppUpdateConfig` and check for a theme override in the provider.
 
-## vkma-router
+### vkma-router
 
 The [`@vkma.dev/router`](/en/router/) npm package includes five skills for the installed router version. They work without MCP or VK ID sign-in.
 
@@ -214,7 +214,7 @@ After [linking the skills](#skills-from-npm-packages), the agent can pick one ba
 
 The starter uses `post/$id` for posts. On a fresh link the router reconstructs history in panel order and skips the post: it has `authorId` but no post `id`. If both parameters were named `id`, the router would use the author ID as the post ID.
 
-## vkma-api-schema
+### vkma-api-schema
 
 Install [`@vkma.dev/api-schema`](/en/api-schema/) separately, then [sync the skills](#skills-from-npm-packages) again. Use `vkma-api-schema` to [look up types by method name](/en/api-schema/types/) and [validate responses with Zod or Valibot](/en/api-schema/validators/).
 
