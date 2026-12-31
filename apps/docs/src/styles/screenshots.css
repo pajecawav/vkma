@@ -59,6 +59,22 @@
 	}
 }
 @media screen {
+	/* The strip and its fixed frame share a grid cell. Only the images scroll. */
+	.js .shots {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr);
+	}
+	.js .shot-strip,
+	.js .shots::after {
+		grid-area: 2 / 1;
+		border-radius: var(--r-code);
+	}
+	.js .shots::after {
+		content: "";
+		position: relative;
+		pointer-events: none;
+		border: 1px solid var(--code-line);
+	}
 	.js .shot-name {
 		display: none;
 	}
@@ -118,7 +134,11 @@
 	.js .shot-strip a {
 		flex: none;
 		width: 100%;
+		overflow: visible;
 		scroll-snap-align: start;
+	}
+	.js .shot-strip a::after {
+		content: none;
 	}
 }
 html:has(.shot-viewer[open]) {
