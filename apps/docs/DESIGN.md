@@ -92,12 +92,18 @@ is to get out of the way of the answer.
 - **Contents** — `На этой странице` as a quiet rail: every entry hangs on a
   shared 1px vertical rule; the entry in view turns to ink and its segment to
   accent. Under 1340px it folds into a `<details>` under the article head.
-- **Article head** — the h1, a hairline. The frontmatter `description` is not
+- **Article head** — the h1, a metadata row, a hairline. “Открыть Markdown”
+  opens the source in a new tab. It sits opposite the breadcrumbs, starts
+  flush left when they are absent and wraps as a unit above the mobile contents.
+  The frontmatter `description` is not
   drawn here: it is the search snippet, the link preview and the `llms.txt`
   line, and the opening paragraph already says it. On the start page the h1 is
   44px.
 - **Paginator** — a hairline, then previous and next with a 12px direction label
   and the page's sidebar name.
+- **Article footer** — quiet links to the current language's `llms.txt`
+  index and `llms-full.txt` dump follow the paginator or the prose on pages
+  without neighbours. On phones each link has its own line.
 - **Small screens** — under 1024px the navigation moves into a left drawer
   (`<dialog>`) that opens on the current page; under 899px the header compacts
   the search field into its icon.

@@ -31,5 +31,8 @@ export const pathOf = (id: string): string => {
 
 export const urlOf = (id: string): string => SITE + pathOf(id);
 
+/** Unlike HTML, the two home pages keep their collection ids: /index.md and /en.md. */
+export const markdownPath = (id: string): string => `/${id}.md`;
+
 /** The top-level directory a page belongs to: `bridge/tap` → `bridge`, the home page → ``. */
 export const sectionOf = (bare: string): string => (bare === "index" ? "" : bare.split("/")[0]);

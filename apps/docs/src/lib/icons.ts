@@ -35,6 +35,7 @@ export const icons = {
 	expand: { inner: '<path d="M9 4H4v5m11-5h5v5M4 15v5h5m11-5v5h-5"/>' },
 	arrowLeft: { inner: '<path d="M19 12H5"/><path d="m11.5 18.5-6.5-6.5 6.5-6.5"/>' },
 	arrowRight: { inner: '<path d="M5 12h14"/><path d="m12.5 5.5 6.5 6.5-6.5 6.5"/>' },
+	arrowUpRight: { inner: '<path d="M6 18 18 6M7 6h11v11"/>' },
 	anchor: {
 		inner: '<path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7"/><path d="M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7"/>',
 	},

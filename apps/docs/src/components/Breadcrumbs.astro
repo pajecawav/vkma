@@ -36,13 +36,6 @@ const json = JSON.stringify(schema).replaceAll("<", "\\u003c");
 <script type="application/ld+json" is:inline set:html={json} />
 
 <style>
-	.breadcrumbs {
-		margin-top: 12px;
-		color: var(--ink-2);
-		font-size: 13px;
-		line-height: 1.5;
-	}
-
 	ol {
 		display: flex;
 		flex-wrap: wrap;
@@ -59,21 +52,5 @@ const json = JSON.stringify(schema).replaceAll("<", "\\u003c");
 
 	.separator {
 		margin-inline-end: 8px;
-	}
-
-	a {
-		color: inherit;
-		text-decoration: underline;
-		text-underline-offset: 0.18em;
-	}
-
-	a:hover {
-		color: var(--accent-text);
-	}
-
-	@media print {
-		.breadcrumbs {
-			display: none;
-		}
 	}
 </style>

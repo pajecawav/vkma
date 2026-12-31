@@ -3,6 +3,7 @@ import { getCollection, render } from "astro:content";
 import Base from "../layouts/Base.astro";
 import Breadcrumbs from "../components/Breadcrumbs.astro";
 import Header from "../components/Header.astro";
+import Icon from "../components/Icon.astro";
 import MobileMenu from "../components/MobileMenu.astro";
 import Nav from "../components/Nav.astro";
 import Paginator from "../components/Paginator.astro";
@@ -10,7 +11,7 @@ import SearchDialog from "../components/SearchDialog.astro";
 import ScreenshotViewer from "../components/ScreenshotViewer.astro";
 import Toc from "../components/Toc.astro";
 import TocMobile from "../components/TocMobile.astro";
-import { bareId, localeOf, pathOf } from "../lib/docs";
+import { bareId, localeOf, localize, markdownPath } from "../lib/docs";
 import { t } from "../lib/i18n";
 import { allDocs, breadcrumbsFor, entryPath, neighbours, navFor, quickLinks, translation } from "../lib/navigation";
 
@@ -43,7 +44,13 @@ const home = bareId(entry.id) === "index";
 			<article class:list={["doc", { home }]}>
 				<header class="doc-head">
 					<h1>{entry.data.title}</h1>
-					{breadcrumbs.length > 0 && <Breadcrumbs items={breadcrumbs} locale={locale} />}
+					<div class="doc-meta" data-pagefind-ignore>
+						{breadcrumbs.length > 0 && <Breadcrumbs items={breadcrumbs} locale={locale} />}
+						<a class="doc-markdown" href={markdownPath(entry.id)} target="_blank" rel="noopener" data-astro-prefetch="false">
+							{s.viewMarkdown}
+							<Icon name="arrowUpRight" />
+						</a>
+					</div>
 					{/* on narrow screens the contents fold into the head, above its rule */}
 					<TocMobile headings={headings} locale={locale} />
 				</header>
@@ -51,6 +58,11 @@ const home = bareId(entry.id) === "index";
 					<Content />
 				</div>
 				<Paginator locale={locale} prev={prev} next={next} />
+				<footer class="doc-llms" data-pagefind-ignore>
+					<span>{s.forLlms}:</span>
+					<span><a href={`/${localize(locale, "llms.txt")}`} data-astro-prefetch="false">llms.txt</a> — {s.llmsIndex}</span>
+					<span><a href={`/${localize(locale, "llms-full.txt")}`} data-astro-prefetch="false">llms-full.txt</a> — {s.llmsFull}</span>
+				</footer>
 			</article>
 		</main>
 		<Toc headings={headings} locale={locale} />

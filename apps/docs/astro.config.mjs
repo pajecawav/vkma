@@ -5,8 +5,33 @@ import { fileURLToPath } from "node:url";
 import { unified, rehypeHeadingIds } from "@astrojs/markdown-remark";
 import sitemap from "@astrojs/sitemap";
 import { defineConfig, fontProviders } from "astro/config";
+import { aiFiles } from "./scripts/ai-endpoints.mjs";
 import { rehypeProse } from "./src/plugins/rehype-prose";
 import { remarkCodeBlocks } from "./src/plugins/remark-code-blocks";
+
+// In production these are ordinary files added after Astro finishes.
+function devAiFiles() {
+	return {
+		name: "vkma:dev-ai-files",
+		hooks: {
+			"astro:server:setup": ({ server }) => {
+				server.middlewares.use((req, res, next) => {
+					const path = req.url.split("?")[0].slice(1);
+					if (!path.endsWith(".md") && !path.endsWith(".txt")) {
+						return next();
+					}
+					const content = aiFiles().get(path);
+					if (content === undefined) {
+						return next();
+					}
+					const type = path.endsWith(".md") ? "text/markdown" : "text/plain";
+					res.setHeader("Content-Type", `${type}; charset=utf-8`);
+					res.end(content);
+				});
+			},
+		},
+	};
+}
 
 // The English 404 has to be a literal `en/404.html`: the hoster answers a
 // missing `/en/…` path with the nearest 404.html, and the directory format
@@ -94,6 +119,7 @@ export default defineConfig({
 	integrations: [
 		sitemap({ i18n: { defaultLocale: "ru", locales: { ru: "ru", en: "en" } } }),
 		nested404(),
+		devAiFiles(),
 	],
 	markdown: {
 		// code is highlighted inside remarkCodeBlocks (it owns the whole figure)

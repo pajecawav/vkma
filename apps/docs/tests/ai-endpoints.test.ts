@@ -53,6 +53,31 @@ describe("markdown endpoints", () => {
 		}
 	});
 
+	it("advertises the same Markdown in the head and article, plus both local indexes", () => {
+		for (const rel of htmlPages) {
+			const html = readFileSync(join(dist, rel), "utf8");
+			const md = `/${mdCounterpart(rel)}`;
+			const en = rel.startsWith("en/");
+			expect(html, rel).toContain(
+				`<link rel="alternate" type="text/markdown" href="https://vkma.dev${md}">`,
+			);
+			const meta = html.match(/<div class="doc-meta" data-pagefind-ignore>.*?<\/div>/s)?.[0];
+			expect(meta, rel).toContain(`href="${md}" target="_blank"`);
+			expect(meta, rel).toContain(en ? "View Markdown" : "Открыть Markdown");
+			const footer = html.match(
+				/<footer class="doc-llms" data-pagefind-ignore>.*?<\/footer>/s,
+			)?.[0];
+			const prefix = en ? "/en/" : "/";
+			expect(footer, rel).toContain(`href="${prefix}llms.txt"`);
+			expect(footer, rel).toContain(`href="${prefix}llms-full.txt"`);
+		}
+		for (const rel of ["404.html", "en/404.html"]) {
+			expect(readFileSync(join(dist, rel), "utf8"), rel).not.toMatch(
+				/type="text\/markdown"|class="doc-markdown"/,
+			);
+		}
+	});
+
 	it("every .md file belongs to an HTML page (no orphans)", () => {
 		const mds = files.filter(f => f.endsWith(".md"));
 		for (const md of mds) {

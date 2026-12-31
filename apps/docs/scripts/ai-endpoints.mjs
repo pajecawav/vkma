@@ -1,5 +1,4 @@
-// Post-build AI endpoints. Runs after `astro build` (see package.json) and
-// adds to dist/:
+// AI endpoints, served in dev and written to dist/ after `astro build`:
 //
 //   - /foo.md — the page's markdown source, byte-exact. The rule is "the
 //     page URL without the trailing slash, plus .md": /bridge/ → /bridge.md,
@@ -11,7 +10,7 @@
 //     page prefixed with its title and source URL).
 //
 // The contract is pinned by tests/ai-endpoints.test.ts.
-import { copyFileSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { SITE, START, PACKAGES } from "../sections.mjs";
@@ -89,25 +88,14 @@ function page(rel) {
 		sectionDir: slug === "" ? "" : slug.split("/")[0],
 		htmlUrl: `${SITE}/${urlPath === "" ? "" : `${urlPath}/`}`,
 		mdUrl: `${SITE}/${distRel}`,
-		mdDistPath: join(distDir, distRel),
+		distRel,
+		source,
 	};
 }
 
-// src/content/docs/404.md renders at /404.html, not its own route — the
-// 404 pages are excluded from the .md endpoint contract.
-const pages = walk(srcDir)
-	.map(abs => page(relative(srcDir, abs).split("\\").join("/")))
-	.filter(p => !p.rel.endsWith("404.md"));
-
-// 1. byte-exact .md copies
-for (const p of pages) {
-	mkdirSync(dirname(p.mdDistPath), { recursive: true });
-	copyFileSync(join(srcDir, p.rel), p.mdDistPath);
-}
-
-// 2. structure shared by llms.txt and llms-full.txt (sidebar order):
+// Structure shared by llms.txt and llms-full.txt (sidebar order):
 // start pages first, then one block per package in PACKAGES order
-function structure(locale) {
+function structure(pages, locale) {
 	const sorted = dir =>
 		pages
 			.filter(p => p.locale === locale && p.sectionDir === dir)
@@ -118,7 +106,7 @@ function structure(locale) {
 	};
 }
 
-function renderLlms(locale) {
+function renderLlms(locale, { start, packages }) {
 	const summary =
 		locale === "en"
 			? "Guides and tools for VK Mini Apps and HTML5 games on VK Games: VK Bridge, debugging and publishing. Every page is also served as markdown at its URL plus `.md`."
@@ -132,7 +120,6 @@ function renderLlms(locale) {
 	const link = p => `- [${name(p)}](${p.mdUrl})${p.description ? `: ${p.description}` : ""}`;
 	const startLabel = locale === "en" ? (START.translations?.en ?? START.label) : START.label;
 	const lines = ["# vkma.dev", "", `> ${summary}`, ""];
-	const { start, packages } = structure(locale);
 	if (start.length > 0) {
 		lines.push(`## ${startLabel}`, "");
 		for (const p of start) {
@@ -157,23 +144,40 @@ function renderLlms(locale) {
 	return `${lines.join("\n")}\n`;
 }
 
-function renderLlmsFull(locale) {
+function renderLlmsFull(locale, { start, packages }) {
 	const header =
 		locale === "en"
 			? "# vkma.dev — full documentation dump"
 			: "# vkma.dev — полная документация одним файлом";
 	const parts = [header, ""];
-	const { start, packages } = structure(locale);
 	for (const p of [...start, ...packages.flatMap(d => d.pages)]) {
 		parts.push("---", "", `# ${p.title}`, "", `Source: ${p.htmlUrl}`, "", p.body.trim(), "");
 	}
 	return `${parts.join("\n")}\n`;
 }
 
-writeFileSync(join(distDir, "llms.txt"), renderLlms("ru"));
-writeFileSync(join(distDir, "llms-full.txt"), renderLlmsFull("ru"));
-mkdirSync(join(distDir, "en"), { recursive: true });
-writeFileSync(join(distDir, "en", "llms.txt"), renderLlms("en"));
-writeFileSync(join(distDir, "en", "llms-full.txt"), renderLlmsFull("en"));
+// Read on demand so a dev request reflects the latest Markdown edits. Only
+// known public paths appear in the map, never a filesystem path from a URL.
+export function aiFiles() {
+	const pages = walk(srcDir)
+		.map(abs => page(relative(srcDir, abs).split("\\").join("/")))
+		.filter(p => !p.rel.endsWith("404.md"));
+	const files = new Map(pages.map(p => [p.distRel, p.source]));
+	for (const locale of ["ru", "en"]) {
+		const prefix = locale === "en" ? "en/" : "";
+		const group = structure(pages, locale);
+		files.set(`${prefix}llms.txt`, renderLlms(locale, group));
+		files.set(`${prefix}llms-full.txt`, renderLlmsFull(locale, group));
+	}
+	return files;
+}
 
-console.log(`ai-endpoints: ${pages.length} markdown copies + llms.txt/llms-full.txt (ru, en)`);
+if (import.meta.main) {
+	const files = aiFiles();
+	for (const [rel, content] of files) {
+		const path = join(distDir, rel);
+		mkdirSync(dirname(path), { recursive: true });
+		writeFileSync(path, content);
+	}
+	console.log(`ai-endpoints: ${files.size} Markdown and llms files (ru, en)`);
+}

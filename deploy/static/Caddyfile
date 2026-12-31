@@ -6,16 +6,40 @@
 	root * /srv/vkma/docs
 	encode zstd gzip
 
+	# Only actual article URLs negotiate. Both responses must vary, including
+	# HTML for browsers and clients sending */*. /en/ maps to /en.md.
+	map {path} {markdown_path} {
+		/ /index.md
+		~^(.+?)/?$ ${1}.md
+	}
+	@article {
+		method GET HEAD
+		file {path}/index.html
+	}
+	route {
+		route @article {
+			header +Vary Accept
+			# Opt in by listing Markdown first at full weight.
+			@wantsMarkdown {
+				header_regexp Accept `(?i)^\s*text/markdown\s*(;\s*q=1(\.0*)?\s*)?(,|$)`
+				file {markdown_path}
+			}
+			rewrite @wantsMarkdown {markdown_path}
+		}
+
+		# Match after rewriting so direct and negotiated Markdown agree.
+		@markdown {
+			path *.md
+			file
+		}
+		header @markdown {
+			Content-Type "text/markdown; charset=utf-8"
+			X-Content-Type-Options nosniff
+			X-Robots-Tag noindex
+		}
+	}
+
 	# Keep these asset headers aligned with apps/docs/public/_headers.
-	@markdown {
-		path *.md
-		file
-	}
-	header @markdown {
-		Content-Type "text/markdown; charset=utf-8"
-		X-Content-Type-Options nosniff
-		X-Robots-Tag noindex
-	}
 	@plain {
 		path *.txt
 		file

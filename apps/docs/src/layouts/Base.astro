@@ -4,7 +4,7 @@ import "../styles/base.css";
 import "../styles/shell.css";
 import "../styles/print.css";
 import { LOCALES, t } from "../lib/i18n";
-import { bareId, localize, SITE, urlOf } from "../lib/docs";
+import { bareId, localize, markdownPath, SITE, urlOf } from "../lib/docs";
 import { guideCards, ogImagePath } from "../lib/og-cards.mjs";
 import type { Locale } from "../lib/i18n";
 
@@ -47,6 +47,7 @@ const themeInit = `(function(){try{var k="vkma-theme",t=localStorage.getItem(k);
 		) : (
 			<>
 				<link rel="canonical" href={canonical} />
+				<link rel="alternate" type="text/markdown" href={SITE + markdownPath(id)} />
 				{LOCALES.map(l => <link rel="alternate" hreflang={l} href={urlOf(localize(l, bare))} />)}
 				<link rel="alternate" hreflang="x-default" href={urlOf(localize("ru", bare))} />
 			</>

@@ -11,7 +11,7 @@
 	"scripts": {
 		"dev": "astro dev",
 		"build": "astro build --force && pagefind --site dist && node scripts/ai-endpoints.mjs",
-		"preview": "astro preview",
+		"preview": "vite preview --config vite.preview.mjs",
 		"preview:prod": "run-s build preview:wrangler",
 		"preview:wrangler": "pnpx wrangler dev",
 		"deploy": "run-s build deploy:wrangler",

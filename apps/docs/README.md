@@ -11,6 +11,15 @@ plugins), byte-exact `.md` copies of every page plus `llms.txt` / `llms-full.txt
 `tests/` pins that contract, the SEO head and the code chrome; run a build before
 `pnpm test`.
 
+Each article links to its Markdown source in the header and as a `text/markdown`
+alternate in `<head>`. The footer links to the current locale's `llms.txt` and
+`llms-full.txt`. `pnpm dev` serves these same files on demand. After a build,
+use `pnpm preview` (Vite, port 4321) to serve `dist/` locally with UTF-8
+headers for Markdown and text. Astro's built-in preview ignores `_headers`
+and drops the Vite plugins that could set them. The [Caddy image](../../deploy/static/README.md)
+also supports `Accept: text/markdown` on article URLs. Direct `.md` links
+work on both deployment targets.
+
 `PRODUCT.md` says who the site is for and what must not change; `DESIGN.md` records
 the tokens, the frame and the code block.
 

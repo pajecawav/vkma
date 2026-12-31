@@ -408,6 +408,53 @@ html[data-theme="dark"] .themebtn .moon {
 	letter-spacing: -0.034em;
 }
 
+.doc-meta,
+.doc-llms {
+	display: flex;
+	align-items: center;
+	flex-wrap: wrap;
+	gap: 6px 18px;
+	color: var(--ink-2);
+	font-size: 13px;
+	line-height: 1.5;
+}
+.doc-meta {
+	justify-content: space-between;
+	margin-top: 12px;
+}
+.doc-markdown {
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+	font-weight: 500;
+	min-height: 24px;
+}
+.doc-llms {
+	margin-top: 32px;
+}
+.doc-llms a {
+	display: inline-block;
+	padding-block: 4px;
+}
+.doc-meta a,
+.doc-llms a {
+	text-underline-offset: 0.18em;
+}
+.doc-meta a:hover,
+.doc-llms a:hover {
+	color: var(--accent-text);
+}
+@media (max-width: 540px) {
+	.doc-markdown {
+		min-height: 36px;
+	}
+	.doc-llms {
+		align-items: flex-start;
+		flex-direction: column;
+		gap: 4px;
+	}
+}
+
 .prose {
 	font-size: 16px;
 	line-height: 1.7;
