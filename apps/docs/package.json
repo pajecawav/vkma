@@ -17,6 +17,7 @@
 		"deploy": "run-s build deploy:wrangler",
 		"deploy:wrangler": "pnpx wrangler deploy",
 		"og": "node scripts/og.mjs",
+		"screenshots": "node scripts/screenshots/capture.mjs",
 		"test": "vitest run",
 		"test:watch": "vitest watch"
 	},
@@ -25,15 +26,20 @@
 		"@astrojs/sitemap": "catalog:",
 		"@fontsource-variable/geist-mono": "catalog:",
 		"@fontsource-variable/inter": "catalog:",
+		"@tailwindcss/vite": "catalog:",
 		"@types/hast": "catalog:",
 		"@types/mdast": "catalog:",
 		"astro": "catalog:",
 		"happy-dom": "catalog:",
+		"image-size": "2.1.0",
 		"npm-run-all2": "catalog:",
 		"pagefind": "catalog:",
+		"playwright": "1.66.1",
+		"sharp": "0.35.5",
 		"shiki": "catalog:",
 		"takumi-js": "catalog:",
 		"typescript": "catalog:",
+		"vite": "catalog:",
 		"vitest": "catalog:"
 	}
 }

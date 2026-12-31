@@ -8,6 +8,10 @@ sidebar:
 
 Откройте игру или мини-приложение в VK на телефоне, а панель инспектора — на компьютере. В панели можно смотреть запросы и ответы VK Bridge и вызывать методы на странице. Dev-сервер и расширение браузера не нужны.
 
+![В журнале инспектора видны запросы с двух телефонов. На Android раскрыт ответ VKWebAppGetClientVersion.](/screenshots/ru/inspector-timeline.webp "Журнал")
+![Вызов VKWebAppGetClientVersion на iPhone вернул платформу ios и версию приложения VK.](/screenshots/ru/inspector-execute.webp "Вызов")
+![К инспектору подключены Android и iOS. В карточке Android видны параметры запуска и кнопка «Отозвать доступ».](/screenshots/ru/inspector-clients.webp "Клиенты")
+
 ## Подключение страницы
 
 1. Откройте [inspect.vkma.dev](https://inspect.vkma.dev) на компьютере. Если окно подключения закрыто, нажмите **Подключить**.

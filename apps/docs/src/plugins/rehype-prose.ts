@@ -1,9 +1,11 @@
 // Prose-level touches that the Markdown itself should not carry: inline-code
 // class, heading anchors, scrollable tables, and the home page's package index
 // (built from its own "Пакеты" table — same facts, another setting).
+import { readFileSync } from "node:fs";
 import type { Element, ElementContent, Root as HastRoot } from "hast";
+import { imageSize } from "image-size";
 import { h, text, toText } from "../lib/hast";
-import { t, type Locale } from "../lib/i18n";
+import { t, type Locale, type Strings } from "../lib/i18n";
 import { iconHast } from "../lib/icons";
 import { walkHast } from "../lib/unist";
 
@@ -88,6 +90,62 @@ function packageIndex(table: Element): Element | null {
 	return items.length ? h("ul", { className: ["pkg-index"] }, items) : null;
 }
 
+// One paragraph of screenshot images becomes a gallery. Markdown titles name
+// the controls; alt text remains a description of the image in every format.
+function screenshots(paragraph: Element, s: Strings): Element | undefined {
+	const items = paragraph.children.filter(child => child.type !== "text" || child.value.trim());
+	const slides: Element[] = [];
+	const choices: Element[] = [];
+	for (const item of items) {
+		if (item.type !== "element" || item.tagName !== "img") {
+			return;
+		}
+		const { src, alt, title } = item.properties;
+		if (typeof src !== "string" || !/^\/screenshots\/(?:ru\/|en\/)?[\w-]+\.webp$/.test(src)) {
+			return;
+		}
+		if (!alt || (items.length > 1 && !title)) {
+			throw new Error(`Missing screenshot description or gallery label: ${src}`);
+		}
+		// Reserve the exact aspect ratio before lazy images load.
+		const { width, height } = imageSize(
+			readFileSync(new URL(`../../public${src}`, import.meta.url)),
+		);
+		const image = h("img", {
+			src,
+			alt,
+			width,
+			height,
+			loading: slides.length || items.length === 1 ? "lazy" : "eager",
+		});
+		slides.push(
+			h("a", { href: src, ariaLabel: `${s.enlarge}: ${alt}` }, [
+				...(title ? [h("span", { class: "shot-name" }, [text(title)])] : []),
+				image,
+				iconHast("expand"),
+			]),
+		);
+		if (items.length > 1 && title) {
+			choices.push(
+				h(
+					"button",
+					{ type: "button", ariaPressed: choices.length === 0 ? "true" : "false" },
+					[h("span", { class: "shot-segment", ariaHidden: "true" }), text(title)],
+				),
+			);
+		}
+	}
+	if (!slides.length) {
+		return;
+	}
+	return h("figure", { class: "shots", ariaLabel: s.screenshots }, [
+		...(choices.length
+			? [h("div", { class: "shot-choices", dataPagefindIgnore: "" }, choices)]
+			: []),
+		h("div", { class: "shot-strip" }, slides),
+	]);
+}
+
 /** Rehype plugin; runs after the highlighter, before Astro's own heading pass. */
 export function rehypeProse() {
 	return (tree: HastRoot, file: ProseFile): void => {
@@ -100,6 +158,9 @@ export function rehypeProse() {
 				return;
 			}
 			switch (node.tagName) {
+				case "p":
+					parent.children[index] = screenshots(node, s) ?? node;
+					break;
 				case "code":
 					if (!(parent.type === "element" && parent.tagName === "pre")) {
 						node.properties.className = ["ic"];

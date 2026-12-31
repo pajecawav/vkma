@@ -20,12 +20,14 @@ The log groups requests with their responses and shows host events separately:
 | Response inside a request | Response data, duration and ok/error status |
 | Event                     | Data the host sent without a request        |
 
-Expand a row to inspect its data in a JSON tree or copy it.
+Expand a row to inspect its data in a JSON tree or copy it. For example, `result: true` in `VKWebAppInitResult` confirms that initialization succeeded.
+
+![The timeline shows a successful host response expanded under VKWebAppInit.](/screenshots/en/timeline.webp)
 
 Above the log sits the filter row:
 
 - search by event name;
-- an All / Requests / Events segmented control;
+- filters for All, Requests, Events, Errors and Unanswered requests;
 - a client switcher (appears once more than one client is connected);
 - pause stops displaying new events and shows their count;
 - **Copy filtered log as JSON** copies the entire filtered log, including rows outside the viewport;
@@ -54,6 +56,10 @@ To call a bridge method in the running app:
 3. Fill in Params as JSON. The send button is available when the JSON is valid.
 4. Send the request and inspect the result below the form.
 
+For example, to check the high score in the [game template](/en/create-app/presets/#game) running inside VK, call `VKWebAppStorageGet` with `{"keys":["diamond_best"]}`.
+
+![The call on Android returned “48” for the diamond_best key.](/screenshots/en/execute.webp)
+
 | Result         | Meaning                                                 |
 | -------------- | ------------------------------------------------------- |
 | Response       | The host returned a successful response                 |
@@ -70,7 +76,9 @@ A client is a connected page, such as a desktop tab or a mini app on a phone. It
 - online/offline status;
 - launch parameters.
 
-The values of `sign`, `access_token`, `auth_key`, `sid` and `secret` are blurred. Where the copy URL button is available, it copies the original URL with the real values. Check the link before sharing it.
+![A phone and a browser are connected. The phone’s card shows its launch parameters.](/screenshots/en/clients.webp)
+
+Dots hide the values of `sign`, `access_token`, `auth_key`, `sid` and `secret`. Where the copy URL button is available, it copies the original URL with the real values. Check the link before sharing it.
 
 Remove offline clients individually or with Remove offline. Connected clients cannot be removed.
 

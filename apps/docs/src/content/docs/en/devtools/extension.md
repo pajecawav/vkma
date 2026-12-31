@@ -14,6 +14,8 @@ If you have not opened your game inside VK yet, start with the [HTML5 game testi
 
 Open a mini app on a supported website and click the floating button. Use the [panel](/en/devtools/panel/) to inspect requests and responses, call bridge methods and check launch parameters.
 
+![The extension floats over the game. Its timeline shows initialization and VK Storage requests.](/screenshots/en/extension.webp)
+
 Supported sites are vk.com, vk.ru and their subdomains, web.vk.me, dzen.ru, ok.ru, okcdn.ru, gameroom.games.mail.ru, vkvideo.ru and max.ru.
 
 ## Capture modes

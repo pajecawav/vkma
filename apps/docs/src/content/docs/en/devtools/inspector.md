@@ -8,6 +8,10 @@ sidebar:
 
 Open a game or mini app inside VK on your phone and the inspector panel on your computer. Use the panel to inspect VK Bridge requests and responses and call methods on the page. No dev server or browser extension is needed.
 
+![The inspector timeline shows requests from two phones, with the Android response to VKWebAppGetClientVersion expanded.](/screenshots/en/inspector-timeline.webp "Timeline")
+![Calling VKWebAppGetClientVersion on an iPhone returned the platform and VK app version.](/screenshots/en/inspector-execute.webp "Execute")
+![Android and iOS devices are connected. The Android card shows launch parameters and a Revoke access button.](/screenshots/en/inspector-clients.webp "Clients")
+
 ## Connecting a page
 
 1. Open [inspect.vkma.dev](https://inspect.vkma.dev) on your computer. Select **EN** in the setup window to switch from Russian to English. If the window is closed, click **Connect** in the header.

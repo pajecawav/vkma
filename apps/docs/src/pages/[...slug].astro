@@ -7,6 +7,7 @@ import MobileMenu from "../components/MobileMenu.astro";
 import Nav from "../components/Nav.astro";
 import Paginator from "../components/Paginator.astro";
 import SearchDialog from "../components/SearchDialog.astro";
+import ScreenshotViewer from "../components/ScreenshotViewer.astro";
 import Toc from "../components/Toc.astro";
 import TocMobile from "../components/TocMobile.astro";
 import { bareId, localeOf, pathOf } from "../lib/docs";
@@ -56,4 +57,5 @@ const home = bareId(entry.id) === "index";
 	</div>
 	<MobileMenu nav={nav} current={entry} locale={locale} altHref={alt ? entryPath(alt) : undefined} />
 	<SearchDialog locale={locale} quick={quickLinks(nav)} />
+	{entry.body?.includes("/screenshots/") && <ScreenshotViewer locale={locale} />}
 </Base>

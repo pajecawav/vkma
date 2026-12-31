@@ -8,6 +8,11 @@ sidebar:
 
 Choose one of three React presets for a mini app or [game](#game) for an HTML5 game. All presets include TypeScript, Vite, the bridge, devtools, deployment settings and a tunnel that is off by default.
 
+![A minimal app with a VKWebAppGetUserInfo button and a sample user’s details.](/screenshots/base.webp "base")
+![A VKUI profile with Profile, Feed and More tabs.](/screenshots/vkui.webp "vkui")
+![A share dialog over a post in the feed.](/screenshots/router.webp "router")
+![A diamond clicker with a score, timer and personal best.](/screenshots/game.webp "game")
+
 ## base
 
 React + Vite + `@vkma.dev/bridge`, no UI kit.

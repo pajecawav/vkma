@@ -1,0 +1,22 @@
+---
+import Icon from "./Icon.astro";
+import { t, type Locale } from "../lib/i18n";
+import "../styles/screenshots.css";
+
+interface Props {
+	locale: Locale;
+}
+const s = t(Astro.props.locale);
+---
+<dialog class="shot-viewer" aria-label={s.screenshots}>
+	<div class="shot-tools">
+		<span class="sp"></span>
+		<button type="button" aria-label={s.prev}><Icon name="arrowLeft" /></button>
+		<button type="button" aria-label={s.next}><Icon name="arrowRight" /></button>
+		<button type="button" aria-label={s.close} autofocus><Icon name="close" /></button>
+	</div>
+	<div class="shot-canvas" aria-live="polite"></div>
+</dialog>
+<script>
+	import "../scripts/screenshots";
+</script>

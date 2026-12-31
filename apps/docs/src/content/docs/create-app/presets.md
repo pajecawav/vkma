@@ -8,6 +8,11 @@ sidebar:
 
 Для мини-приложения выберите один из трёх пресетов на React, для HTML5-игры — [game](#game). Во всех вариантах есть TypeScript, Vite, мост, devtools, настройки деплоя и отключённый по умолчанию туннель.
 
+![Минимальное приложение с кнопкой VKWebAppGetUserInfo и данными тестового пользователя.](/screenshots/base.webp "base")
+![Профиль на VKUI с вкладками «Профиль», «Лента» и «Ещё».](/screenshots/vkui.webp "vkui")
+![Модальное окно «Поделиться записью» поверх записи в ленте.](/screenshots/router.webp "router")
+![Кликер с бриллиантом, счётчиком очков, таймером и рекордом.](/screenshots/game.webp "game")
+
 ## base
 
 React + Vite + `@vkma.dev/bridge`, без библиотеки интерфейса.

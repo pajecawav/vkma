@@ -8,6 +8,10 @@ sidebar:
 
 The devtools panel shows VK Bridge requests, responses and host events. Use it to inspect launch parameters and call bridge methods without changing the app code.
 
+![The timeline shows a successful host response expanded under VKWebAppInit.](/screenshots/en/timeline.webp "Timeline")
+![VKWebAppStorageGet on Android returned the saved high score.](/screenshots/en/execute.webp "Execute")
+![A phone and a browser are connected. The phone’s card shows its launch parameters.](/screenshots/en/clients.webp "Clients")
+
 ## Choose a connection method
 
 | Where you debug the app                              | What to use                                  |

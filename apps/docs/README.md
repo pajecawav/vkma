@@ -90,3 +90,35 @@ own conventions, so the `.md` endpoints and `llms-full.txt` read as before:
 
 `public/og.png` is rendered from `scripts/og.html` with takumi-js. `pnpm og` rewrites it, and
 `tests/og.test.ts` fails when the committed image is not what the template renders.
+
+## Screenshots
+
+Put a lossless WebP from `public/screenshots/` in its own Markdown paragraph. For a
+carousel, keep the images in one paragraph and give each a short title:
+
+```md
+![The timeline shows a successful response to VKWebAppInit.](/screenshots/en/timeline.webp "Timeline")
+![VKWebAppStorageGet returned the saved high score.](/screenshots/en/execute.webp "Execute")
+```
+
+`rehypeProse` reads the WebP dimensions at build time. Keep the same aspect
+ratio within each carousel. The titles label the controls; without JavaScript
+the reader sees every image and can follow each link to the original WebP.
+
+To refresh the images after a workspace build, run from the repository root:
+
+```sh
+pnpm --filter @vkma.dev/docs exec playwright install chromium
+pnpm --filter @vkma.dev/docs screenshots
+pnpm --filter @vkma.dev/docs build
+pnpm --filter @vkma.dev/docs test
+```
+
+`scripts/screenshots/capture.mjs` builds the panel, extension overlay, inspector and
+four temporary CLI scaffolds under `playground/` using workspace dependencies.
+`connection.mjs` supplies sample events and clients; the capture script answers
+Bridge requests locally. The inspector's peer runtime is replaced before
+React mounts. No signaling server, VK account or installed extension is needed.
+Only the explicit `screenshots` command regenerates the images. Review the
+RU/EN panels and shared presets, then commit the WebP files. The normal docs
+build and tests use the checked-in files without Chromium or re-encoding.
