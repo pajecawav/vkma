@@ -313,14 +313,50 @@ if (tocLinks.length > 0) {
 		node => /^H[2-6]$/.test(node.tagName) && wanted.has(node.id),
 	);
 	let current: string | null = null;
+	let jumpPending = true;
+	let anchorScroll: number | null = null;
 
-	const update = (): void => {
-		let active = headings[0]?.id ?? null;
-		for (const heading of headings) {
-			if (heading.getBoundingClientRect().top <= 120) {
-				active = heading.id;
+	const activeHeading = (): Element | undefined => {
+		const height = root.clientHeight;
+		const maxScroll = root.scrollHeight - height;
+		const remaining = maxScroll - root.scrollTop;
+		// scrollTop can be fractional while the two heights are rounded.
+		const atBottom = remaining <= 1;
+		let line = 120;
+
+		// A jump can put several headings above the line or land at the same
+		// bottom position as another jump. Honour the link until we scroll away.
+		if (jumpPending) {
+			anchorScroll = root.scrollTop;
+			jumpPending = false;
+		} else if (anchorScroll !== root.scrollTop) {
+			anchorScroll = null;
+		}
+		const target = anchorScroll === null ? null : $(":target");
+		if (target && headings.includes(target)) {
+			const top = target.getBoundingClientRect().top;
+			if (top >= 0 && (atBottom || top <= line)) {
+				return target;
 			}
 		}
+		const last = headings.at(-1);
+		if (atBottom) {
+			return root.scrollTop > 0 ? last : headings[0];
+		}
+
+		// Over the last screen of scrolling, lower the line towards the final
+		// heading's resting position. Even headings that can never reach 120px
+		// cross it in order. On a short page use only the available scroll.
+		const range = Math.min(height, maxScroll);
+		if (last && remaining < range) {
+			const endLine = last.getBoundingClientRect().top - remaining;
+			line += Math.max(0, endLine - line) * (1 - remaining / range);
+		}
+		return headings.findLast(h => h.getBoundingClientRect().top <= line) ?? headings[0];
+	};
+
+	const update = (): void => {
+		const active = activeHeading()?.id ?? null;
 		if (active === current) {
 			return;
 		}
@@ -347,6 +383,17 @@ if (tocLinks.length > 0) {
 	};
 	window.addEventListener("scroll", schedule, { passive: true });
 	window.addEventListener("resize", schedule);
+
+	const onAnchor = (): void => {
+		jumpPending = true;
+		schedule();
+	};
+	window.addEventListener("pageshow", onAnchor);
+	window.addEventListener("hashchange", onAnchor);
+	// Following the same link again doesn't fire hashchange.
+	for (const link of tocLinks) {
+		link.addEventListener("click", onAnchor);
+	}
 	update();
 }
 
