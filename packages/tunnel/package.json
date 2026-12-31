@@ -65,7 +65,7 @@
 	},
 	"dependencies": {
 		"@opentunnel/client": "^0.7.0",
-		"@sinclair/typebox": "^0.34.39",
+		"@sinclair/typebox": "^0.34.52",
 		"effect": "^4.2.2",
 		"qrcode-terminal": "^0.12.0"
 	},
