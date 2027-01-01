@@ -142,13 +142,19 @@ for (const gallery of document.querySelectorAll<HTMLElement>(".shots")) {
 			select(index, false);
 			caption.textContent = labels[index]?.textContent ?? "";
 			const thumb = links[index].querySelector("img")!;
-			image = thumb.cloneNode() as HTMLImageElement;
-			image.loading = "eager";
-			// A clone of a lazy image can still have zero size in this turn.
-			image.addEventListener("load", event => {
-				if (closing || !viewer.open || event.target !== image) {
+			const clone = thumb.cloneNode() as HTMLImageElement;
+			clone.loading = "eager";
+			// A cached image can paint at full size before its load event fires.
+			// Reveal, centre and start the zoom in the same turn.
+			clone.hidden = true;
+			image = clone;
+			canvas.replaceChildren(clone);
+
+			function reveal() {
+				if (closing || !viewer.open || clone !== image) {
 					return;
 				}
+				clone.hidden = false;
 				canvas.scrollLeft = (canvas.scrollWidth - canvas.clientWidth) / 2;
 				canvas.scrollTop = 0;
 				if (step || reduced.matches) {
@@ -158,8 +164,13 @@ for (const gallery of document.querySelectorAll<HTMLElement>(".shots")) {
 					duration: 260,
 					easing: "cubic-bezier(.23,1,.32,1)",
 				});
-			});
-			canvas.replaceChildren(image);
+			}
+			if (clone.complete && clone.naturalWidth) {
+				reveal();
+			} else {
+				clone.addEventListener("load", reveal, { once: true });
+				clone.addEventListener("error", () => (clone.hidden = false), { once: true });
+			}
 		}
 
 		function collapse(event: Event) {
@@ -168,7 +179,7 @@ for (const gallery of document.querySelectorAll<HTMLElement>(".shots")) {
 				return;
 			}
 			closing = true;
-			if (reduced.matches || !image.naturalWidth) {
+			if (reduced.matches || image.hidden || !image.naturalWidth) {
 				viewer.close();
 				return;
 			}

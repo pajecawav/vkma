@@ -56,16 +56,22 @@ it.each(["ru", "en"])("renders gallery controls and standalone links in %s", asy
 	expect(page(prefix + "bridge").querySelector("dialog.shot-viewer")).toBeNull();
 });
 
-it("selects the destination immediately and follows the strip again after interruption", async () => {
+async function mountGallery() {
 	const doc = page("create-app/presets");
 	document.body.replaceChildren(doc.querySelector(".shots")!, doc.querySelector(".shot-viewer")!);
 	const strip = document.querySelector<HTMLElement>(".shot-strip")!;
+	vi.spyOn(strip, "clientWidth", "get").mockReturnValue(720);
+	vi.resetModules();
+	await vi.importActual("../src/scripts/screenshots");
+	return strip;
+}
+
+it("selects the destination immediately and follows the strip again after interruption", async () => {
+	const strip = await mountGallery();
 	const buttons = document.querySelectorAll<HTMLButtonElement>(".shots button");
 	const selected = () => document.querySelector('.shots [aria-pressed="true"]');
-	vi.spyOn(strip, "clientWidth", "get").mockReturnValue(720);
 	// happy-dom rejects an unobserved finished promise when cancelling the indicator.
 	const cancel = vi.spyOn(Animation.prototype, "cancel").mockImplementation(() => {});
-	await vi.importActual("../src/scripts/screenshots");
 
 	buttons[3].click();
 	expect(selected()).toBe(buttons[3]);
@@ -83,6 +89,18 @@ it("selects the destination immediately and follows the strip again after interr
 	expect(strip.style.scrollSnapType).toBe("");
 	expect([...strip.querySelectorAll("a")].map(link => link.tabIndex)).toEqual([-1, 0, -1, -1]);
 	cancel.mockRestore();
+});
+
+it("keeps a pending viewer image hidden until the opening animation can start", async () => {
+	const strip = await mountGallery();
+	strip.querySelector("a")!.click();
+	const image = document.querySelector<HTMLImageElement>(".shot-canvas img")!;
+	const animate = vi.spyOn(image, "animate");
+	expect(image.hidden).toBe(true);
+	image.dispatchEvent(new Event("load"));
+	expect(image.hidden).toBe(false);
+	expect(animate).toHaveBeenCalledOnce();
+	document.querySelector<HTMLDialogElement>(".shot-viewer")!.close();
 });
 
 it("uses every shipped screenshot in the documentation", () => {
